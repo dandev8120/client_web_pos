@@ -1,73 +1,65 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Tag, 
-  Space, 
-  Button, 
-  Input, 
-  InputNumber, 
-  Typography, 
-  Tooltip, 
-  Dropdown, 
-  MenuProps, 
-  Form, 
-  Row, 
-  Col, 
-  Select, 
-  DatePicker, 
-  Avatar, 
-  App, 
-  Tabs, 
-  Divider,
-  Modal,
-  Badge,
-  Card,
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Tag,
+  Space,
+  Button,
+  Input,
+  InputNumber,
+  Typography,
+  Tooltip,
+  Dropdown,
+  MenuProps,
+  Form,
   Drawer,
-  Timeline
+  Empty,
+  Avatar,
+  App,
 } from 'antd';
-import { 
-  SearchOutlined, 
-  EyeOutlined, 
-  DeleteOutlined, 
-  DownloadOutlined, 
+import {
+  SearchOutlined,
+  EyeOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
   MoreOutlined,
   ReloadOutlined,
-  PlusOutlined,
+  CopyOutlined,
+  SyncOutlined,
+  FileExcelOutlined,
   BarChartOutlined,
   TableOutlined,
+  QrcodeOutlined,
+  BoxPlotOutlined,
   UpOutlined,
   DownOutlined,
-  FilterOutlined,
-  CopyOutlined,
-  EditOutlined,
-  SyncOutlined,
-  CheckCircleOutlined,
-  FileExcelOutlined,
-  AppstoreOutlined,
-  QrcodeOutlined,
-  AlertOutlined,
-  BoxPlotOutlined,
-  CodeOutlined,
-  TagsOutlined,
-  ShopOutlined
 } from '@ant-design/icons';
-import { motion } from 'motion/react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 
 import PageContainer from '../components/PageContainer';
-import FancyUpload from '../components/FancyUpload';
+import { errorPath } from './error/ErrorPages';
 import { SmartTable } from '../components/SmartTable';
-import { hasButtonPermission } from '../utils/accessControlPresets';
-import { ProductStatsOverview, ProductStats } from '../components/products/ProductStatsOverview';
+import { DataSectionSkeleton } from '../components/DataSectionSkeleton';
+import { getFunctionTitleByCode } from '../utils/accessControlPresets';
+import { useFunctionAccessSet } from '../components/FunctionGate';
+import { useDelayedLoading } from '../hooks/useDelayedLoading';
+import { StockStatsOverview } from '../components/products/StockStatsOverview';
+import { StockFilterBar } from '../components/products/StockFilterBar';
 import { productService } from '../services/productService';
-import { ProductResponseDto, ProductRequestDto, ProductMapper } from '../dtos/ProductDto';
+import { StockItemDto, StockMapper, StockSearchPayload } from '../dtos/ProductDto';
 import { message } from '../services/toastMessage';
-import { STORAGE_KEYS } from '../constants/storageKeys';
+import metadata from '../../metadata.json';
+import {
+  SALES_PRODUCTS_STATS, SALES_PRODUCTS_STATS_ITEMS, SALES_PRODUCTS_STATS_STOCK,
+  SALES_PRODUCTS_STATS_VALUE, SALES_PRODUCTS_STATS_SAP,
+  SALES_PRODUCTS_SEARCH_PANEL, SALES_PRODUCTS_SEARCH_ADVANCED,
+  SALES_PRODUCTS_SEARCH_RESET, SALES_PRODUCTS_SEARCH_SUBMIT,
+  SALES_PRODUCTS_LIST, SALES_PRODUCTS_DETAIL,
+  SALES_PRODUCTS_TABLE_EXPORT, SALES_PRODUCTS_TABLE_COPY,
+  SALES_PRODUCTS_DELETE, SALES_PRODUCTS_SYNC_SAP,
+} from '../constants/accessControl';
 
 const { Text, Title } = Typography;
-
-export type ProductRecord = ProductResponseDto;
 
 const CollapsibleSection: React.FC<{
   title: string;
@@ -78,9 +70,9 @@ const CollapsibleSection: React.FC<{
   extra?: React.ReactNode;
 }> = ({ title, icon, isOpen, onToggle, children, extra }) => {
   return (
-    <div className="bg-white rounded-xl border border-slate-100 shadow-sm mb-4 overflow-hidden transition-all duration-200 hover:border-slate-200">
-      <div 
-        className="flex justify-between items-center px-4 py-3 cursor-pointer bg-slate-50/50 select-none"
+    <div className="bg-white rounded-xl border border-slate-100 shadow-sm mb-4 transition-all duration-200 hover:border-slate-200">
+      <div
+        className="flex justify-between items-center px-4 py-3 cursor-pointer bg-slate-50/50 select-none rounded-t-xl"
         onClick={onToggle}
       >
         <Space size={10} className="flex-1">
@@ -93,222 +85,171 @@ const CollapsibleSection: React.FC<{
         </Space>
         <Space size={12} onClick={(e) => e.stopPropagation()}>
           {extra}
-          <Button 
-            type="text" 
-            size="small" 
-            icon={isOpen ? <UpOutlined /> : <DownOutlined />} 
+          <Button
+            type="text"
+            size="small"
+            icon={isOpen ? <UpOutlined /> : <DownOutlined />}
             onClick={onToggle}
             className="text-slate-400 hover:text-slate-600"
           />
         </Space>
       </div>
-      <motion.div
-        initial={isOpen ? "open" : "collapsed"}
-        animate={isOpen ? "open" : "collapsed"}
-        variants={{
-          open: { height: 'auto', opacity: 1, display: 'block' },
-          collapsed: { height: 0, opacity: 0, transitionEnd: { display: 'none' } }
-        }}
-        transition={{ duration: 0.25, ease: 'easeInOut' }}
-      >
-        <div className="px-4 sm:px-5 py-4 border-t border-slate-100 bg-white">
+      {isOpen && (
+        <div className="px-4 sm:px-5 py-4 border-t border-slate-100 bg-white rounded-b-xl">
           {children}
         </div>
-      </motion.div>
+      )}
     </div>
   );
 };
+
+import { useProductColumns, fmtMoney, fmtQty } from '../components/products/useProductColumns';
+const storeLogoUrl = (metadata as any)?.logoUrlStore || '/images/logo.ico';
 
 export const Products: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { modal } = App.useApp();
   const [searchParams, setSearchParams] = useSearchParams();
-
-  const [dataSource, setDataSource] = useState<ProductRecord[]>(() => productService.getProducts());
   const [form] = Form.useForm();
-  
+
   const [isSearchOpen, setIsSearchOpen] = useState(true);
   const [isStatsOpen, setIsStatsOpen] = useState(true);
   const [isTableOpen, setIsTableOpen] = useState(true);
   const [isAdvancedSearchOpen, setIsAdvancedSearchOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('all');
 
+  const [items, setItems] = useState<StockItemDto[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-  const [mobileViewMode, setMobileViewMode] = useState<'cards' | 'table'>('table');
+  const [isLoading, setIsLoading] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
+  const showStockSkeleton = useDelayedLoading(isLoading, 400);
 
-  // Modals state
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [addForm] = Form.useForm();
+  // Detail drawer
+  const [detailKey, setDetailKey] = useState<string | null>(null);
+  const [detailItem, setDetailItem] = useState<StockItemDto | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const showDetailSkeleton = useDelayedLoading(detailLoading, 400);
+  const [customPageSizeInput, setCustomPageSizeInput] = useState<number | null>(null);
+  // Bump để tải lại dữ liệu từ URL hiện tại mà không cần đổi URL / load trang
+  const [refreshTick, setRefreshTick] = useState(0);
+  // true khi search do user bấm (submit/làm mới) → toast số dòng; phân trang thì thôi
+  const notifyResultRef = useRef(false);
 
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(null);
-  const [editForm] = Form.useForm();
+  // Quyền resolve live từ USER_PERMISSION_LIST qua hook bên dưới (productsUiAccess).
 
-  const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false);
-  const [detailProduct, setDetailProduct] = useState<ProductRecord | null>(null);
-
-  const [isJsonbModalOpen, setIsJsonbModalOpen] = useState(false);
-  const [jsonbInputText, setJsonbInputText] = useState('');
-
-  // Active User session from localStorage for phân quyền checks
-  const loggedUser = useMemo(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.PORTAL_SESSION);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  }, []);
-
-  const userRoles = useMemo(() => {
-    return loggedUser?.roles || [loggedUser?.role || 'user'];
-  }, [loggedUser]);
-
-  const canCreate = useMemo(() => {
-    return hasButtonPermission(loggedUser?.buttonPermissions, 'sales.products.btn_create', userRoles);
-  }, [loggedUser, userRoles]);
-
-  const canEdit = useMemo(() => {
-    return hasButtonPermission(loggedUser?.buttonPermissions, 'sales.products.btn_edit', userRoles);
-  }, [loggedUser, userRoles]);
-
-  const canDelete = useMemo(() => {
-    return hasButtonPermission(loggedUser?.buttonPermissions, 'sales.products.btn_delete', userRoles);
-  }, [loggedUser, userRoles]);
+  const productsUiAccess = useFunctionAccessSet([
+    SALES_PRODUCTS_STATS, SALES_PRODUCTS_STATS_ITEMS, SALES_PRODUCTS_STATS_STOCK,
+    SALES_PRODUCTS_STATS_VALUE, SALES_PRODUCTS_STATS_SAP,
+    SALES_PRODUCTS_SEARCH_PANEL, SALES_PRODUCTS_SEARCH_ADVANCED,
+    SALES_PRODUCTS_SEARCH_RESET, SALES_PRODUCTS_SEARCH_SUBMIT,
+    SALES_PRODUCTS_LIST, SALES_PRODUCTS_DETAIL,
+    SALES_PRODUCTS_TABLE_EXPORT, SALES_PRODUCTS_TABLE_COPY,
+    SALES_PRODUCTS_DELETE, SALES_PRODUCTS_SYNC_SAP,
+  ]);
 
   // Derived search params
-  const quickSearch = searchParams.get('q') || '';
   const page = parseInt(searchParams.get('page') || '1', 10);
   const pageSize = parseInt(searchParams.get('pageSize') || '10', 10);
+  const quickSearch = searchParams.get('q') || '';
+  const currentSearchSignature = useMemo(() => searchParams.toString(), [searchParams]);
 
-  // Filtered dataset
-  const filteredData = useMemo(() => {
-    let result = [...dataSource];
+  const splitList = (key: string): string[] | undefined => {
+    const raw = searchParams.get(key);
+    if (!raw) return undefined;
+    const arr = raw.split(',').map(s => s.trim()).filter(Boolean);
+    return arr.length ? arr : undefined;
+  };
+  const numParam = (key: string): number | undefined => {
+    const raw = searchParams.get(key);
+    if (raw === null || raw === '') return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : undefined;
+  };
 
-    // Quick search
-    if (quickSearch) {
-      const qs = quickSearch.toLowerCase();
-      result = result.filter(item => 
-        item.name.toLowerCase().includes(qs) ||
-        item.id.toLowerCase().includes(qs) ||
-        item.barcode.includes(qs) ||
-        item.supplier.toLowerCase().includes(qs)
-      );
+  // URL là Single Source of Truth → sync URL -> API (giống Orders)
+  useEffect(() => {
+    const hasQuery = ['page', 'pageSize', 'q', 'maKho', 'maSites', 'maHH', 'maBC', 'maNhom', 'donGiaMin', 'donGiaMax', 'keyword']
+      .some(k => { const v = searchParams.get(k); return v !== null && v !== ''; });
+    if (!hasQuery) {
+      form.resetFields();
+      setItems([]);
+      setTotalCount(0);
+      return;
     }
-
-    // Category filter
-    const catParam = searchParams.get('category');
-    if (catParam && catParam !== 'All') {
-      const cats = catParam.split(',');
-      result = result.filter(item => cats.includes(item.category));
-    }
-
-    // Store filter
-    const storeParam = searchParams.get('storeId');
-    if (storeParam) {
-      const storesList = storeParam.split(',');
-      result = result.filter(item => storesList.includes(item.storeId));
-    }
-
-    // Status filter (from search form)
-    const statusParam = searchParams.get('status');
-    if (statusParam && statusParam !== 'All') {
-      const statuses = statusParam.split(',');
-      result = result.filter(item => statuses.includes(item.status));
-    }
-
-    // Tab filter
-    if (activeTab === 'active') {
-      result = result.filter(item => item.status === 'active');
-    } else if (activeTab === 'low_stock') {
-      result = result.filter(item => item.stock <= 20 && item.stock > 0);
-    } else if (activeTab === 'out_of_stock') {
-      result = result.filter(item => item.stock === 0);
-    } else if (activeTab === 'promoted') {
-      result = result.filter(item => item.promotion && item.promotion !== 'Không');
-    }
-
-    // Advanced search: Supplier
-    const supplierParam = searchParams.get('supplier');
-    if (supplierParam) {
-      const sup = supplierParam.toLowerCase();
-      result = result.filter(item => item.supplier.toLowerCase().includes(sup));
-    }
-
-    // Advanced search: Price range
-    const minPrice = searchParams.get('minPrice');
-    const maxPrice = searchParams.get('maxPrice');
-    if (minPrice) result = result.filter(item => item.price >= Number(minPrice));
-    if (maxPrice) result = result.filter(item => item.price <= Number(maxPrice));
-
-    // Advanced search: VAT Rate
-    const vatParam = searchParams.get('vatRate');
-    if (vatParam && vatParam !== 'All') {
-      result = result.filter(item => item.vatRate === Number(vatParam));
-    }
-
-    return result;
-  }, [dataSource, quickSearch, searchParams, activeTab]);
-
-  // Product Stats Calculation
-  const productStats: ProductStats = useMemo(() => {
-    const totalProducts = filteredData.length;
-    const activeProducts = filteredData.filter(p => p.status === 'active').length;
-    const activeRate = totalProducts > 0 ? Math.round((activeProducts / totalProducts) * 100) : 0;
-
-    const totalInventoryValue = filteredData.reduce((acc, p) => acc + p.price * p.stock, 0);
-    const avgUnitPrice = totalProducts > 0 ? Math.round(filteredData.reduce((acc, p) => acc + p.price, 0) / totalProducts) : 0;
-
-    const totalStockUnits = filteredData.reduce((acc, p) => acc + p.stock, 0);
-    const lowStockCount = filteredData.filter(p => p.stock <= 20).length;
-    const lowStockRate = totalProducts > 0 ? Math.round((lowStockCount / totalProducts) * 100) : 0;
-
-    const promotedCount = filteredData.filter(p => p.promotion && p.promotion !== 'Không').length;
-    const syncedSapCount = filteredData.filter(p => Number(p.sapStatus) === 1).length;
-
-    // Categories breakdown
-    const catMap: Record<string, number> = {};
-    filteredData.forEach(p => {
-      catMap[p.category] = (catMap[p.category] || 0) + 1;
+    const payload: StockSearchPayload = {
+      pageIndex: Math.max(1, parseInt(searchParams.get('page') || '1', 10)),
+      pageSize: parseInt(searchParams.get('pageSize') || '10', 10),
+      keyword: searchParams.get('q') || searchParams.get('keyword') || undefined,
+      maKho: splitList('maKho'),
+      maSites: splitList('maSites'),
+      maHH: splitList('maHH'),
+      maBC: splitList('maBC'),
+      maNhom: splitList('maNhom'),
+      donGiaMin: numParam('donGiaMin'),
+      donGiaMax: numParam('donGiaMax'),
+    };
+    form.setFieldsValue({
+      q: payload.keyword,
+      maKho: payload.maKho,
+      maSites: payload.maSites,
+      maHH: payload.maHH,
+      maBC: payload.maBC,
+      maNhom: payload.maNhom,
+      donGiaMin: payload.donGiaMin,
+      donGiaMax: payload.donGiaMax,
     });
 
-    const colors = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
-    const categories = Object.keys(catMap).map((catName, idx) => ({
-      name: catName,
-      count: catMap[catName],
-      color: colors[idx % colors.length]
-    }));
+    let isMounted = true;
+    setIsLoading(true);
+    setSelectedRowKeys([]);
+    productService.searchStock(payload)
+      .then(res => {
+        if (!isMounted) return;
+        setItems(res.items);
+        setTotalCount(res.total);
+        setHasSearched(true);
+        setIsLoading(false);
+        if (notifyResultRef.current) {
+          notifyResultRef.current = false;
+          message.success(t('sp_found', { n: Number(res.total || 0).toLocaleString('vi-VN') }));
+        }
+      })
+      .catch(err => {
+        console.warn('POST stock-center/search catch:', err);
+        if (!isMounted) return;
+        notifyResultRef.current = false;
+        message.warning(err instanceof Error ? err.message : t('ord_error_fallback'));
+        setItems([]);
+        setTotalCount(0);
+        setHasSearched(true);
+        setIsLoading(false);
+      });
+    return () => { isMounted = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, currentSearchSignature, refreshTick]);
 
-    return {
-      totalProducts,
-      activeProducts,
-      activeRate,
-      totalInventoryValue,
-      avgUnitPrice,
-      totalStockUnits,
-      lowStockCount,
-      lowStockRate,
-      promotedCount,
-      syncedSapCount,
-      categories
+  useEffect(() => { setCustomPageSizeInput(pageSize); }, [pageSize]);
+
+  const tableStats = useMemo(() => StockMapper.calculateStats(items), [items]);
+
+  const handleSearch = (values?: any) => {
+    notifyResultRef.current = true;
+    const raw = values || form.getFieldsValue();
+    const strList = (v: any): string | undefined => {
+      if (v === undefined || v === null) return undefined;
+      const arr = (Array.isArray(v) ? v : [v]).map((x: any) => String(x).trim()).filter(Boolean);
+      return arr.length ? arr.join(',') : undefined;
     };
-  }, [filteredData]);
-
-  const paginatedData = useMemo(() => {
-    return filteredData.slice((page - 1) * pageSize, page * pageSize);
-  }, [filteredData, page, pageSize]);
-
-  const handleSearch = (values: any) => {
-    const params: any = { page: '1', pageSize: pageSize.toString() };
-    if (values.q) params.q = values.q;
-    if (values.category) params.category = Array.isArray(values.category) ? values.category.join(',') : values.category;
-    if (values.storeId) params.storeId = Array.isArray(values.storeId) ? values.storeId.join(',') : values.storeId;
-    if (values.status) params.status = Array.isArray(values.status) ? values.status.join(',') : values.status;
-    if (values.supplier) params.supplier = values.supplier;
-    if (values.vatRate !== undefined && values.vatRate !== 'All') params.vatRate = values.vatRate.toString();
-    if (values.minPrice !== undefined && values.minPrice !== null) params.minPrice = values.minPrice.toString();
-    if (values.maxPrice !== undefined && values.maxPrice !== null) params.maxPrice = values.maxPrice.toString();
-
+    const params: Record<string, string> = { page: '1', pageSize: (searchParams.get('pageSize') || '10') };
+    if (raw.q && String(raw.q).trim() !== '') params.q = String(raw.q).trim();
+    const maKho = strList(raw.maKho); if (maKho) params.maKho = maKho;
+    const maSites = strList(raw.maSites); if (maSites) params.maSites = maSites;
+    const maHH = strList(raw.maHH); if (maHH) params.maHH = maHH;
+    const maBC = strList(raw.maBC); if (maBC) params.maBC = maBC;
+    const maNhom = strList(raw.maNhom); if (maNhom) params.maNhom = maNhom;
+    if (raw.donGiaMin !== undefined && raw.donGiaMin !== null && raw.donGiaMin !== '') params.donGiaMin = String(raw.donGiaMin);
+    if (raw.donGiaMax !== undefined && raw.donGiaMax !== null && raw.donGiaMax !== '') params.donGiaMax = String(raw.donGiaMax);
     setSearchParams(params);
   };
 
@@ -317,761 +258,374 @@ export const Products: React.FC = () => {
     setSearchParams({ page: '1', pageSize: '10' });
   };
 
-  const handleImportJsonb = () => {
-    try {
-      if (!jsonbInputText.trim()) {
-        message.warning('Vui lòng nhập dữ liệu JSON sản phẩm!');
-        return;
-      }
-      const parsed = JSON.parse(jsonbInputText);
-      const itemsToImport = Array.isArray(parsed) ? parsed : [parsed];
-
-      const newRecords: ProductRecord[] = itemsToImport.map((item, idx) => ({
-        key: `import-${Date.now()}-${idx}`,
-        id: item.sku || item.id || `PROD-${Math.floor(1000 + Math.random() * 9000)}`,
-        barcode: item.barcode || `89385${Math.floor(100000 + Math.random() * 900000)}`,
-        name: item.name || item.productName || `Sản phẩm nạp #${idx + 1}`,
-        category: item.category || 'Giày dép',
-        storeId: item.storeId || 'ST-001',
-        price: Number(item.price || item.sellingPrice || 500000),
-        costPrice: Number(item.costPrice || item.cost || 300000),
-        stock: Number(item.stock || item.quantity || 50),
-        unit: item.unit || 'Đôi',
-        vatRate: Number(item.vatRate || 8),
-        promotion: item.promotion || 'Không',
-        supplier: item.supplier || 'Nhà cung cấp tổng',
-        createdDate: dayjs().format('YYYY-MM-DD HH:mm:ss'),
-        sapStatus: 1,
-        status: 'active',
-        image: item.image || `https://picsum.photos/seed/import_${idx}/120/120`
-      }));
-
-      setDataSource(prev => [...newRecords, ...prev]);
-      message.success(`Đã nạp thành công ${newRecords.length} sản phẩm từ JSON!`);
-      setIsJsonbModalOpen(false);
-      setJsonbInputText('');
-    } catch (err: any) {
-      message.error(`Cú pháp JSON không hợp lệ: ${err.message}`);
+  const handleApplyCustomPageSize = () => {
+    if (customPageSizeInput && customPageSizeInput > 0) {
+      setSearchParams(prev => {
+        const next = new URLSearchParams(prev);
+        next.set('page', '1');
+        next.set('pageSize', customPageSizeInput.toString());
+        return next;
+      });
     }
   };
 
-  // Columns for Table
-  const columns = [
-    {
-      title: 'Mã CH / Ngành',
-      dataIndex: 'storeId',
-      key: 'storeId',
-      width: 130,
-      render: (text: string, record: ProductRecord) => (
-        <div className="space-y-1 py-0.5">
-          <Tag color="blue" className="font-mono text-xs m-0">{text}</Tag>
-          <div className="text-[11px] text-slate-500 font-medium truncate">{record.category}</div>
-        </div>
-      )
-    },
-    {
-      title: 'Mã SKU / Barcode',
-      dataIndex: 'id',
-      key: 'id',
-      fixed: 'left' as const,
-      width: 170,
-      render: (text: string, record: ProductRecord) => (
-        <div className="space-y-1 py-0.5">
-          <a 
-            onClick={(e) => {
-              e.preventDefault();
-              setDetailProduct(record);
-              setIsDetailDrawerOpen(true);
-            }}
-            className="font-mono font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer block truncate"
-          >
-            {text}
-          </a>
-          <div className="flex items-center gap-1 text-[11px] font-mono text-slate-500">
-            <QrcodeOutlined className="text-slate-400" />
-            <span className="truncate">{record.barcode}</span>
-            <Tooltip title="Sao chép Barcode">
-              <CopyOutlined 
-                className="cursor-pointer text-slate-400 hover:text-blue-600 text-[10px]" 
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigator.clipboard.writeText(record.barcode);
-                  message.success(`Đã sao chép Barcode: ${record.barcode}`);
-                }}
-              />
-            </Tooltip>
-          </div>
-        </div>
-      )
-    },
-    {
-      title: 'Tên sản phẩm',
-      dataIndex: 'name',
-      key: 'name',
-      width: 240,
-      render: (text: string, record: ProductRecord) => (
-        <div className="flex items-center gap-2.5 py-1">
-          <Avatar 
-            shape="square" 
-            size={40} 
-            src={record.image} 
-            icon={<BoxPlotOutlined />} 
-            className="shrink-0 rounded-lg border border-slate-200"
-          />
-          <div className="overflow-hidden">
-            <div className="font-semibold text-xs text-slate-800 truncate" title={text}>
-              {text}
-            </div>
-            <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-              <span>ĐVT: <strong className="text-slate-700">{record.unit}</strong></span>
-              <span>•</span>
-              <span>VAT: <strong className="text-blue-600">{record.vatRate}%</strong></span>
-            </div>
-          </div>
-        </div>
-      )
-    },
-    {
-      title: 'Đơn giá bán',
-      dataIndex: 'price',
-      key: 'price',
-      width: 130,
-      sorter: (a: ProductRecord, b: ProductRecord) => a.price - b.price,
-      render: (val: number) => (
-        <Text strong className="text-blue-600 text-xs font-mono">
-          {val.toLocaleString('vi-VN')} ₫
-        </Text>
-      )
-    },
-    {
-      title: 'Giá vốn',
-      dataIndex: 'costPrice',
-      key: 'costPrice',
-      width: 120,
-      render: (val: number, record: ProductRecord) => {
-        const margin = record.price > 0 ? Math.round(((record.price - val) / record.price) * 100) : 0;
-        return (
-          <div className="space-y-0.5">
-            <div className="text-xs font-mono text-slate-600">{val.toLocaleString('vi-VN')} ₫</div>
-            <div className="text-[10px] text-emerald-600 font-semibold font-mono">Lãi: +{margin}%</div>
-          </div>
-        );
-      }
-    },
-    {
-      title: 'Tồn kho',
-      dataIndex: 'stock',
-      key: 'stock',
-      width: 110,
-      align: 'center' as const,
-      sorter: (a: ProductRecord, b: ProductRecord) => a.stock - b.stock,
-      render: (val: number, record: ProductRecord) => {
-        let color = 'green';
-        let label = `${val} ${record.unit}`;
-        if (val === 0) {
-          color = 'volcano';
-          label = 'Hết hàng';
-        } else if (val <= 20) {
-          color = 'warning';
-          label = `${val} ${record.unit} (Ít)`;
-        }
-        return <Tag color={color} className="font-mono font-bold text-xs m-0 px-2 py-0.5">{label}</Tag>;
-      }
-    },
-    {
-      title: 'Khuyến mãi',
-      dataIndex: 'promotion',
-      key: 'promotion',
-      width: 180,
-      render: (text: string) => {
-        if (!text || text === 'Không') {
-          return <span className="text-slate-400 text-xs font-mono">Không có</span>;
-        }
-        return (
-          <Tag color="magenta" icon={<TagsOutlined />} className="text-[11px] font-mono m-0 py-0.5">
-            {text}
-          </Tag>
-        );
-      }
-    },
-    {
-      title: 'Nhà cung cấp',
-      dataIndex: 'supplier',
-      key: 'supplier',
-      width: 180,
-      render: (text: string) => (
-        <span className="text-xs text-slate-700 font-medium truncate block" title={text}>
-          {text}
-        </span>
-      )
-    },
-    {
-      title: 'Trạng thái SAP',
-      dataIndex: 'sapStatus',
-      key: 'sapStatus',
-      width: 130,
-      render: (val: any) => {
-        if (val === 1 || val === '1' || val === true) {
-          return <Badge status="success" text={<span className="text-xs text-emerald-600 font-medium">Đã đồng bộ</span>} />;
-        }
-        return <Badge status="warning" text={<span className="text-xs text-amber-600 font-medium">Chờ đồng bộ</span>} />;
-      }
-    },
-    {
-      title: 'Hành động',
-      key: 'actions',
-      width: 90,
-      fixed: 'right' as const,
-      render: (_: any, record: ProductRecord) => {
-        const handleMenuClick = ({ key }: { key: string }) => {
-          if (key === 'view') {
-            setDetailProduct(record);
-            setIsDetailDrawerOpen(true);
-          } else if (key === 'edit') {
-            if (!canEdit) {
-              message.error('Lỗi 403 Forbidden: Tài khoản của bạn KHÔNG có quyền sửa thông tin sản phẩm!');
-              return;
-            }
-            setEditingProduct(record);
-            editForm.setFieldsValue(record);
-            setIsEditModalOpen(true);
-          } else if (key === 'sync_sap') {
-            productService.syncSap(record.key);
-            setDataSource(productService.getProducts());
-            message.success(`Đã đồng bộ sản phẩm [${record.id}] lên SAP thành công!`);
-          } else if (key === 'copy_json') {
-            navigator.clipboard.writeText(JSON.stringify(record, null, 2));
-            message.success(`Đã sao chép cấu trúc JSON của sản phẩm [${record.id}]!`);
-          } else if (key === 'delete') {
-            if (!canDelete) {
-              message.error('Lỗi 403 Forbidden: Tài khoản của bạn KHÔNG có quyền xóa sản phẩm!');
-              return;
-            }
-            modal.confirm({
-              title: `Xác nhận xóa sản phẩm ${record.name}?`,
-              content: 'Hành động này sẽ xóa dữ liệu sản phẩm khỏi danh mục.',
-              okText: 'Xóa',
-              okType: 'danger',
-              cancelText: 'Hủy',
-              onOk() {
-                productService.deleteProduct(record.key);
-                setDataSource(productService.getProducts());
-                message.success(`Đã xóa sản phẩm ${record.name}`);
-              }
-            });
-          }
-        };
+  // Detail: POST /api/stock-center/stock
+  const openDetail = (record: StockItemDto) => {
+    setDetailKey(record.key);
+    setDetailItem(null);
+    setDetailError(null);
+    setDetailLoading(true);
+    productService.getStockDetail(record.maSite, record.maKho, record.maHH, record.maBC)
+      .then(res => {
+        setDetailItem(res || record);
+        setDetailLoading(false);
+      })
+      .catch((err: any) => {
+        setDetailError(err instanceof Error ? err.message : t('sp_detail_fail'));
+        setDetailItem(record);
+        setDetailLoading(false);
+      });
+  };
 
-        const items: MenuProps['items'] = [
-          { key: 'view', label: 'Xem chi tiết', icon: <EyeOutlined className="text-blue-600" /> },
-          { key: 'edit', label: canEdit ? 'Chỉnh sửa' : 'Chỉnh sửa (Bị khóa 403)', icon: <EditOutlined className="text-amber-600" />, disabled: !canEdit },
-          { key: 'sync_sap', label: 'Đồng bộ SAP', icon: <SyncOutlined className="text-emerald-600" /> },
-          { key: 'copy_json', label: 'Copy JSON data', icon: <CopyOutlined className="text-indigo-600" /> },
-          { type: 'divider' },
-          { key: 'delete', label: canDelete ? 'Xóa sản phẩm' : 'Xóa (Bị khóa 403)', icon: <DeleteOutlined />, danger: true, disabled: !canDelete },
-        ];
+  const buildRowCsv = (record: StockItemDto) => [[
+      'Site', 'Kho', 'MaHH', 'TenHH', 'MaBC', 'Nhom', 'DonGia',
+      'LuongHeThong', 'LuongSap', 'TienDau', 'KhuyenMai', 'DVT'
+    ], [
+      record.maSite, record.maKho, record.maHH, record.tenHH, record.maBC,
+      record.tenNhom || record.maNhom, record.donGia,
+      record.luongHeThong, record.luongSap ?? '', record.tienDau,
+      record.chietKhauHangCham, record.tenDVT || record.dvt
+    ]];
 
-        return (
-          <Dropdown menu={{ items, onClick: handleMenuClick }} trigger={['click']} placement="bottomRight">
-            <Button type="text" shape="circle" icon={<MoreOutlined className="text-slate-600" />} />
-          </Dropdown>
-        );
-      }
+  const downloadCsv = (rows: (string | number | null)[][], fileName: string, doneMsg: string) => {
+    const csv = "data:text/csv;charset=utf-8,\uFEFF" + rows.map(r => r.map(v => `"${v ?? ''}"`).join(',')).join('\n');
+    const link = document.createElement('a');
+    link.setAttribute('href', encodeURI(csv));
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    message.success(doneMsg);
+  };
+
+  const handleExportRowCsv = (record: StockItemDto) => {
+    downloadCsv(buildRowCsv(record), `Stock_${record.maHH}_${record.maBC}.csv`, t('sp_csv_exported', { id: record.maHH }));
+  };
+
+  const handleBatchExportCsv = (keys: React.Key[]) => {
+    const rows = items.filter(r => keys.map(String).includes(String(r.key)));
+    if (!rows.length) { message.warning(t('sp_no_rows')); return; }
+    const header = buildRowCsv(rows[0])[0];
+    const body = rows.flatMap(r => buildRowCsv(r).slice(1));
+    downloadCsv([header, ...body], `Stock_Batch_${rows.length}_rows.csv`, t('sp_batch_exported', { n: rows.length }));
+    setSelectedRowKeys([]);
+  };
+
+  const handleBatchDelete = (keys: React.Key[]) => {
+    if (!productsUiAccess[SALES_PRODUCTS_DELETE]) {
+      message.error(t('sp_no_delete_perm'));
+      return;
     }
-  ];
+    if (!keys.length) return;
+    modal.confirm({
+      title: t('sp_delete_multi_title', { n: keys.length }),
+      content: t('sp_delete_multi_content'),
+      okText: getFunctionTitleByCode(SALES_PRODUCTS_DELETE, t('delete'), i18n.language),
+      okType: 'danger',
+      cancelText: t('cancel'),
+      onOk() {
+        const keySet = new Set(keys.map(String));
+        setItems(prev => prev.filter(p => !keySet.has(String(p.key))));
+        setTotalCount(prev => Math.max(0, prev - keys.length));
+        setSelectedRowKeys([]);
+        message.success(t('sp_deleted_multi', { n: keys.length }));
+      }
+    });
+  };
 
-  // Search Form Content
-  const searchFormContent = (
-    <Form form={form} layout="vertical" onFinish={handleSearch}>
-      <Row gutter={[12, 12]}>
-        <Col xs={24} sm={12} md={6}>
-          <Form.Item name="q" label="Từ khóa tìm kiếm" style={{ marginBottom: 0 }}>
-            <Input placeholder="Tên SP, SKU, Barcode..." prefix={<SearchOutlined />} allowClear />
-          </Form.Item>
-        </Col>
+  const columns = useProductColumns({
+    productsUiAccess,
+    openDetail,
+    handleExportRowCsv,
+    setItems,
+    setTotalCount,
+    i18n,
+  });
 
-        <Col xs={24} sm={12} md={6}>
-          <Form.Item name="category" label="Ngành hàng" style={{ marginBottom: 0 }}>
-            <Select 
-              mode="multiple" 
-              maxTagCount="responsive"
-              placeholder="Chọn ngành hàng" 
-              allowClear
-              options={[
-                { value: 'Giày dép', label: 'Giày dép' },
-                { value: 'Balo & Túi xách', label: 'Balo & Túi xách' },
-                { value: 'Ví & Phụ kiện', label: 'Ví & Phụ kiện' },
-              ]}
-            />
-          </Form.Item>
-        </Col>
 
-        <Col xs={24} sm={12} md={6}>
-          <Form.Item name="storeId" label="Mã cửa hàng" style={{ marginBottom: 0 }}>
-            <Select 
-              mode="multiple" 
-              maxTagCount="responsive"
-              placeholder="Chọn cửa hàng" 
-              allowClear
-              options={[
-                { value: 'ST-001', label: 'ST-001 (Cửa hàng Q1)' },
-                { value: 'ST-002', label: 'ST-002 (Cửa hàng Q3)' },
-                { value: 'ST-003', label: 'ST-003 (Cửa hàng Q7)' },
-              ]}
-            />
-          </Form.Item>
-        </Col>
-
-        <Col xs={24} sm={12} md={6}>
-          <Form.Item name="status" label="Trạng thái hàng" style={{ marginBottom: 0 }}>
-            <Select 
-              placeholder="Chọn trạng thái" 
-              allowClear
-              options={[
-                { value: 'active', label: 'Đang kinh doanh' },
-                { value: 'low_stock', label: 'Sắp hết hàng (Tồn ≤ 20)' },
-                { value: 'out_of_stock', label: 'Hết hàng (Tồn = 0)' },
-                { value: 'discontinued', label: 'Ngừng kinh doanh' },
-              ]}
-            />
-          </Form.Item>
-        </Col>
-      </Row>
-
-      {/* Advanced Filter Expansion */}
-      {isAdvancedSearchOpen && (
-        <motion.div 
-          initial={{ opacity: 0, height: 0 }} 
-          animate={{ opacity: 1, height: 'auto' }} 
-          exit={{ opacity: 0, height: 0 }}
-          className="mt-4 pt-4 border-t border-slate-200 bg-slate-50/70 p-3 sm:p-4 rounded-xl border"
-        >
-          <div className="flex items-center gap-2 mb-3 text-xs font-bold text-slate-700 uppercase tracking-wide">
-            <FilterOutlined className="text-blue-600" /> Tiêu chí lọc mở rộng:
+  const detailView = (() => {
+    if (detailLoading && !showDetailSkeleton && !detailItem) return null;
+    if (detailLoading && showDetailSkeleton) {
+      return <DataSectionSkeleton rows={5} titleKey="stock_detail_loading_title" />;
+    }
+    if (detailError && !detailItem) {
+      return <Empty description={detailError} />;
+    }
+    if (!detailItem) return null;
+    const d = detailItem;
+    const low = (d.luongHeThong ?? 0) < 2;
+    const promo = d.chietKhauHangCham && d.chietKhauHangCham.trim() !== '';
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
+          <Avatar shape="square" size={64} src={storeLogoUrl} className="rounded-lg shrink-0 border bg-blue-50" />
+          <div className="min-w-0">
+            <Title level={5} className="m-0 text-slate-800 truncate">{d.tenHH}</Title>
+            <div className="mt-1 flex items-center gap-2 flex-wrap">
+              <Tag color="blue" className="font-mono m-0">{d.maHH}</Tag>
+              <Tag color="purple" className="m-0">{d.tenNhom || d.maNhom}</Tag>
+              {low && <Tag color="warning" className="m-0">{t('sp_low_stock')}</Tag>}
+              {promo && <Tag color="magenta" className="m-0">{t('sp_promo_tag')}</Tag>}
+            </div>
           </div>
+        </div>
 
-          <Row gutter={[12, 12]}>
-            <Col xs={24} sm={12} md={6}>
-              <Form.Item name="supplier" label="Nhà cung cấp" style={{ marginBottom: 0 }}>
-                <Input placeholder="Tên nhà cung cấp..." allowClear />
-              </Form.Item>
-            </Col>
+        <div className="grid grid-cols-2 gap-3 text-xs">
+          <div className="bg-slate-50 p-3 rounded-lg border">
+            <Text type="secondary" className="block mb-1">{t('sp_col_price')}</Text>
+            <Text strong className="text-blue-600 font-mono text-base">{fmtMoney(d.donGia)}</Text>
+          </div>
+          <div className="bg-slate-50 p-3 rounded-lg border">
+            <Text type="secondary" className="block mb-1">{t('sp_d_money_in')}</Text>
+            <Text strong className="text-emerald-600 font-mono text-base">{fmtMoney(d.tienDau)}</Text>
+          </div>
+          <div className="bg-slate-50 p-3 rounded-lg border">
+            <Text type="secondary" className="block mb-1">{t('sp_d_sys_qty')}</Text>
+            <Text strong className="font-mono text-base text-slate-800">{fmtQty(d.luongHeThong)} {d.tenDVT}</Text>
+          </div>
+          <div className="bg-slate-50 p-3 rounded-lg border">
+            <Text type="secondary" className="block mb-1">{t('sp_d_sap_qty')}</Text>
+            <Text strong className="font-mono text-base text-violet-700">{fmtQty(d.luongSap ?? 0)} {d.tenDVT}</Text>
+          </div>
+        </div>
 
-            <Col xs={24} sm={12} md={6}>
-              <Form.Item name="vatRate" label="Mức thuế VAT (%)" style={{ marginBottom: 0 }}>
-                <Select 
-                  placeholder="Chọn VAT" 
-                  allowClear
-                  options={[
-                    { value: 0, label: '0% (Miễn thuế)' },
-                    { value: 5, label: '5%' },
-                    { value: 8, label: '8% (Ưu đãi)' },
-                    { value: 10, label: '10% (Tiêu chuẩn)' },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
+        <div>
+          <Text strong className="text-xs uppercase tracking-wider text-slate-500 block mb-2">{t('sp_d_ident')}</Text>
+          <div className="bg-slate-50 p-3 rounded-xl border space-y-2 text-xs">
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_warehouse')}</span><span className="font-bold font-mono text-slate-800">{d.maKho || '—'}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('ofb_store_code')}</span><span className="font-bold font-mono text-slate-800">{d.maSite || '—'}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_product')}</span><span className="font-bold font-mono text-slate-800">{d.maHH || '—'}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_product_name')}</span><span className="font-bold text-slate-800 text-right max-w-[60%] truncate" title={d.tenHH}>{d.tenHH || '—'}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_barcode')}</span><span className="font-bold font-mono text-slate-800">{d.maBC || '—'}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_barcode9')}</span><span className="font-mono text-slate-700">{d.ma_BC || '—'}</span></div>
+          </div>
+        </div>
 
-            <Col xs={24} sm={12} md={6}>
-              <Form.Item label="Khoảng giá bán (₫)" style={{ marginBottom: 0 }}>
-                <Space.Compact style={{ width: '100%' }}>
-                  <Form.Item name="minPrice" noStyle>
-                    <InputNumber placeholder="Giá từ" formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} style={{ width: '50%' }} />
-                  </Form.Item>
-                  <Form.Item name="maxPrice" noStyle>
-                    <InputNumber placeholder="Giá đến" formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} style={{ width: '50%' }} />
-                  </Form.Item>
-                </Space.Compact>
-              </Form.Item>
-            </Col>
-          </Row>
-        </motion.div>
-      )}
+        <div>
+          <Text strong className="text-xs uppercase tracking-wider text-slate-500 block mb-2">{t('sp_d_class')}</Text>
+          <div className="bg-slate-50 p-3 rounded-xl border space-y-2 text-xs">
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_group')}</span><span className="font-mono text-slate-700">{d.maNhom || '—'}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_group_name')}</span><span className="font-bold text-slate-800">{d.tenNhom || '—'}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_desc')}</span><span className="font-medium text-slate-700">{d.dienDaiMaNhom || '—'}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_price')}</span><span className="font-bold font-mono text-blue-600">{fmtMoney(d.donGia)}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_discount')}</span><span className="font-bold text-rose-600">{promo ? d.chietKhauHangCham : t('sp_none')}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_sys_qty')}</span><span className="font-bold font-mono text-slate-800">{fmtQty(d.luongHeThong)} {d.tenDVT}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_sap_qty')}</span><span className="font-bold font-mono text-violet-700">{fmtQty(d.luongSap ?? 0)} {d.tenDVT}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_open')}</span><span className="font-bold font-mono text-emerald-600">{fmtMoney(d.tienDau)}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_uom')}</span><span className="font-mono text-slate-700">{d.dvt || '—'}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_uom_name')}</span><span className="font-bold text-slate-800">{d.tenDVT || '—'}</span></div>
+          </div>
+        </div>
 
-      {/* Buttons */}
-      <div className="flex justify-between items-center mt-4 pt-3 border-t border-slate-100 flex-wrap gap-2">
-        <Button 
-          type="link" 
-          onClick={() => setIsAdvancedSearchOpen(!isAdvancedSearchOpen)} 
-          icon={<FilterOutlined />}
-          className="text-xs text-blue-600 p-0 hover:underline"
-        >
-          {isAdvancedSearchOpen ? 'Thu gọn bộ lọc nâng cao' : 'Mở rộng bộ lọc nâng cao'}
-        </Button>
-
-        <Space>
-          <Button icon={<ReloadOutlined />} onClick={handleReset}>Xóa bộ lọc</Button>
-          <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button>
-        </Space>
+        <div>
+          <Text strong className="text-xs uppercase tracking-wider text-slate-500 block mb-2">{t('sp_d_time')}</Text>
+          <div className="bg-slate-50 p-3 rounded-xl border space-y-2 text-xs">
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_created')}</span><span className="font-mono text-slate-700">{d.ngayTaoMa ? dayjs(d.ngayTaoMa).format('DD/MM/YYYY') : '—'}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">{t('sp_d_synced_at')}</span><span className="font-mono text-slate-700">{d.timeSapSync ? dayjs(d.timeSapSync).format('DD/MM/YYYY HH:mm:ss') : '—'}</span></div>
+          </div>
+        </div>
       </div>
-    </Form>
-  );
+    );
+  })();
+
+  // Không còn khu vực nội dung nào được cấp → 403 chung thay vì trang trắng.
+  const canViewProductsPage =
+    productsUiAccess[SALES_PRODUCTS_LIST] ||
+    productsUiAccess[SALES_PRODUCTS_STATS] ||
+    productsUiAccess[SALES_PRODUCTS_SEARCH_PANEL] ||
+    productsUiAccess[SALES_PRODUCTS_DETAIL];
+  if (!canViewProductsPage) {
+    return <Navigate to={errorPath(403)} replace />;
+  }
 
   return (
-    <PageContainer
-      title={t('products')}
-      subtitle="Quản lý danh mục hàng hóa, giá vốn, tồn kho & đồng bộ SAP"
-    >
-      {/* 1. Section 1: Khung Tìm kiếm */}
-      <CollapsibleSection
-        title="Khung Tìm kiếm & Bộ lọc Sản phẩm"
-        icon={<SearchOutlined />}
-        isOpen={isSearchOpen}
-        onToggle={() => setIsSearchOpen(!isSearchOpen)}
-      >
-        {searchFormContent}
-      </CollapsibleSection>
-
-      {/* 2. Section 2: Báo cáo Thống kê Hiệu năng */}
-      <CollapsibleSection
-        title="Thống kê Hiệu năng Sản phẩm"
-        icon={<BarChartOutlined />}
-        isOpen={isStatsOpen}
-        onToggle={() => setIsStatsOpen(!isStatsOpen)}
-      >
-        <ProductStatsOverview stats={productStats} />
-      </CollapsibleSection>
-
-      {/* 3. Section 3: Bảng Danh sách Sản phẩm */}
-      <CollapsibleSection
-        title="Bảng Danh sách Sản phẩm"
-        icon={<TableOutlined />}
-        isOpen={isTableOpen}
-        onToggle={() => setIsTableOpen(!isTableOpen)}
-        extra={
-          <Space size={8}>
-            <Button 
-              type="primary" 
-              ghost 
-              icon={<CodeOutlined />} 
-              onClick={() => setIsJsonbModalOpen(true)}
-              className="text-xs font-semibold"
-            >
-              Terminal / Import JSON
-            </Button>
-            <Button 
-              icon={<FileExcelOutlined className="text-emerald-600" />} 
-              onClick={() => {
-                message.success('Đang xuất danh sách sản phẩm ra Excel (CSV)...');
-              }}
-              className="text-xs font-semibold"
-            >
-              Xuất Excel
-            </Button>
-            <Tooltip title={!canCreate ? "Lỗi 403 Forbidden: Bạn KHÔNG có quyền thêm sản phẩm" : ""}>
-              <Button 
-                type="primary" 
-                icon={<PlusOutlined />} 
-                disabled={!canCreate}
-                onClick={() => setIsAddModalOpen(true)}
-                className="text-xs font-semibold"
-              >
-                Thêm sản phẩm
-              </Button>
-            </Tooltip>
-          </Space>
-        }
-      >
-        {/* Tabs Filter */}
-        <div className="mb-4 flex items-center justify-between flex-wrap gap-2">
-          <Tabs
-            activeKey={activeTab}
-            onChange={setActiveTab}
-            items={[
-              { key: 'all', label: `Tất cả (${dataSource.length})` },
-              { key: 'active', label: `Đang kinh doanh (${dataSource.filter(p => p.status === 'active').length})` },
-              { key: 'low_stock', label: `Sắp hết hàng (${dataSource.filter(p => p.stock <= 20 && p.stock > 0).length})` },
-              { key: 'out_of_stock', label: `Hết hàng (${dataSource.filter(p => p.stock === 0).length})` },
-              { key: 'promoted', label: `Có Khuyến mãi (${dataSource.filter(p => p.promotion && p.promotion !== 'Không').length})` },
-            ]}
+    <PageContainer noCard={true}>
+      <div className="space-y-4 sm:space-y-6">
+        {/* 1. Card Thống kê (trên cùng) */}
+        {productsUiAccess[SALES_PRODUCTS_STATS] && (
+        <CollapsibleSection
+          title={getFunctionTitleByCode(SALES_PRODUCTS_STATS, t('sp_stats'), i18n.language)}
+          icon={<BarChartOutlined />}
+          isOpen={isStatsOpen}
+          onToggle={() => setIsStatsOpen(!isStatsOpen)}
+        >
+          <StockStatsOverview
+            stats={tableStats}
+            hiddenCards={[
+              SALES_PRODUCTS_STATS_ITEMS, SALES_PRODUCTS_STATS_STOCK,
+              SALES_PRODUCTS_STATS_VALUE, SALES_PRODUCTS_STATS_SAP,
+            ].filter(code => !productsUiAccess[code])}
           />
+        </CollapsibleSection>
+        )}
 
-          {selectedRowKeys.length > 0 && (
-            <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}>
-              <Space className="bg-blue-50 px-3 py-1 rounded-lg border border-blue-200">
-                <span className="text-xs font-bold text-blue-800">Đã chọn {selectedRowKeys.length} mục</span>
-                <Button 
-                  size="small" 
-                  danger 
-                  icon={<DeleteOutlined />} 
-                  disabled={!canDelete}
-                  onClick={() => {
-                    modal.confirm({
-                      title: `Xác nhận xóa ${selectedRowKeys.length} sản phẩm đã chọn?`,
-                      okText: 'Xóa hàng loạt',
-                      okType: 'danger',
-                      onOk() {
-                        setDataSource(prev => prev.filter(p => !selectedRowKeys.includes(p.key)));
-                        setSelectedRowKeys([]);
-                        message.success('Đã xóa thành công các sản phẩm đã chọn!');
-                      }
+        {/* 2. Card Tìm kiếm */}
+        {productsUiAccess[SALES_PRODUCTS_SEARCH_PANEL] && (
+        <CollapsibleSection
+          title={getFunctionTitleByCode(SALES_PRODUCTS_SEARCH_PANEL, t('sp_search'), i18n.language)}
+          icon={<SearchOutlined />}
+          isOpen={isSearchOpen}
+          onToggle={() => setIsSearchOpen(!isSearchOpen)}
+        >
+          <StockFilterBar
+            form={form}
+            isExpanded={isAdvancedSearchOpen}
+            onToggleExpand={() => setIsAdvancedSearchOpen(!isAdvancedSearchOpen)}
+            onSearch={handleSearch}
+            onReset={handleReset}
+            hiddenActions={[
+              SALES_PRODUCTS_SEARCH_ADVANCED, SALES_PRODUCTS_SEARCH_RESET, SALES_PRODUCTS_SEARCH_SUBMIT,
+            ].filter(code => !productsUiAccess[code])}
+          />
+        </CollapsibleSection>
+        )}
+
+        {/* 3. Table (collapsible như Order sections) */}
+        {productsUiAccess[SALES_PRODUCTS_LIST] && (
+        <CollapsibleSection
+          title={getFunctionTitleByCode(SALES_PRODUCTS_LIST, t('sp_list'), i18n.language)}
+          icon={<TableOutlined />}
+          isOpen={isTableOpen}
+          onToggle={() => setIsTableOpen(!isTableOpen)}
+        >
+        <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-3.5 sm:p-5">
+          <div className="flex flex-wrap justify-between items-center gap-3 pb-2 border-b border-slate-100">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-slate-800 text-sm">
+                {getFunctionTitleByCode(SALES_PRODUCTS_LIST, t('sp_list'), i18n.language)}
+              </span>
+              <Tag color="blue" className="m-0 font-mono">{totalCount.toLocaleString('vi-VN')}</Tag>
+              {selectedRowKeys.length > 0 && (
+                <Tag color="cyan" className="m-0">{t('sp_selected', { n: selectedRowKeys.length })}</Tag>
+              )}
+            </div>
+            <Space size={8} wrap>
+              <Input
+                placeholder={t('search_placeholder')}
+                prefix={<SearchOutlined />}
+                value={quickSearch}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearchParams(prev => {
+                    const next = new URLSearchParams(prev);
+                    if (val) next.set('q', val); else next.delete('q');
+                    return next;
+                  });
+                }}
+                allowClear
+                className="rounded-lg w-40 sm:w-60"
+                onPressEnter={(e: any) => handleSearch({ ...form.getFieldsValue(), q: e.target.value })}
+              />
+              <Button
+                icon={<ReloadOutlined className="text-blue-600" />}
+                onClick={() => { notifyResultRef.current = true; setRefreshTick(t => t + 1); }}
+                loading={isLoading}
+                className="hover:border-slate-400 whitespace-nowrap"
+              >
+                {t('refresh')}
+              </Button>
+            </Space>
+          </div>
+
+          <div className="space-y-3 mt-3">
+            {showStockSkeleton && !hasSearched ? (
+              <DataSectionSkeleton rows={10} titleKey="stock_loading_title" />
+            ) : (
+            <div className="overflow-hidden border border-slate-200/80 rounded-xl bg-white">
+              <SmartTable
+                loading={isLoading && hasSearched}
+                rowKey="key"
+                columns={columns as any}
+                dataSource={items}
+                rowSelection={{
+                  selectedRowKeys,
+                  onChange: (keys) => setSelectedRowKeys(keys),
+                  columnWidth: 48,
+                  fixed: true,
+                }}
+                selectedRowKeys={selectedRowKeys}
+                onBatchDelete={handleBatchDelete}
+                onBatchExport={handleBatchExportCsv}
+                scroll={items.length ? { x: 1400, y: 550 } : undefined}
+                sticky
+                tableLayout="fixed"
+                virtual={items.length > 200}
+                pagination={{
+                  placement: ['bottomEnd'],
+                  current: page,
+                  pageSize: pageSize,
+                  total: totalCount,
+                  showSizeChanger: true,
+                  showQuickJumper: true,
+                  pageSizeOptions: Array.from(new Set(['25', '50', '75', '100', pageSize.toString()])).sort((a, b) => Number(a) - Number(b)),
+                  showTotal: (total, range) => (
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-slate-600 text-xs py-1 max-w-full">
+                      <span className="whitespace-nowrap">{t('ord_showing')} <b className="text-slate-800">{range[0]}-{range[1]}</b> / <b className="text-slate-800">{total}</b> {t('sp_range_rows')}</span>
+                      <div className="flex flex-wrap items-center justify-center gap-1.5 sm:ml-2 bg-slate-100/90 px-2 py-1 rounded-md border border-slate-200/80 max-w-full">
+                        <span className="text-slate-600 font-medium whitespace-nowrap">{t('ord_rows')}</span>
+                        <InputNumber
+                          min={1}
+                          max={10000}
+                          size="small"
+                          placeholder="1000..."
+                          value={customPageSizeInput}
+                          onChange={(val) => setCustomPageSizeInput(val)}
+                          onPressEnter={handleApplyCustomPageSize}
+                          className="w-16 sm:w-20 font-mono text-xs"
+                        />
+                        <Button
+                          type="primary"
+                          size="small"
+                          onClick={handleApplyCustomPageSize}
+                          className="text-xs px-2 sm:px-2.5 h-6 bg-blue-600 hover:bg-blue-700"
+                        >
+                          {t('ord_apply')}
+                        </Button>
+                      </div>
+                    </div>
+                  ),
+                  onChange: (p, ps) => {
+                    setSearchParams(prev => {
+                      const next = new URLSearchParams(prev);
+                      next.set('page', ps !== pageSize ? '1' : p.toString());
+                      next.set('pageSize', ps.toString());
+                      return next;
                     });
-                  }}
-                >
-                  Xóa hàng loạt
-                </Button>
-              </Space>
-            </motion.div>
-          )}
+                  }
+                }}
+              />
+            </div>
+            )}
+          </div>
         </div>
+        </CollapsibleSection>
+        )}
+      </div>
 
-        {/* Smart Table */}
-        <SmartTable
-          rowSelection={{
-            selectedRowKeys,
-            onChange: (keys) => setSelectedRowKeys(keys)
-          }}
-          selectedRowKeys={selectedRowKeys}
-          columns={columns as any}
-          dataSource={filteredData}
-          scroll={{ x: 1200, y: 550 }}
-          pagination={{
-            position: ['bottomRight'],
-            current: page,
-            pageSize: pageSize,
-            total: filteredData.length,
-            showSizeChanger: true,
-            pageSizeOptions: ['10', '20', '50', '100'],
-            showTotal: (total, range) => `Hiển thị ${range[0]}-${range[1]} của ${total} sản phẩm`,
-            onChange: (p, ps) => setSearchParams({ page: p.toString(), pageSize: ps.toString() })
-          }}
-        />
-      </CollapsibleSection>
-
-      {/* Detail Drawer */}
+      {/* Detail Drawer — POST /api/stock-center/stock */}
       <Drawer
         title={
           <div className="flex items-center gap-2">
             <BoxPlotOutlined className="text-blue-600" />
-            <span>Chi tiết Sản phẩm #{detailProduct?.id}</span>
+            <span>{t('sp_detail_title', { id: detailItem?.maHH || '' })}</span>
           </div>
         }
-        open={isDetailDrawerOpen}
-        onClose={() => setIsDetailDrawerOpen(false)}
-        width={500}
+        open={detailKey !== null}
+        onClose={() => { setDetailKey(null); setDetailItem(null); setDetailError(null); }}
+        size={520 as any}
       >
-        {detailProduct && (
-          <div className="space-y-6">
-            <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
-              <Avatar shape="square" size={72} src={detailProduct.image} icon={<BoxPlotOutlined />} className="rounded-lg shrink-0 border" />
-              <div>
-                <Title level={5} className="m-0 text-slate-800">{detailProduct.name}</Title>
-                <div className="mt-1 flex items-center gap-2">
-                  <Tag color="blue" className="font-mono">{detailProduct.id}</Tag>
-                  <Tag color="purple">{detailProduct.category}</Tag>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="bg-slate-50 p-3 rounded-lg border">
-                <Text type="secondary" className="block mb-1">Giá bán công bố</Text>
-                <Text strong className="text-blue-600 font-mono text-base">{detailProduct.price.toLocaleString('vi-VN')} ₫</Text>
-              </div>
-              <div className="bg-slate-50 p-3 rounded-lg border">
-                <Text type="secondary" className="block mb-1">Giá vốn / Nhập</Text>
-                <Text strong className="text-slate-700 font-mono text-base">{detailProduct.costPrice.toLocaleString('vi-VN')} ₫</Text>
-              </div>
-              <div className="bg-slate-50 p-3 rounded-lg border">
-                <Text type="secondary" className="block mb-1">Tồn kho hiện tại</Text>
-                <Text strong className="text-emerald-600 font-mono text-base">{detailProduct.stock} {detailProduct.unit}</Text>
-              </div>
-              <div className="bg-slate-50 p-3 rounded-lg border">
-                <Text type="secondary" className="block mb-1">Thuế VAT áp dụng</Text>
-                <Text strong className="text-slate-800 font-mono text-base">{detailProduct.vatRate}%</Text>
-              </div>
-            </div>
-
-            <div>
-              <Text strong className="text-xs uppercase tracking-wider text-slate-500 block mb-2">Mã Barcode & Nhà cung cấp</Text>
-              <div className="bg-slate-50 p-3 rounded-xl border space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Barcode:</span>
-                  <span className="font-bold font-mono text-slate-800">{detailProduct.barcode}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Nhà cung cấp:</span>
-                  <span className="font-bold text-slate-800">{detailProduct.supplier}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Mã Cửa hàng:</span>
-                  <Tag color="blue" className="m-0 font-mono">{detailProduct.storeId}</Tag>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <Text strong className="text-xs uppercase tracking-wider text-slate-500 block mb-2">Lịch sử Kho & Đồng bộ SAP</Text>
-              <Timeline
-                items={[
-                  { color: 'green', children: `Nhập kho ban đầu: ${detailProduct.stock} ${detailProduct.unit}` },
-                  { color: 'blue', children: `Đồng bộ dữ liệu sang SAP (Mã chứng từ: SAP-${detailProduct.id})` },
-                  { color: 'gray', children: `Cập nhật lần cuối: ${detailProduct.createdDate}` }
-                ]}
-              />
-            </div>
-
-            <div>
-              <Text strong className="text-xs uppercase tracking-wider text-slate-500 block mb-2">Raw JSON Data</Text>
-              <pre className="bg-slate-900 text-slate-100 p-3 rounded-xl text-[11px] font-mono overflow-x-auto max-h-40">
-                {JSON.stringify(detailProduct, null, 2)}
-              </pre>
-            </div>
-          </div>
-        )}
+        {detailView}
       </Drawer>
-
-      {/* Add Product Modal */}
-      <Modal
-        title="Thêm sản phẩm mới"
-        open={isAddModalOpen}
-        onOk={() => {
-          addForm.validateFields().then(values => {
-            const reqDto: ProductRequestDto = {
-              id: values.id,
-              barcode: values.barcode,
-              name: values.name,
-              category: values.category,
-              storeId: values.storeId,
-              price: values.price,
-              costPrice: values.costPrice,
-              stock: values.stock,
-              unit: values.unit,
-              vatRate: values.vatRate,
-              promotion: values.promotion,
-              supplier: values.supplier
-            };
-            productService.createProduct(reqDto);
-            setDataSource(productService.getProducts());
-            message.success(`Đã thêm sản phẩm mới ${values.name} thành công!`);
-            setIsAddModalOpen(false);
-            addForm.resetFields();
-          });
-        }}
-        onCancel={() => setIsAddModalOpen(false)}
-        width={600}
-      >
-        <FancyUpload maxCount={1} />
-        <Divider className="my-3" />
-        <Form form={addForm} layout="vertical">
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item label="Mã SKU sản phẩm" name="id" rules={[{ required: true }]}>
-                <Input placeholder="Ví dụ: PROD-1099" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="Mã Barcode" name="barcode">
-                <Input placeholder="Ví dụ: 893850123401" />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Form.Item label="Tên sản phẩm" name="name" rules={[{ required: true }]}>
-            <Input placeholder="Nhập tên sản phẩm đầy đủ..." />
-          </Form.Item>
-
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item label="Ngành hàng" name="category" rules={[{ required: true }]}>
-                <Select
-                  options={[
-                    { value: 'Giày dép', label: 'Giày dép' },
-                    { value: 'Balo & Túi xách', label: 'Balo & Túi xách' },
-                    { value: 'Ví & Phụ kiện', label: 'Ví & Phụ kiện' },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="Cửa hàng" name="storeId" initialValue="ST-001">
-                <Select
-                  options={[
-                    { value: 'ST-001', label: 'ST-001' },
-                    { value: 'ST-002', label: 'ST-002' },
-                    { value: 'ST-003', label: 'ST-003' },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Row gutter={12}>
-            <Col span={8}>
-              <Form.Item label="Giá bán (₫)" name="price" rules={[{ required: true }]}>
-                <InputNumber style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} />
-              </Form.Item>
-            </Col>
-            <Col span={8}>
-              <Form.Item label="Giá vốn (₫)" name="costPrice">
-                <InputNumber style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} />
-              </Form.Item>
-            </Col>
-            <Col span={8}>
-              <Form.Item label="Số lượng tồn" name="stock" rules={[{ required: true }]}>
-                <InputNumber style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-          </Row>
-        </Form>
-      </Modal>
-
-      {/* Edit Product Modal */}
-      <Modal
-        title={`Chỉnh sửa Sản phẩm #${editingProduct?.id}`}
-        open={isEditModalOpen}
-        onOk={() => {
-          editForm.validateFields().then(values => {
-            if (!editingProduct) return;
-            productService.updateProduct(editingProduct.key, values);
-            setDataSource(productService.getProducts());
-            message.success(`Đã cập nhật thông tin sản phẩm ${editingProduct.id}`);
-            setIsEditModalOpen(false);
-          });
-        }}
-        onCancel={() => setIsEditModalOpen(false)}
-      >
-        <Form form={editForm} layout="vertical">
-          <Form.Item label="Tên sản phẩm" name="name" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item label="Giá bán (₫)" name="price" rules={[{ required: true }]}>
-                <InputNumber style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="Tồn kho" name="stock" rules={[{ required: true }]}>
-                <InputNumber style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-          </Row>
-        </Form>
-      </Modal>
-
-      {/* JSON Import Modal */}
-      <Modal
-        title="Terminal / Import dữ liệu JSON Sản phẩm"
-        open={isJsonbModalOpen}
-        onOk={handleImportJsonb}
-        onCancel={() => setIsJsonbModalOpen(false)}
-        okText="Nạp dữ liệu"
-        width={650}
-      >
-        <div className="space-y-3">
-          <Text type="secondary" className="text-xs">
-            Dán mảng hoặc đối tượng JSON chứa danh sách sản phẩm từ Backend API:
-          </Text>
-          <Input.TextArea
-            rows={10}
-            value={jsonbInputText}
-            onChange={(e) => setJsonbInputText(e.target.value)}
-            placeholder={`[\n  {\n    "sku": "PROD-9999",\n    "name": "Giày Sneaker Mẫu Mới 2024",\n    "category": "Giày dép",\n    "price": 990000,\n    "costPrice": 600000,\n    "stock": 100\n  }\n]`}
-            className="font-mono text-xs bg-slate-900 text-emerald-400 p-3 rounded-xl border"
-          />
-        </div>
-      </Modal>
     </PageContainer>
   );
 };

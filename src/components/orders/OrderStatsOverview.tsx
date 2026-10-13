@@ -14,29 +14,45 @@ import {
   DatabaseOutlined
 } from '@ant-design/icons';
 import { OrderStats } from './orderTypes';
-import { 
-  ShoppingBasket3D, 
-  DiscountTag3D, 
+import { useTranslation } from 'react-i18next';
+import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
+import {
+  ShoppingBasket3D,
+  DiscountTag3D,
   OrdersList3D,
   SyncServer3D
 } from '../Interactive3DIcon';
+import {
+  SALES_ORDERS_STATS_TOTAL, SALES_ORDERS_STATS_SAP,
+  SALES_ORDERS_STATS_PRODUCTS, SALES_ORDERS_STATS_DISCOUNTS,
+} from '../../constants/accessControl';
 
 interface OrderStatsOverviewProps {
   stats: OrderStats;
+  /**
+   * functionCodes bị cấm hiện (WIDGET không được cấp) — do cha (Orders page)
+   * resolve quyền và truyền xuống để component giữ "thuần UI", không tự đọc
+   * session. 4 WIDGET: STATS_SUMMARY / STATS_SAP_SYNC / STATS_PRODUCTS /
+   * STATS_DISCOUNTS tương ứng thẻ 1→4.
+   */
+  hiddenCards?: string[];
 }
 
 // Smart money formatter to handle up to Hundreds of Billions (Trăm tỷ) seamlessly
-const formatMoneyFormatted = (val: number): string => {
+const formatMoneyFormatted = (
+  val: number,
+  units: { thousandBillion: string; billion: string; million: string },
+): string => {
   if (!val || isNaN(val)) return '0 ₫';
   const abs = Math.abs(val);
   if (abs >= 1_000_000_000_000) {
-    return `${(val / 1_000_000_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} Nghìn tỷ ₫`;
+    return `${(val / 1_000_000_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ${units.thousandBillion} ₫`;
   }
   if (abs >= 1_000_000_000) {
-    return `${(val / 1_000_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} Tỷ ₫`;
+    return `${(val / 1_000_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ${units.billion} ₫`;
   }
   if (abs >= 100_000_000) {
-    return `${(val / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} Triệu ₫`;
+    return `${(val / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} ${units.million} ₫`;
   }
   return `${val.toLocaleString('vi-VN')} ₫`;
 };
@@ -205,8 +221,16 @@ const SparkleRaysBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) 
 // MAIN COMPONENT WITH REAL DATA VISUALIZATIONS
 // ==========================================
 
-export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats }) => {
+export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats, hiddenCards }) => {
   const [hoveredCard, setHoveredCard] = useState<number | null>(null);
+  const { t, i18n } = useTranslation();
+  const lang = i18n?.language;
+  const moneyUnits = {
+    thousandBillion: t('ost_thousand_billion'),
+    billion: t('ost_billion'),
+    million: t('ost_million'),
+  };
+  const isCardHidden = (code: string) => Boolean(hiddenCards?.includes(code));
 
   // REAL CALCULATIONS FROM `stats`
   const totalOrders = stats.totalOrders || 0;
@@ -216,8 +240,8 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
   const nonDiscountOrdersCount = Math.max(0, totalOrders - stats.discountedOrdersCount);
   const nonDiscountRate = Math.max(0, 100 - discountOrderRate);
 
-  const moneyPerOrderStr = totalOrders > 0 
-    ? `${formatMoneyFormatted(stats.totalAmount)} / ${totalOrders.toLocaleString('vi-VN')} đơn`
+  const moneyPerOrderStr = totalOrders > 0
+    ? t('ost_money_per_order', { amount: formatMoneyFormatted(stats.totalAmount, moneyUnits), n: totalOrders.toLocaleString('vi-VN') })
     : '0 ₫';
 
   // Precision Donut circumference for radius = 16px
@@ -231,7 +255,7 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
       {/* ==================================================== */}
       {/* 1. CARD 1: TỔNG ĐƠN & DOANH THU (Dual Concentric Radial Arc Gauge) */}
       {/* ==================================================== */}
-      <Col xs={24} sm={12} lg={6}>
+      {!isCardHidden(SALES_ORDERS_STATS_TOTAL) && <Col xs={24} sm={12} lg={6}>
         <motion.div 
           whileHover={{ y: -4 }} 
           transition={{ type: 'spring', stiffness: 300 }} 
@@ -248,17 +272,17 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
             <div className="relative z-10 flex justify-between items-start">
               <div>
                 <div className="text-[11px] text-orange-700 font-bold uppercase tracking-wider flex items-center gap-1">
-                  <span>Tổng đơn & Doanh thu</span>
+                  <span>{getFunctionTitleByCode(SALES_ORDERS_STATS_TOTAL, t('ost_card1'), lang)}</span>
                 </div>
                 
-                <Tooltip title={`Tổng doanh thu: ${stats.totalAmount.toLocaleString('vi-VN')} ₫ từ ${totalOrders} đơn hàng`}>
+                <Tooltip title={t('ost_revenue_tip', { amount: stats.totalAmount.toLocaleString('vi-VN'), n: totalOrders })}>
                   <div className="text-xl sm:text-2xl font-black text-slate-900 mt-1 tracking-tight leading-tight truncate max-w-[210px]">
                     {moneyPerOrderStr}
                   </div>
                 </Tooltip>
                 
                 <div className="text-[11px] font-semibold text-slate-500 mt-1">
-                  TB: <span className="font-mono font-bold text-slate-800">{formatMoneyFormatted(stats.avgOrderValue)}</span> / đơn
+                  {t('ost_avg')} <span className="font-mono font-bold text-slate-800">{formatMoneyFormatted(stats.avgOrderValue, moneyUnits)}</span> {t('ost_per_order')}
                 </div>
               </div>
 
@@ -325,7 +349,7 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
                   <div className="flex items-center justify-between text-slate-700">
                     <span className="flex items-center gap-1 text-slate-600">
                       <DollarOutlined className="text-emerald-600" />
-                      <span>Tiền mặt:</span>
+                      <span>{t('ost_cash')}</span>
                     </span>
                     <span className="font-bold font-mono text-emerald-700">{(stats.totalCashOrders || 0).toLocaleString('vi-VN')} ({stats.cashRate || 0}%)</span>
                   </div>
@@ -357,12 +381,12 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
             </div>
           </Card>
         </motion.div>
-      </Col>
+      </Col>}
 
       {/* ==================================================== */}
       {/* 2. CARD 2: CHỜ ĐỒNG BỘ SAP (Real Arc Donut Chart)     */}
       {/* ==================================================== */}
-      <Col xs={24} sm={12} lg={6}>
+      {!isCardHidden(SALES_ORDERS_STATS_SAP) && <Col xs={24} sm={12} lg={6}>
         <motion.div 
           whileHover={{ y: -4 }} 
           transition={{ type: 'spring', stiffness: 300 }} 
@@ -380,13 +404,13 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
               <div>
                 <div className="text-[11px] text-amber-700 font-bold uppercase tracking-wider flex items-center gap-1">
                   <DatabaseOutlined className="text-amber-600" />
-                  <span>Chờ đồng bộ SAP</span>
+                  <span>{getFunctionTitleByCode(SALES_ORDERS_STATS_SAP, t('ost_card2'), lang)}</span>
                 </div>
                 <div className="text-2xl font-black text-amber-600 mt-1">
-                  {stats.pendingSapCount.toLocaleString('vi-VN')} <span className="text-xs font-semibold text-slate-500">đơn</span>
+                  {stats.pendingSapCount.toLocaleString('vi-VN')} <span className="text-xs font-semibold text-slate-500">{t('ost_orders_unit')}</span>
                 </div>
                 <div className="text-[11px] font-bold text-amber-700 mt-0.5">
-                  Tỷ lệ chờ: <span className="font-mono">{stats.pendingSapRate}%</span>
+                  {t('ost_pending_rate')} <span className="font-mono">{stats.pendingSapRate}%</span>
                 </div>
               </div>
 
@@ -442,7 +466,7 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
                 <div className="flex items-center justify-between text-slate-600 font-medium">
                   <span className="flex items-center gap-1">
                     <ClockCircleOutlined className="text-amber-500" />
-                    <span>Chờ SAP:</span>
+                    <span>{t('ost_pending_sap')}</span>
                   </span>
                   <span className="font-bold font-mono text-amber-600">
                     {stats.pendingSapCount.toLocaleString('vi-VN')} ({stats.pendingSapRate}%)
@@ -451,7 +475,7 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
                 <div className="flex items-center justify-between text-slate-500 font-medium">
                   <span className="flex items-center gap-1">
                     <CheckCircleOutlined className="text-emerald-500" />
-                    <span>Đã Sync:</span>
+                    <span>{t('ost_synced')}</span>
                   </span>
                   <span className="font-bold font-mono text-emerald-600">
                     {stats.syncedCount.toLocaleString('vi-VN')} ({stats.syncRate}%)
@@ -461,12 +485,12 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
             </div>
           </Card>
         </motion.div>
-      </Col>
+      </Col>}
 
       {/* ==================================================== */}
       {/* 3. CARD 3: TỔNG SẢN PHẨM (Speedometer Semi-Gauge Dial) */}
       {/* ==================================================== */}
-      <Col xs={24} sm={12} lg={6}>
+      {!isCardHidden(SALES_ORDERS_STATS_PRODUCTS) && <Col xs={24} sm={12} lg={6}>
         <motion.div 
           whileHover={{ y: -4 }} 
           transition={{ type: 'spring', stiffness: 300 }} 
@@ -482,12 +506,12 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
 
             <div className="relative z-10 flex justify-between items-start">
               <div>
-                <div className="text-[11px] text-emerald-700 font-bold uppercase tracking-wider">Tổng sản phẩm</div>
+                <div className="text-[11px] text-emerald-700 font-bold uppercase tracking-wider">{getFunctionTitleByCode(SALES_ORDERS_STATS_PRODUCTS, t('ost_card3'), lang)}</div>
                 <div className="text-2xl font-black text-slate-800 mt-1">
-                  {stats.totalQuantity.toLocaleString('vi-VN')} <span className="text-xs font-semibold text-slate-500">SP</span>
+                  {stats.totalQuantity.toLocaleString('vi-VN')} <span className="text-xs font-semibold text-slate-500">{t('ost_items_unit')}</span>
                 </div>
                 <div className="text-[11px] font-bold text-emerald-700 mt-0.5">
-                  TB: <span className="font-mono">{avgItemsPerOrder}</span> SP / đơn
+                  {t('ost_avg')} <span className="font-mono">{avgItemsPerOrder}</span> {t('ost_items_unit')} {t('ost_per_order')}
                 </div>
               </div>
 
@@ -532,25 +556,25 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
                   <div className="flex items-center justify-between text-slate-700">
                     <span className="flex items-center gap-1 text-slate-600">
                       <ShopOutlined className="text-emerald-600" />
-                      <span>Sức chứa đơn:</span>
+                      <span>{t('ost_capacity')}</span>
                     </span>
-                    <span className="font-bold font-mono text-emerald-700">{avgItemsPerOrder} SP</span>
+                    <span className="font-bold font-mono text-emerald-700">{avgItemsPerOrder} {t('ost_items_unit')}</span>
                   </div>
                   <div className="flex items-center justify-between text-slate-500 text-[10px]">
-                    <span>Tổng {stats.totalQuantity.toLocaleString('vi-VN')} món</span>
-                    <span>/{totalOrders.toLocaleString('vi-VN')} đơn</span>
+                    <span>{t('ost_total_items', { n: stats.totalQuantity.toLocaleString('vi-VN') })}</span>
+                    <span>{t('ost_per_orders', { n: totalOrders.toLocaleString('vi-VN') })}</span>
                   </div>
                 </div>
               </div>
             </div>
           </Card>
         </motion.div>
-      </Col>
+      </Col>}
 
       {/* ==================================================== */}
       {/* 4. CARD 4: TỔNG CHIẾT KHẤU (Real SVG Dual-Slice Pie Chart) */}
       {/* ==================================================== */}
-      <Col xs={24} sm={12} lg={6}>
+      {!isCardHidden(SALES_ORDERS_STATS_DISCOUNTS) && <Col xs={24} sm={12} lg={6}>
         <motion.div 
           whileHover={{ y: -4 }} 
           transition={{ type: 'spring', stiffness: 300 }} 
@@ -566,14 +590,14 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
 
             <div className="relative z-10 flex justify-between items-start">
               <div>
-                <div className="text-[11px] text-rose-700 font-bold uppercase tracking-wider">Tổng chiết khấu</div>
+                <div className="text-[11px] text-rose-700 font-bold uppercase tracking-wider">{getFunctionTitleByCode(SALES_ORDERS_STATS_DISCOUNTS, t('ost_card4'), lang)}</div>
                 <Tooltip title={`${stats.totalDiscounts.toLocaleString('vi-VN')} ₫`}>
                   <div className="text-2xl font-black text-rose-700 mt-1 truncate max-w-[170px]">
-                    {formatMoneyFormatted(stats.totalDiscounts)}
+                    {formatMoneyFormatted(stats.totalDiscounts, moneyUnits)}
                   </div>
                 </Tooltip>
                 <div className="text-[11px] font-bold text-rose-700 mt-0.5">
-                  Đơn giảm: <span className="font-mono">{stats.discountedOrdersCount} đơn ({discountOrderRate}%)</span>
+                  {t('ost_discount_orders')} <span className="font-mono">{stats.discountedOrdersCount} {t('ost_orders_unit')} ({discountOrderRate}%)</span>
                 </div>
               </div>
 
@@ -618,14 +642,14 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
                   <div className="flex items-center justify-between text-slate-700">
                     <span className="flex items-center gap-1 text-slate-600">
                       <GiftOutlined className="text-rose-500" />
-                      <span>Có CK:</span>
+                      <span>{t('ost_has_discount')}</span>
                     </span>
                     <span className="font-bold font-mono text-rose-600">{stats.discountedOrdersCount.toLocaleString('vi-VN')} ({discountOrderRate}%)</span>
                   </div>
                   <div className="flex items-center justify-between text-slate-500">
                     <span className="flex items-center gap-1 text-slate-600">
                       <PercentageOutlined className="text-slate-400" />
-                      <span>Nguyên giá:</span>
+                      <span>{t('ost_full_price')}</span>
                     </span>
                     <span className="font-bold font-mono text-slate-600">{nonDiscountOrdersCount.toLocaleString('vi-VN')} ({nonDiscountRate}%)</span>
                   </div>
@@ -634,7 +658,7 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats })
             </div>
           </Card>
         </motion.div>
-      </Col>
+      </Col>}
     </Row>
   );
 };

@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { useSearchParams, Navigate } from 'react-router-dom';
 import { Row, Col, Card, Table, Tag, Typography, Space, Tooltip, Button, List, Avatar, Progress, theme, Divider, Select, Rate, Radio, Form, DatePicker } from 'antd';
 import { 
   ArrowUpOutlined, 
@@ -22,15 +23,23 @@ import {
   SearchOutlined
 } from '@ant-design/icons';
 import Highcharts from 'highcharts';
-import HighchartsReact from 'highcharts-react-official';
+import { HighchartsReact } from 'highcharts-react-official';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import PageContainer from '../components/PageContainer';
+import { errorPath } from './error/ErrorPages';
+import { useFunctionAccessSet } from '../components/FunctionGate';
+import { DASHBOARD_VIEW, DASHBOARD_FILTER } from '../constants/accessControl';
 import { Revenue3D, Order3D, User3D, Product3D } from '../components/Interactive3DIcon';
 import { orderService } from '../services/orderService';
-import { productService } from '../services/productService';
 import { customerService } from '../services/customerService';
+import {
+  siteService,
+  TENANT_BRANCHES_STORAGE_KEY,
+  TENANT_BRANCHES_UPDATED_EVENT,
+  TenantBranch,
+} from '../services/siteService';
 
 const { Title, Text } = Typography;
 
@@ -87,40 +96,120 @@ const Dashboard: React.FC = () => {
   const { token } = theme.useToken();
 
   const [form] = Form.useForm();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [hasSearched, setHasSearched] = useState<boolean>(false);
-  const [selectedStore, setSelectedStore] = useState<string>('All');
-  const [timeRange, setTimeRange] = useState<string>('month'); // today, week, month, quarter, year
+  const lastSignature = useRef('');
+  const [tenantBranches, setTenantBranches] = useState<TenantBranch[]>(() => siteService.getTenantBranches());
+
+  // Gate phân quyền trang (DASHBOARD_*): VIEW cả trang, FILTER thanh lọc.
+  // (DASHBOARD_EXPORT chưa có nút export tương ứng trên trang nên chưa gắn.)
+  const acAccess = useFunctionAccessSet([DASHBOARD_VIEW, DASHBOARD_FILTER]);
+
+  const fromDate = searchParams.get('fromDate') || undefined;
+  const toDate = searchParams.get('toDate') || undefined;
+
+  useEffect(() => {
+    const syncTenantBranches = () => {
+      setTenantBranches(siteService.getTenantBranches());
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === TENANT_BRANCHES_STORAGE_KEY) {
+        syncTenantBranches();
+      }
+    };
+    window.addEventListener(TENANT_BRANCHES_UPDATED_EVENT, syncTenantBranches);
+    window.addEventListener('storage', handleStorage);
+    syncTenantBranches();
+    return () => {
+      window.removeEventListener(TENANT_BRANCHES_UPDATED_EVENT, syncTenantBranches);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  const siteOptions = useMemo(() => {
+    return tenantBranches.map((branch) => {
+      const maNhomSite = branch.maNhomSite || branch.nhomSite?.maNhomSite || '';
+      const tenSite = branch.tenSite || t('ofb_no_store_name');
+      const label = `${branch.maSite}(${tenSite})`;
+      return {
+        value: branch.maSite,
+        label,
+        searchText: `${maNhomSite} ${branch.maSite} ${tenSite} ${branch.nhomSite?.tenNhomSite || ''}`,
+        branch: { ...branch, maNhomSite, tenSite },
+      };
+    });
+  }, [tenantBranches]);
 
   const handleSearch = (values: any) => {
-    if (values?.storeId) {
-      setSelectedStore(values.storeId);
+    const params: Record<string, string> = {};
+    if (Array.isArray(values?.maSites) && values.maSites.length > 0) {
+      params.storeId = values.maSites.join(',');
     }
-    if (values?.timeRange) {
-      setTimeRange(values.timeRange);
+    if (values?.dateRange && values.dateRange.length === 2 && values.dateRange[0] && values.dateRange[1]) {
+      params.fromDate = values.dateRange[0].format('YYYY-MM-DD');
+      params.toDate = values.dateRange[1].format('YYYY-MM-DD');
     }
+    setSearchParams(params, { replace: true });
     setHasSearched(true);
   };
 
   const handleReset = () => {
     form.resetFields();
-    setSelectedStore('All');
-    setTimeRange('month');
+    setSearchParams({}, { replace: true });
     setHasSearched(false);
   };
 
+  // URL → Form sync
+  useEffect(() => {
+    const sig = searchParams.toString();
+    if (lastSignature.current === sig) return;
+    lastSignature.current = sig;
+
+    const storeId = searchParams.get('storeId');
+    const fd = searchParams.get('fromDate');
+    const td = searchParams.get('toDate');
+
+    form.setFieldsValue({
+      maSites: storeId ? storeId.split(',').map(s => s.trim()).filter(Boolean) : [],
+      dateRange: fd && td ? [dayjs(fd), dayjs(td)] : undefined,
+    });
+
+    if (storeId || fd || td) {
+      setHasSearched(true);
+    }
+  }, [searchParams, form]);
+
   // 1. Generate realistic data based on filters dynamically
   const dashboardData = useMemo<DashboardData>(() => {
-    // Basic multipliers for store specific variations
+    // Derive store multiplier from URL storeId (comma-separated → first store)
+    const storeId = searchParams.get('storeId');
+    const firstStore = storeId ? storeId.split(',')[0].trim() : 'All';
     let storeMult = 1.0;
-    if (selectedStore === 'ST-HN-01') storeMult = 0.35;
-    else if (selectedStore === 'ST-HN-02') storeMult = 0.20;
-    else if (selectedStore === 'ST-HCM-01') storeMult = 0.45;
-    else if (selectedStore === 'ST-HCM-02') storeMult = 0.28;
-    else if (selectedStore === 'ST-HCM-03') storeMult = 0.25;
-    else if (selectedStore === 'ST-DN-02') storeMult = 0.15;
+    if (firstStore === 'ST-HN-01') storeMult = 0.35;
+    else if (firstStore === 'ST-HN-02') storeMult = 0.20;
+    else if (firstStore === 'ST-HCM-01') storeMult = 0.45;
+    else if (firstStore === 'ST-HCM-02') storeMult = 0.28;
+    else if (firstStore === 'ST-HCM-03') storeMult = 0.25;
+    else if (firstStore === 'ST-DN-02') storeMult = 0.15;
+
+    // Derive scenario from date range
+    const fd = searchParams.get('fromDate');
+    const td = searchParams.get('toDate');
+    let scenario: 'today' | 'week' | 'month' | 'quarter' | 'year' = 'month';
+    if (fd && td) {
+      const start = dayjs(fd);
+      const end = dayjs(td);
+      const diffDays = end.diff(start, 'day');
+      if (diffDays <= 0) scenario = 'today';
+      else if (diffDays <= 1) scenario = 'today';
+      else if (diffDays <= 7) scenario = 'week';
+      else if (diffDays <= 31) scenario = 'month';
+      else if (diffDays <= 100) scenario = 'quarter';
+      else scenario = 'year';
+    }
 
     // Time ranges statistics
-    if (timeRange === 'today') {
+    if (scenario === 'today') {
       const rev = Math.round(18500000 * storeMult);
       return {
         revenue: rev,
@@ -172,7 +261,7 @@ const Dashboard: React.FC = () => {
       };
     }
 
-    if (timeRange === 'week') {
+    if (scenario === 'week') {
       const rev = Math.round(145000000 * storeMult);
       return {
         revenue: rev,
@@ -224,7 +313,7 @@ const Dashboard: React.FC = () => {
       };
     }
 
-    if (timeRange === 'quarter') {
+    if (scenario === 'quarter') {
       const rev = Math.round(1850000000 * storeMult);
       return {
         revenue: rev,
@@ -276,7 +365,7 @@ const Dashboard: React.FC = () => {
       };
     }
 
-    if (timeRange === 'year') {
+    if (scenario === 'year') {
       const rev = Math.round(7450000000 * storeMult);
       return {
         revenue: rev,
@@ -378,7 +467,7 @@ const Dashboard: React.FC = () => {
         ]
       }
     };
-  }, [selectedStore, timeRange, token]);
+  }, [searchParams, token]);
 
   // Highcharts Graph Configuration (Interactive & Fluid)
   const mainChartOptions: Highcharts.Options = {
@@ -397,7 +486,7 @@ const Dashboard: React.FC = () => {
     },
     yAxis: [
       { // Revenue axis
-        title: { text: 'Doanh thu (VNĐ)', style: { color: token.colorPrimary, fontSize: '11px', fontWeight: 'bold' } },
+        title: { text: t('dash_axis_revenue'), style: { color: token.colorPrimary, fontSize: '11px', fontWeight: 'bold' } },
         labels: { 
           formatter: function(this: any) {
             const val = Number(this?.value || 0);
@@ -409,7 +498,7 @@ const Dashboard: React.FC = () => {
         gridLineColor: '#f1f5f9'
       },
       { // Orders axis (opposite side)
-        title: { text: 'Số lượng đơn', style: { color: '#f59e0b', fontSize: '11px', fontWeight: 'bold' } },
+        title: { text: t('dash_axis_orders'), style: { color: '#f59e0b', fontSize: '11px', fontWeight: 'bold' } },
         labels: { style: { color: '#64748b' } },
         opposite: true,
         gridLineWidth: 0
@@ -418,7 +507,7 @@ const Dashboard: React.FC = () => {
     tooltip: {
       shared: true,
       useHTML: true,
-      headerFormat: '<div style="font-size: 11px; color: #94a3b8; font-weight: bold; margin-bottom: 4px;">Kỳ báo cáo: {point.key}</div>',
+        headerFormat: `<div style="font-size: 11px; color: #94a3b8; font-weight: bold; margin-bottom: 4px;">${t('dash_report_period')} {point.key}</div>`,
       pointFormat: '<div style="display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 3px 0;">' +
         '<span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: {series.color}"></span>' +
         '<span style="color: #64748b">{series.name}:</span> ' +
@@ -437,7 +526,7 @@ const Dashboard: React.FC = () => {
     },
     series: [
       {
-        name: 'Doanh thu thực tế',
+        name: t('dash_series_actual'),
         type: 'column',
         yAxis: 0,
         data: dashboardData.chartRevenueData,
@@ -446,7 +535,7 @@ const Dashboard: React.FC = () => {
         maxPointWidth: 35,
       },
       {
-        name: 'Số đơn hàng',
+        name: t('dash_series_orders'),
         type: 'spline',
         yAxis: 1,
         data: dashboardData.chartOrderData,
@@ -464,6 +553,7 @@ const Dashboard: React.FC = () => {
       }
     ],
     credits: { enabled: false },
+    accessibility: { enabled: false },
     plotOptions: {
       series: {
         cursor: 'pointer',
@@ -510,11 +600,12 @@ const Dashboard: React.FC = () => {
       }
     },
     series: [{
-      name: 'Tỷ trọng ngành hàng',
+        name: t('dash_pie_title'),
       type: 'pie',
       data: dashboardData.pieData
     }],
-    credits: { enabled: false }
+    credits: { enabled: false },
+    accessibility: { enabled: false }
   };
 
   const container = {
@@ -532,6 +623,9 @@ const Dashboard: React.FC = () => {
 
   return (
     <PageContainer title={t('dashboard')} subtitle={t('welcome')}>
+      {!acAccess[DASHBOARD_VIEW] ? (
+        <Navigate to={errorPath(403)} replace />
+      ) : (
       <motion.div variants={container} initial="hidden" animate="show" className="space-y-6">
         
         <style dangerouslySetInnerHTML={{ __html: `
@@ -542,64 +636,72 @@ const Dashboard: React.FC = () => {
         `}} />
 
         {/* Top Search & Filter Bar similar to Orders page (No ID, no status) */}
+        {acAccess[DASHBOARD_FILTER] && (
         <motion.div variants={item} className="bg-white rounded-xl border border-slate-100 p-5 shadow-sm">
           <Form
             form={form}
             layout="vertical"
-            initialValues={{ storeId: 'All', timeRange: 'month' }}
+            initialValues={{ maSites: [] }}
             onFinish={handleSearch}
           >
             <Row gutter={[16, 16]} align="bottom">
-              <Col xs={24} sm={12} md={8}>
-                <Form.Item name="storeId" label="Mã cửa hàng" style={{ marginBottom: 0 }}>
-                  <Select 
-                    style={{ width: '100%' }}
-                    placeholder="Chọn cửa hàng"
-                    suffixIcon={<ShopOutlined />}
-                    options={[
-                      { value: 'All', label: 'Tất cả cửa hàng (Hệ thống)' },
-                      { value: 'ST-HN-01', label: 'ST-HN-01 (Phố Huế - HN)' },
-                      { value: 'ST-HN-02', label: 'ST-HN-02 (Kim Mã - HN)' },
-                      { value: 'ST-HCM-01', label: 'ST-HCM-01 (Nguyễn Trãi - HCM)' },
-                      { value: 'ST-HCM-02', label: 'ST-HCM-02 (CMT8 - HCM)' },
-                      { value: 'ST-HCM-03', label: 'ST-HCM-03 (Minh Khai - HCM)' },
-                      { value: 'ST-DN-02', label: 'ST-DN-02 (Hùng Vương - ĐN)' },
-                    ]}
+              <Col xs={24} sm={12} md={10}>
+                <Form.Item
+                  name="maSites"
+                  label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><ShopOutlined className="mr-1 text-blue-500" />{t('ofb_store')}</span>}
+                  className="floating-label-wrap"
+                >
+                  <Select
+                    mode="tags"
+                    placeholder={t('ofb_store_ph')}
+                    allowClear
+                    showSearch
+                    tokenSeparators={[',', ' ']}
+                    maxTagCount="responsive"
+                    popupMatchSelectWidth={420}
+                    options={siteOptions}
+                    optionFilterProp="searchText"
+                    optionLabelProp="label"
+                    optionRender={(option) => {
+                      const branch = (option.data as any).branch as TenantBranch | undefined;
+                      if (!branch) return option.label;
+                      return (
+                        <div className="py-1 leading-snug">
+                          <div className="font-semibold text-slate-800 truncate">{option.label}</div>
+                          <div className="mt-1 space-y-0.5 text-xs text-slate-600">
+                            <div><span className="font-semibold text-slate-700">{t('ofb_branch')}</span> {branch.maNhomSite || 'N/A'}</div>
+                            <div><span className="font-semibold text-slate-700">{t('ofb_store_code')}</span> <span className="font-mono">{branch.maSite}</span></div>
+                            <div><span className="font-semibold text-slate-700">{t('ofb_store_name')}</span> {branch.tenSite || t('ofb_no_store_name')}</div>
+                          </div>
+                        </div>
+                      );
+                    }}
                   />
                 </Form.Item>
               </Col>
 
-              <Col xs={24} sm={12} md={8}>
-                <Form.Item name="timeRange" label="Kỳ báo cáo" style={{ marginBottom: 0 }}>
-                  <Select 
-                    style={{ width: '100%' }}
-                    placeholder="Chọn kỳ báo cáo"
-                    options={[
-                      { value: 'today', label: 'Hôm nay' },
-                      { value: 'week', label: 'Tuần này' },
-                      { value: 'month', label: 'Tháng này' },
-                      { value: 'quarter', label: 'Quý này' },
-                      { value: 'year', label: 'Năm nay' },
-                    ]}
-                  />
-                </Form.Item>
-              </Col>
-
-              <Col xs={24} md={8}>
-                <Form.Item name="dateRange" label="Khoảng ngày tùy chọn" style={{ marginBottom: 0 }}>
-                  <DatePicker.RangePicker 
-                    style={{ width: '100%' }} 
-                    format="DD/MM/YYYY" 
-                    placeholder={['Từ ngày', 'Đến ngày']} 
+              <Col xs={24} sm={12} md={14}>
+                <Form.Item
+                  name="dateRange"
+                  label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><CalendarOutlined className="mr-1 text-purple-500" />{t('ofb_period')}</span>}
+                  className="floating-label-wrap"
+                >
+                  <DatePicker.RangePicker
+                    className="w-full"
+                    format="DD/MM/YYYY"
+                    placeholder={[t('ofb_from'), t('ofb_to')]}
                     placement="bottomLeft"
                     classNames={{ popup: { root: 'mobile-responsive-picker' } }}
                     presets={[
-                      { label: 'Hôm nay', value: [dayjs().startOf('day'), dayjs().endOf('day')] },
-                      { label: '3 ngày', value: [dayjs().subtract(2, 'day').startOf('day'), dayjs().endOf('day')] },
-                      { label: '7 ngày', value: [dayjs().subtract(6, 'day').startOf('day'), dayjs().endOf('day')] },
-                      { label: 'Tuần này', value: [dayjs().startOf('week'), dayjs().endOf('week')] },
-                      { label: 'Tháng này', value: [dayjs().startOf('month'), dayjs().endOf('month')] },
-                      { label: 'Năm này', value: [dayjs().startOf('year'), dayjs().endOf('year')] },
+                      { label: t('ofb_today'), value: [dayjs().startOf('day'), dayjs().endOf('day')] },
+                      { label: t('ofb_yesterday'), value: [dayjs().subtract(1, 'day').startOf('day'), dayjs().subtract(1, 'day').endOf('day')] },
+                      { label: t('ofb_days_3'), value: [dayjs().subtract(2, 'day').startOf('day'), dayjs().endOf('day')] },
+                      { label: t('ofb_days_7'), value: [dayjs().subtract(6, 'day').startOf('day'), dayjs().endOf('day')] },
+                      { label: t('ofb_this_week'), value: [dayjs().startOf('week'), dayjs().endOf('week')] },
+                      { label: t('ofb_this_month'), value: [dayjs().startOf('month'), dayjs().endOf('month')] },
+                      { label: t('ofb_last_month'), value: [dayjs().subtract(1, 'month').startOf('month'), dayjs().subtract(1, 'month').endOf('month')] },
+                      { label: t('dash_this_year'), value: [dayjs().startOf('year'), dayjs().endOf('year')] },
+                      { label: t('dash_last_year'), value: [dayjs().subtract(1, 'year').startOf('year'), dayjs().subtract(1, 'year').endOf('year')] },
                     ]}
                   />
                 </Form.Item>
@@ -608,40 +710,29 @@ const Dashboard: React.FC = () => {
               <Col xs={24} style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
                 <Space size={12}>
                   <Button icon={<ReloadOutlined />} onClick={handleReset}>
-                    Xóa bộ lọc
+                    {t('dash_clear')}
                   </Button>
                   <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
-                    Tìm kiếm
+                    {t('search')}
                   </Button>
                 </Space>
               </Col>
             </Row>
           </Form>
         </motion.div>
+        )}
 
         {!hasSearched ? (
-          /* Welcome Card Prompt before search */
-          <motion.div 
+          /* Hint gọn trước khi search */
+          <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.3 }}
-            className="text-center py-20 px-6 bg-white border border-slate-100 rounded-2xl shadow-sm"
+            className="flex items-center justify-center gap-2 py-6 px-4 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 text-xs"
           >
-            <div className="max-w-md mx-auto space-y-5">
-              <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-blue-50 text-blue-600">
-                <CalendarOutlined style={{ fontSize: 26 }} className="animate-pulse" />
-              </div>
-              <Title level={4} className="text-slate-800 m-0 font-bold">Hệ thống Phân tích Dữ liệu Bán lẻ</Title>
-              <Text className="text-slate-400 block text-xs leading-relaxed">
-                Chào mừng bạn đến với bảng điều khiển phân tích thời gian thực. Vui lòng thiết lập bộ lọc (cửa hàng & kỳ báo cáo) ở trên và nhấn nút <span className="font-bold text-blue-600">"Tìm kiếm"</span> để bắt đầu phân tích trực quan hóa số liệu.
-              </Text>
-              <div className="pt-2">
-                <Button type="primary" size="large" onClick={() => form.submit()} icon={<SearchOutlined />}>
-                  Tải dữ liệu phân tích ngay
-                </Button>
-              </div>
-            </div>
+            <CalendarOutlined className="text-blue-500 animate-pulse" />
+            <span>{t('dash_hint_a')} <span className="font-bold text-blue-600">{t('search')}</span> {t('dash_hint_b')}</span>
           </motion.div>
         ) : (
           <div className="space-y-6">
@@ -668,7 +759,7 @@ const Dashboard: React.FC = () => {
                     {dashboardData.revenueVsLast >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
                     {Math.abs(dashboardData.revenueVsLast)}%
                   </span>
-                  <span className="text-slate-400">so với kỳ trước</span>
+                  <span className="text-slate-400">{t('dash_vs_prev')}</span>
                 </div>
                 <AnimatedProgressBar percent={Math.min(100, Math.round(75 + dashboardData.revenueVsLast))} strokeColor={token.colorPrimary} className="mt-2.5" />
               </Card>
@@ -683,7 +774,7 @@ const Dashboard: React.FC = () => {
                   <div className="space-y-1">
                     <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">{t('new_orders')}</span>
                     <div className="text-xl font-extrabold text-slate-800 tracking-tight">
-                      {dashboardData.orders.toLocaleString('vi-VN')} đơn
+                      {dashboardData.orders.toLocaleString('vi-VN')} {t('ost_orders_unit')}
                     </div>
                   </div>
                   {/* Dynamic 3D SVG Icon replacement */}
@@ -694,7 +785,7 @@ const Dashboard: React.FC = () => {
                     {dashboardData.ordersVsLast >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
                     {Math.abs(dashboardData.ordersVsLast)}%
                   </span>
-                  <span className="text-slate-400">tần suất giao dịch</span>
+                  <span className="text-slate-400">{t('dash_txn_freq')}</span>
                 </div>
                 <AnimatedProgressBar percent={Math.min(100, Math.round(68 + dashboardData.ordersVsLast))} strokeColor="#faad14" className="mt-2.5" />
               </Card>
@@ -709,7 +800,7 @@ const Dashboard: React.FC = () => {
                   <div className="space-y-1">
                     <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">{t('active_users') || 'Khách hàng mới'}</span>
                     <div className="text-xl font-extrabold text-slate-800 tracking-tight">
-                      {dashboardData.customers.toLocaleString('vi-VN')} hội viên
+                      {dashboardData.customers.toLocaleString('vi-VN')} {t('dash_members')}
                     </div>
                   </div>
                   {/* Dynamic 3D SVG Icon replacement */}
@@ -720,7 +811,7 @@ const Dashboard: React.FC = () => {
                     {dashboardData.customersVsLast >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
                     {Math.abs(dashboardData.customersVsLast)}%
                   </span>
-                  <span className="text-slate-400">tỉ lệ đăng ký mới</span>
+                  <span className="text-slate-400">{t('dash_signup')}</span>
                 </div>
                 <AnimatedProgressBar percent={Math.min(100, Math.round(82 + dashboardData.customersVsLast))} strokeColor="#52c41a" className="mt-2.5" />
               </Card>
@@ -745,7 +836,7 @@ const Dashboard: React.FC = () => {
                   <span className="flex items-center gap-0.5 font-bold text-emerald-600">
                     <CheckOutlined /> 100%
                   </span>
-                  <span className="text-slate-400">Đang lưu kho & mở bán</span>
+                  <span className="text-slate-400">{t('dash_instock')}</span>
                 </div>
                 <AnimatedProgressBar percent={100} strokeColor="#f5222d" className="mt-2.5" />
               </Card>
@@ -759,7 +850,7 @@ const Dashboard: React.FC = () => {
           <Col xs={24} xl={16}>
             <motion.div variants={item}>
               <Card 
-                title={<Space className="text-slate-800 font-bold text-xs uppercase tracking-wider"><RiseOutlined className="text-blue-500" /> Báo cáo Xu hướng Doanh thu & Lượng đơn</Space>} 
+                title={<Space className="text-slate-800 font-bold text-xs uppercase tracking-wider"><RiseOutlined className="text-blue-500" /> {t('dash_trend')}</Space>} 
                 variant="borderless" 
                 className="shadow-sm border border-slate-100 rounded-xl"
                 extra={<Button type="text" shape="circle" icon={<ReloadOutlined />} onClick={() => window.location.reload()} />}
@@ -773,20 +864,20 @@ const Dashboard: React.FC = () => {
           <Col xs={24} xl={8}>
             <motion.div variants={item} className="h-full">
               <Card 
-                title={<Space className="text-slate-800 font-bold text-xs uppercase tracking-wider"><FireOutlined className="text-amber-500" /> Tỷ trọng doanh thu ngành hàng</Space>} 
+                title={<Space className="text-slate-800 font-bold text-xs uppercase tracking-wider"><FireOutlined className="text-amber-500" /> {t('dash_mix')}</Space>} 
                 variant="borderless"
                 className="shadow-sm border border-slate-100 rounded-xl h-full"
               >
                 <HighchartsReact highcharts={Highcharts} options={pieOptions} />
                 <Divider style={{ margin: '12px 0' }} />
                 
-                <Space direction="vertical" style={{ width: '100%' }} className="text-xs pt-1">
+                <Space orientation="vertical" style={{ width: '100%' }} className="text-xs pt-1">
                   <div className="flex justify-between">
-                    <Text type="secondary">Chỉ tiêu quý hiện tại</Text>
-                    <Text strong>1.2 Tỷ VNĐ</Text>
+                    <Text type="secondary">{t('dash_quarter_target')}</Text>
+                    <Text strong>{t('dash_target_value')}</Text>
                   </div>
                   <AnimatedProgressBar percent={Math.min(100, Math.round((dashboardData.revenue / 1200000000) * 100))} strokeColor={token.colorPrimary} height={8} className="mt-2" />
-                  <div className="text-[10px] text-slate-400 italic text-center mt-1">Đã hoàn thành {((dashboardData.revenue / 1200000000) * 100).toFixed(1)}% tiến trình đề ra</div>
+                  <div className="text-[10px] text-slate-400 italic text-center mt-1">{t('dash_progress_done', { pct: ((dashboardData.revenue / 1200000000) * 100).toFixed(1) })}</div>
                 </Space>
               </Card>
             </motion.div>
@@ -800,14 +891,14 @@ const Dashboard: React.FC = () => {
           <Col xs={24} lg={12}>
             <motion.div variants={item} className="h-full">
               <Card 
-                title={<Space className="text-slate-800 font-bold text-xs uppercase tracking-wider"><ShopOutlined className="text-blue-500" /> Top Doanh thu cửa hàng & nhân viên</Space>}
+                title={<Space className="text-slate-800 font-bold text-xs uppercase tracking-wider"><ShopOutlined className="text-blue-500" /> {t('dash_top_stores')}</Space>}
                 variant="borderless"
                 className="shadow-sm border border-slate-100 rounded-xl h-full"
               >
                 <div className="space-y-6">
                   {/* Stores segment */}
                   <div>
-                    <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Hiệu suất Doanh thu theo cửa hàng</div>
+                    <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">{t('dash_store_perf')}</div>
                     <div className="space-y-3.5">
                       {dashboardData.topStores.map((store, i) => (
                         <div key={i} className="space-y-1">
@@ -825,7 +916,7 @@ const Dashboard: React.FC = () => {
 
                   {/* Employees segment */}
                   <div>
-                    <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Nhân viên Xuất sắc tiêu biểu</div>
+                    <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">{t('dash_top_staff')}</div>
                     <List
                       dataSource={dashboardData.topEmployees}
                       renderItem={(emp, idx) => (
@@ -837,7 +928,7 @@ const Dashboard: React.FC = () => {
                           />
                           <div className="text-right">
                             <div className="font-extrabold text-blue-600 text-xs">{emp.revenue.toLocaleString('vi-VN')} đ</div>
-                            <div className="text-[10px] text-slate-400 font-medium">{emp.orders} đơn • Rating: <Rate disabled defaultValue={emp.rating} allowHalf style={{ fontSize: 9 }} /></div>
+                            <div className="text-[10px] text-slate-400 font-medium">{emp.orders} {t('ost_orders_unit')} • Rating: <Rate disabled defaultValue={emp.rating} allowHalf style={{ fontSize: 9 }} /></div>
                           </div>
                         </List.Item>
                       )}
@@ -852,29 +943,29 @@ const Dashboard: React.FC = () => {
           <Col xs={24} lg={12}>
             <motion.div variants={item} className="h-full">
               <Card 
-                title={<Space className="text-slate-800 font-bold text-xs uppercase tracking-wider"><FireOutlined className="text-red-500" /> Sản phẩm bán chạy & Tỷ lệ Rating trên Bill</Space>}
+                title={<Space className="text-slate-800 font-bold text-xs uppercase tracking-wider"><FireOutlined className="text-red-500" /> {t('dash_top_rated')}</Space>}
                 variant="borderless"
                 className="shadow-sm border border-slate-100 rounded-xl h-full"
               >
                 <div className="space-y-6">
                   {/* Bestselling items list */}
                   <div>
-                    <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Top Sản phẩm bán chạy hàng đầu</div>
+                    <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">{t('dash_top_products')}</div>
                     <div className="overflow-x-auto border border-slate-100 rounded-xl">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
                           <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold uppercase tracking-wider text-[9px]">
-                            <th className="p-2.5">Sản phẩm</th>
-                            <th className="p-2.5 text-center">Doanh số</th>
-                            <th className="p-2.5 text-right">Doanh thu</th>
-                            <th className="p-2.5 text-center">Tình trạng kho</th>
+                            <th className="p-2.5">{t('dash_th_product')}</th>
+                            <th className="p-2.5 text-center">{t('dash_th_sales')}</th>
+                            <th className="p-2.5 text-right">{t('dash_th_revenue')}</th>
+                            <th className="p-2.5 text-center">{t('dash_th_stock')}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-slate-600 font-semibold">
                           {dashboardData.bestSellers.map((prod, index) => (
                             <tr key={index} className="hover:bg-slate-50/50">
                               <td className="p-2.5 font-bold text-slate-800">{prod.name}</td>
-                              <td className="p-2.5 text-center font-bold text-amber-600">{prod.sales} cái</td>
+                              <td className="p-2.5 text-center font-bold text-amber-600">{prod.sales} {t('dash_pcs')}</td>
                               <td className="p-2.5 text-right font-bold text-blue-600">{prod.revenue.toLocaleString('vi-VN')} đ</td>
                               <td className="p-2.5 text-center">
                                 <AnimatedProgressBar percent={prod.stockPercent} strokeColor={prod.stockPercent < 30 ? '#ef4444' : '#10b981'} height={5} className="max-w-[70px] mx-auto mt-1" />
@@ -891,21 +982,21 @@ const Dashboard: React.FC = () => {
                   {/* Rating Metrics & CSAT breakdown */}
                   <div>
                     <div className="flex justify-between items-center mb-3">
-                      <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Tỷ lệ đánh giá & Phản hồi (Rating)</span>
-                      <Tag color="purple" className="font-bold text-[10px]">{dashboardData.ratingMetrics.ratedBillsPercent}% đơn đã đánh giá</Tag>
+                      <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('dash_rating_title')}</span>
+                      <Tag color="purple" className="font-bold text-[10px]">{t('dash_rated', { n: dashboardData.ratingMetrics.ratedBillsPercent })}</Tag>
                     </div>
 
                     <Row gutter={16} className="items-center">
                       <Col span={8} className="text-center">
                         <div className="text-4xl font-extrabold text-slate-800">{dashboardData.ratingMetrics.average}</div>
                         <Rate disabled allowHalf defaultValue={dashboardData.ratingMetrics.average} style={{ fontSize: 11 }} />
-                        <div className="text-[9px] text-slate-400 mt-1">Dựa trên {dashboardData.ratingMetrics.totalBills} hóa đơn</div>
+                        <div className="text-[9px] text-slate-400 mt-1">{t('dash_based_on', { n: dashboardData.ratingMetrics.totalBills })}</div>
                       </Col>
                       
                       <Col span={16} className="space-y-1.5">
                         {dashboardData.ratingMetrics.distribution.map((d, i) => (
                           <div key={i} className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
-                            <span className="w-8 shrink-0">{d.rate} Sao</span>
+                            <span className="w-8 shrink-0">{d.rate} {t('dash_star')}</span>
                             <AnimatedProgressBar percent={d.percent} strokeColor="#facc15" height={5} className="flex-1 mt-1" />
                             <span className="w-10 text-right text-[10px] text-slate-400">{d.percent}%</span>
                           </div>
@@ -924,7 +1015,7 @@ const Dashboard: React.FC = () => {
           <Col span={24}>
             <motion.div variants={item}>
               <Card 
-                title={<Space className="text-slate-800 font-bold text-xs uppercase tracking-wider"><UserOutlined className="text-emerald-500" /> Thành viên mới gia nhập & Khách hàng tiềm năng</Space>} 
+                title={<Space className="text-slate-800 font-bold text-xs uppercase tracking-wider"><UserOutlined className="text-emerald-500" /> {t('dash_new_members')}</Space>} 
                 variant="borderless"
                 className="shadow-sm border border-slate-100 rounded-xl"
               >
@@ -936,17 +1027,17 @@ const Dashboard: React.FC = () => {
                         <div>
                           <div className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
                             {cust.name}
-                            {cust.isPotential && <Tag color="gold" className="font-extrabold text-[9px] uppercase tracking-wider">Tiềm năng VIP</Tag>}
+                            {cust.isPotential && <Tag color="gold" className="font-extrabold text-[9px] uppercase tracking-wider">{t('dash_vip')}</Tag>}
                           </div>
                           <div className="text-[10px] text-slate-400 font-medium">{cust.email}</div>
-                          <div className="text-[10px] text-slate-500 font-bold mt-1">Hạng: {cust.spent > 10000000 ? 'Kim cương' : 'Vàng'}</div>
+                            <div className="text-[10px] text-slate-500 font-bold mt-1">{t('dash_rank')} {cust.spent > 10000000 ? 'Kim cương' : 'Vàng'}</div>
                         </div>
                       </div>
                       
                       <div className="text-right">
-                        <div className="text-[10px] text-slate-400 font-medium">Tổng tiền tích lũy</div>
+                        <div className="text-[10px] text-slate-400 font-medium">{t('dash_lifetime')}</div>
                         <div className="font-extrabold text-slate-800 text-xs">{cust.spent.toLocaleString('vi-VN')} đ</div>
-                        <div className="text-[9px] text-emerald-600 font-semibold">{cust.orders} giao dịch</div>
+                        <div className="text-[9px] text-emerald-600 font-semibold">{t('dash_txns', { n: cust.orders })}</div>
                       </div>
                     </div>
                   ))}
@@ -960,6 +1051,7 @@ const Dashboard: React.FC = () => {
         )}
 
       </motion.div>
+      )}
     </PageContainer>
   );
 };

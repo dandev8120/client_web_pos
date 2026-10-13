@@ -1,7 +1,8 @@
-import { 
-  DataType, 
-  OrderDetailFull, 
-  BackendOrderItemJsonb, 
+import metadata from '../../../metadata.json';
+import {
+  DataType,
+  OrderDetailFull,
+  BackendOrderItemJsonb,
   BackendApiResponse,
   BackendFullDetailJson,
   OrderItem,
@@ -11,13 +12,13 @@ import {
 } from './orderTypes';
 
 export function cleanSiteCode(rawSite?: any): string {
-  if (!rawSite || rawSite === 'null' || rawSite === 'undefined') return '1134';
+  if (!rawSite || rawSite === 'null' || rawSite === 'undefined') return 'null';
   const str = String(rawSite).trim();
   if (/^\d{3,6}$/.test(str)) return str;
   const match = str.match(/\d{3,6}/);
   if (match) return match[0];
-  if (str.toUpperCase().startsWith('POS ')) return str.substring(4).trim() || '1134';
-  return str || '1134';
+  if (str.toUpperCase().startsWith('POS ')) return str.substring(4).trim() || 'null';
+  return str || 'null';
 }
 
 function toDisplayText(value: unknown): string {
@@ -86,7 +87,7 @@ export class OrderMapper {
       ? cleanSiteCode(raw.siteCode) 
       : ((raw.storeId && raw.storeId !== 'null') 
         ? cleanSiteCode(raw.storeId) 
-        : (raw.receiptInfo?.salesChannel ? cleanSiteCode(raw.receiptInfo.salesChannel) : '1134'));
+        : (raw.receiptInfo?.salesChannel ? cleanSiteCode(raw.receiptInfo.salesChannel) : '1000'));
       
     const id = (raw.receiptNumber && raw.receiptNumber !== 'null') 
       ? String(raw.receiptNumber) 
@@ -100,6 +101,12 @@ export class OrderMapper {
       : ((raw.receiptInfo?.invoiceNumber && raw.receiptInfo.invoiceNumber !== 'null')
         ? String(raw.receiptInfo.invoiceNumber)
         : ((raw.invoiceNo && raw.invoiceNo !== 'null') ? String(raw.invoiceNo) : 'Chưa xuất'));
+    
+    const invoiceId = (raw.originalInvoiceId && raw.originalInvoiceId !== 'null') 
+      ? String(raw.originalInvoiceId) 
+      : ((raw.receiptInfo?.originalInvoiceId && raw.receiptInfo.originalInvoiceId !== 'null')
+        ? String(raw.receiptInfo.originalInvoiceId)
+        : ((raw.invoiceNo && raw.invoiceNo !== 'null') ? String(raw.invoiceNo) : 'null'));
 
     let paymentInfo: { paymentMethod?: string; bankCode?: string; transactionCode?: string; transactionStatus?: string } | undefined;
     let qrDetails: string[] = [];
@@ -138,7 +145,7 @@ export class OrderMapper {
     const customer = (rawCustName && rawCustName !== 'null') ? String(rawCustName) : 'Khách mua hàng';
 
     const rawCustCode = custObj.customerCode ?? raw.customerCode;
-    const customerCode = (rawCustCode && rawCustCode !== 'null') ? String(rawCustCode) : '000000000000001101';
+    const customerCode = (rawCustCode && rawCustCode !== 'null') ? String(rawCustCode) : `SYS00000000000000${storeId}`;
 
     const rawPhone = custObj.phoneNumber ?? custObj.phone ?? raw.phone;
     const phone = (rawPhone && rawPhone !== 'null') ? String(rawPhone) : 'Chưa cập nhật';
@@ -146,10 +153,10 @@ export class OrderMapper {
     // Employee can have employeeName: null, employeeCode: null
     const empObj = raw.employee && typeof raw.employee === 'object' ? raw.employee : {};
     const rawEmpName = empObj.employeeName ?? (typeof raw.employee === 'string' ? raw.employee : null);
-    const employee = (rawEmpName && rawEmpName !== 'null') ? String(rawEmpName) : 'Nhân viên quầy';
+    const employee = (rawEmpName && rawEmpName !== 'null') ? String(rawEmpName) : `Thu ngân ${storeId}`;
 
     const rawEmpCode = empObj.employeeCode ?? raw.employeeCode;
-    const employeeCode = (rawEmpCode && rawEmpCode !== 'null') ? String(rawEmpCode) : 'BT009458';
+    const employeeCode = (rawEmpCode && rawEmpCode !== 'null') ? String(rawEmpCode) : 'null';
 
     let discountsList: string[] = [];
     const promoRawStr = raw.promotions?.promotionNote || raw.promotionNote;
@@ -215,15 +222,19 @@ export class OrderMapper {
 
     const status = raw.status !== undefined ? raw.status : null; // null -> Auto Hoàn thành
 
+    const statusVAT = raw.StatusVAT !== undefined ? Boolean(raw.StatusVAT) 
+      : (raw.statusVAT !== undefined ? Boolean(raw.statusVAT) : undefined);
+
     const calculatedQty = Array.isArray(raw.lineItems) && raw.lineItems.length > 0
       ? raw.lineItems.reduce((acc: number, item: any) => acc + Number(item.quantity || 1), 0)
       : 1;
 
-    return {
+    const result: DataType = {
       key: keyIndex || String(Math.random()),
       id,
       storeId,
       invoiceNo,
+      invoiceId,
       caseCode: raw.receiptInfo?.businessType || raw.transactionType || raw.caseCode || 'PXHH',
       customer,
       customerCode,
@@ -237,7 +248,7 @@ export class OrderMapper {
       totalDiscount,
       discount,
       discountsList,
-      discountType: pctVal > 0 ? `${pctVal}%` : (discountsList.length > 0 ? 'Khuyến mại' : 'Không'),
+      discountType: pctVal > 0 ? `${pctVal}%` : (discountsList.length > 0 ? 'Khuyến mãi' : 'Không'),
       promotion: promotionNote || 'Không',
       promotionNote,
       time: raw.receiptInfo?.receiptTime
@@ -250,10 +261,14 @@ export class OrderMapper {
       paymentInfo,
       sapStatus,
       status,
+      statusVAT,
       rid: `REQ-${id.slice(-5)}`,
       vatType: 'Doanh nghiệp',
       rawJsonb: raw
     };
+
+    result.parsedPayment = parsePaymentDetails(result);
+    return result;
   }
 
   /**
@@ -332,6 +347,10 @@ export function parsePaymentDetails(record: DataType): {
   hasInfo: boolean;
   rawList: string[];
 } {
+  if (record.parsedPayment) {
+    return record.parsedPayment;
+  }
+
   let pm = toDisplayText(record.paymentInfo?.paymentMethod || (record as any).paymentMethod || record.rawJsonb?.paymentMethod || record.rawJsonb?.payment?.paymentMethod);
   let bc = toDisplayText(record.paymentInfo?.bankCode || (record as any).bankCode || record.rawJsonb?.bankCode || record.rawJsonb?.payment?.bankCode);
   let tc = toDisplayText(record.paymentInfo?.transactionCode || (record as any).transactionCode || record.rawJsonb?.transactionCode || record.rawJsonb?.payment?.transactionCode);
@@ -361,46 +380,61 @@ export function parsePaymentDetails(record: DataType): {
   return { paymentMethod: pm, bankCode: bc, transactionCode: tc, transactionStatus: st, hasInfo, rawList };
 }
 
-export function formatOrderRowToText(record: DataType): string {
-  const qrText = record.qrDetails && record.qrDetails.length > 0 
-    ? record.qrDetails.join('; ') 
+const ROW_TEXT_STR: Record<'vi' | 'en', Record<string, string>> = {
+  vi: {
+    store: 'Mã cửa hàng', receipt: 'Số chứng từ', invoice: 'Số hóa đơn', qr: 'Mã giao dịch Qr',
+    customer: 'Khách hàng', custCode: 'Mã', phone: 'SĐT', employee: 'Nhân viên',
+    qty: 'Lượng hàng', discount: 'Chiết khấu', promo: 'Mã giảm giá', total: 'Thực thu',
+    shift: 'Tên ca', shiftDefault: 'Ca Sáng', kase: 'Tên vụ việc', time: 'Giờ chứng từ',
+    sap: 'Trạng thái SAP', sapSynced: 'Đã đồng bộ', sapPending: 'Chờ',
+    orderStatus: 'Trạng thái đơn', cancelled: 'Đã hủy', completed: 'Hoàn thành',
+  },
+  en: {
+    store: 'Store', receipt: 'Voucher no.', invoice: 'Invoice no.', qr: 'QR transaction',
+    customer: 'Customer', custCode: 'Code', phone: 'Phone', employee: 'Staff',
+    qty: 'Quantity', discount: 'Discount', promo: 'Promo code', total: 'Net amount',
+    shift: 'Shift', shiftDefault: 'Morning shift', kase: 'Case', time: 'Voucher time',
+    sap: 'SAP status', sapSynced: 'Synced', sapPending: 'Pending',
+    orderStatus: 'Order status', cancelled: 'Cancelled', completed: 'Completed',
+  },
+};
+
+export function formatOrderRowToText(record: DataType, lang?: string): string {
+  const locale = String(lang || 'vi').split('-')[0].toLowerCase() === 'en' ? 'en' : 'vi';
+  const L = ROW_TEXT_STR[locale];
+  const qrText = record.qrDetails && record.qrDetails.length > 0
+    ? record.qrDetails.join('; ')
     : (record.qrTransactionId && record.qrTransactionId !== 'N/A' ? record.qrTransactionId : 'N/A');
 
   const discountsText = record.discountsList && record.discountsList.length > 0
     ? record.discountsList.join(', ')
     : (record.discount > 0 ? `-${record.discount.toLocaleString('vi-VN')} ₫` : '0 ₫');
 
-  const sapStatusText = (record.sapStatus === 1 || record.sapStatus === '1' || record.sapStatus === true) 
-    ? 'Đã đồng bộ' 
-    : 'Chờ';
+  const sapStatusText = (record.sapStatus === 1 || record.sapStatus === '1' || record.sapStatus === true)
+    ? L.sapSynced
+    : L.sapPending;
 
-  const orderStatusText = record.status === 'cancelled' 
-    ? 'Đã hủy' 
-    : (record.status === 'completed' || record.status === null || record.status === undefined ? 'Hoàn thành' : record.status);
+  const orderStatusText = record.status === 'cancelled'
+    ? L.cancelled
+    : (record.status === 'completed' || record.status === null || record.status === undefined ? L.completed : record.status);
 
   return [
-    `Mã cửa hàng: ${record.storeId || ''}`,
-    `Số chứng từ: ${record.id || ''}`,
-    `Số hóa đơn: ${record.invoiceNo || ''}`,
-    `Mã giao dịch Qr: ${qrText}`,
-    `Khách hàng: ${record.customer || ''}${record.customerCode ? ` (Mã: ${record.customerCode})` : ''}${record.phone ? ` - SĐT: ${record.phone}` : ''}`,
-    `Nhân viên: ${record.employee || ''}${record.employeeCode ? ` (Mã: ${record.employeeCode})` : ''}`,
-    `Lượng hàng: ${record.quantity || 1}`,
-    `Chiết khấu: ${(record.lineDiscount || 0).toLocaleString('vi-VN')} ₫`,
-    `Mã giảm giá: ${discountsText}`,
-    `Thực thu: ${(record.total || 0).toLocaleString('vi-VN')} ₫`,
-    `Tên ca: ${record.shiftName || 'Ca Sáng'}`,
-    `Tên vụ việc: ${record.caseCode || 'PXHH'}`,
-    `Giờ chứng từ: ${record.time || ''}`,
-    `Trạng thái SAP: ${sapStatusText}`,
-    `Trạng thái đơn: ${orderStatusText}`
+    `${L.store}: ${record.storeId || ''}`,
+    `${L.receipt}: ${record.id || ''}`,
+    `${L.invoice}: ${record.invoiceNo || ''}`,
+    `${L.qr}: ${qrText}`,
+    `${L.customer}: ${record.customer || ''}${record.customerCode ? ` (${L.custCode}: ${record.customerCode})` : ''}${record.phone ? ` - ${L.phone}: ${record.phone}` : ''}`,
+    `${L.employee}: ${record.employee || ''}${record.employeeCode ? ` (${L.custCode}: ${record.employeeCode})` : ''}`,
+    `${L.qty}: ${record.quantity || 1}`,
+    `${L.discount}: ${(record.lineDiscount || 0).toLocaleString('vi-VN')} ₫`,
+    `${L.promo}: ${discountsText}`,
+    `${L.total}: ${(record.total || 0).toLocaleString('vi-VN')} ₫`,
+    `${L.shift}: ${record.shiftName || L.shiftDefault}`,
+    `${L.kase}: ${record.caseCode || 'PXHH'}`,
+    `${L.time}: ${record.time || ''}`,
+    `${L.sap}: ${sapStatusText}`,
+    `${L.orderStatus}: ${orderStatusText}`
   ].join('\n');
-}
-
-export function generateVatLink(record: DataType): string {
-  const isProd = typeof window !== 'undefined' && window.location.hostname !== 'localhost';
-  const baseUrl = isProd ? window.location.origin : '';
-  return `${baseUrl}/vat-portal?oid=${record.id}&sid=${encodeURIComponent(record.storeId)}&rid=${record.rid}&sig=mock_sig_hash&a=${record.total}&ct=VND`;
 }
 
 export function renderValue(val: any, fallback = 'Không có dữ liệu'): string {
@@ -445,6 +479,7 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
   // Receipt
   const receiptNumber = v(receiptInfo.receiptNumber ?? order.id);
   const invoiceNumber = v(receiptInfo.invoiceNumber ?? order.invoiceNo);
+  const originalInvoiceId = v(receiptInfo.originalInvoiceId ?? order.invoiceId);
   const salesChannel = v(receiptInfo.salesChannel ?? order.storeId);
   const receiptTime = v(receiptInfo.receiptTime ?? order.time);
   const uuid = v(receiptInfo.uuid);
@@ -562,6 +597,7 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
   const billPrinted = v(activityLog.billPrinting?.printedDate);
   const sapSyncTime = v(activityLog.sapSync?.createdTime);
   const sapSyncStatus = activityLog.sapSync?.status;
+  const lastError = raw.lastError;
 
   return {
     rawJsonb: raw,
@@ -572,20 +608,20 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
       branch: storeName,
       address: storeAddress,
       addressLine: sellerAddressLine,
-      hotline: '1900 6868',
+      hotline: '(028) 38 753 443 hoặc 0966158666',
       email: 'chamsockhachhang@bitis.com.vn',
       website: sellerWebsite,
       taxCode: sellerTaxCode,
       invoiceCode: invoiceSeries,
       vatPercentage: vatPercentage,
       legalName: sellerLegalName,
-      logo: 'https://images.unsplash.com/photo-1534452203293-494d7ddbf7e0?w=100&h=100&fit=crop&crop=faces',
+      logo: (metadata as any)?.logoUrlStore,
       cashier: `${empName} (${empCode})`,
       seller: `${empName} (${empCode})`,
     },
     order: {
       orderId: receiptNumber,
-      invoiceId: invoiceNumber,
+      invoiceId: originalInvoiceId,
       invoiceNo: invoiceNumber,
       createdAt: receiptTime,
       paidAt: paymentCreated !== 'Không có dữ liệu' ? paymentCreated : receiptTime,
@@ -709,6 +745,7 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
       originalUuid: originalUuid,
       salesChannel: salesChannel,
       createdAt: receiptTime,
-    }
+    },
+    lastError: lastError
   };
 }

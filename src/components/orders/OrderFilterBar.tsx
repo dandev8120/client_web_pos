@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Form, Row, Col, Input, InputNumber, Select, DatePicker, Button, Space, Tooltip } from 'antd';
+import { Form, Row, Col, Input, InputNumber, Select, DatePicker, Button, Tooltip } from 'antd';
 import { SearchOutlined, FilterOutlined, ReloadOutlined, UpOutlined, DownOutlined, ShopOutlined, UserOutlined, FileTextOutlined, CalendarOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
@@ -8,6 +8,17 @@ import {
   TENANT_BRANCHES_UPDATED_EVENT,
   TenantBranch,
 } from '../../services/siteService';
+import {
+  stockMetaService,
+  STOCK_MAHHBC_STORAGE_KEY,
+  STOCK_MAHHBC_UPDATED_EVENT,
+  StockMaHHBC,
+} from '../../services/stockMetaService';
+import {
+  SALES_ORDERS_SEARCH_RESET, SALES_ORDERS_SEARCH_ADVANCED, SALES_ORDERS_SEARCH_SUBMIT,
+} from '../../constants/accessControl';
+import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
+import { useTranslation } from 'react-i18next';
 
 interface OrderFilterBarProps {
   form: any;
@@ -17,6 +28,8 @@ interface OrderFilterBarProps {
   onSearch: (values?: any) => void;
   onRefresh?: () => void;
   onReset: () => void;
+  /** functionCodes bị cấm hiện — cha (Orders page) resolve quyền rồi truyền xuống. */
+  hiddenActions?: string[];
 }
 
 export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
@@ -25,34 +38,50 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
   onToggleExpand,
   onSearch,
   onReset,
+  hiddenActions,
 }) => {
+  const { t, i18n } = useTranslation();
   const [tenantBranches, setTenantBranches] = useState<TenantBranch[]>(() => siteService.getTenantBranches());
+  // Master mã hàng/barcode dùng chung với StockFilterBar để gợi ý (tags, nhập tay vẫn được).
+  const [maHHBCList, setMaHHBCList] = useState<StockMaHHBC[]>(() => stockMetaService.getStockMaHHBC());
+  const isActionHidden = (code: string) => Boolean(hiddenActions?.includes(code));
 
   useEffect(() => {
     const syncTenantBranches = () => {
       setTenantBranches(siteService.getTenantBranches());
+    };
+    const syncMaHHBC = () => {
+      setMaHHBCList(stockMetaService.getStockMaHHBC());
     };
 
     const handleStorage = (event: StorageEvent) => {
       if (!event.key || event.key === TENANT_BRANCHES_STORAGE_KEY) {
         syncTenantBranches();
       }
+      if (!event.key || event.key === STOCK_MAHHBC_STORAGE_KEY) {
+        syncMaHHBC();
+      }
     };
 
     window.addEventListener(TENANT_BRANCHES_UPDATED_EVENT, syncTenantBranches);
+    window.addEventListener(STOCK_MAHHBC_UPDATED_EVENT, syncMaHHBC);
     window.addEventListener('storage', handleStorage);
     syncTenantBranches();
+    // Cache rỗng → refresh nền (best-effort, lỗi thì thôi)
+    if (maHHBCList.length === 0) stockMetaService.refreshStockMaHHBC().then(syncMaHHBC).catch(() => {});
 
     return () => {
       window.removeEventListener(TENANT_BRANCHES_UPDATED_EVENT, syncTenantBranches);
+      window.removeEventListener(STOCK_MAHHBC_UPDATED_EVENT, syncMaHHBC);
       window.removeEventListener('storage', handleStorage);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const siteOptions = useMemo(() => {
     return tenantBranches.map((branch) => {
       const maNhomSite = branch.maNhomSite || branch.nhomSite?.maNhomSite || '';
-      const tenSite = branch.tenSite || 'Chưa có tên cửa hàng';
+      const tenSite = branch.tenSite || t('ofb_no_store_name');
       const label = `${branch.maSite}(${tenSite})`;
 
       return {
@@ -68,6 +97,29 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
     });
   }, [tenantBranches]);
 
+  const maHHOptions = useMemo(() => maHHBCList.map(item => ({
+    value: item.maHH,
+    label: `${item.maHH} (${item.maBC || '—'})`,
+    searchText: `${item.maHH} ${item.maBC}`,
+    item,
+  })), [maHHBCList]);
+
+  const maBCOptions = useMemo(() => {
+    const seen = new Set<string>();
+    return maHHBCList
+      .filter(item => {
+        if (!item.maBC || seen.has(item.maBC)) return false;
+        seen.add(item.maBC);
+        return true;
+      })
+      .map(item => ({
+        value: item.maBC,
+        label: `${item.maBC} (${item.maHH})`,
+        searchText: `${item.maBC} ${item.maHH}`,
+        item,
+      }));
+  }, [maHHBCList]);
+
   return (
     <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-100 shadow-sm mb-4 space-y-4">
       <Form
@@ -80,12 +132,12 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
           <Col xs={24} sm={12} md={6} lg={6}>
             <Form.Item
               name="maSites"
-              label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><ShopOutlined className="mr-1 text-blue-500" />Mã Cửa Hàng</span>}
+              label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><ShopOutlined className="mr-1 text-blue-500" />{t('ofb_store')}</span>}
               className="floating-label-wrap"
             >
               <Select
                 mode="tags"
-                placeholder="Chọn hoặc nhập mã cửa hàng..."
+                placeholder={t('ofb_store_ph')}
                 allowClear
                 showSearch
                 tokenSeparators={[',', ' ']}
@@ -104,16 +156,16 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
                       <div className="font-semibold text-slate-800 truncate">{option.label}</div>
                       <div className="mt-1 space-y-0.5 text-xs text-slate-600">
                         <div>
-                          <span className="font-semibold text-slate-700">Chi nhánh:</span>{' '}
+                          <span className="font-semibold text-slate-700">{t('ofb_branch')}</span>{' '}
                           {branch.maNhomSite || 'N/A'}
                         </div>
                         <div>
-                          <span className="font-semibold text-slate-700">Mã cửa hàng:</span>{' '}
+                          <span className="font-semibold text-slate-700">{t('ofb_store_code')}</span>{' '}
                           <span className="font-mono">{branch.maSite}</span>
                         </div>
                         <div>
-                          <span className="font-semibold text-slate-700">Tên cửa hàng:</span>{' '}
-                          {branch.tenSite || 'Chưa có tên cửa hàng'}
+                          <span className="font-semibold text-slate-700">{t('ofb_store_name')}</span>{' '}
+                          {branch.tenSite || t('ofb_no_store_name')}
                         </div>
                       </div>
                     </div>
@@ -126,12 +178,12 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
           <Col xs={24} sm={12} md={6} lg={6}>
             <Form.Item
               name="soCTus"
-              label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><FileTextOutlined className="mr-1 text-emerald-500" />Mã Đơn / Số Chứng Từ</span>}
+              label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><FileTextOutlined className="mr-1 text-emerald-500" />{t('ofb_receipt')}</span>}
               className="floating-label-wrap"
             >
               <Select
                 mode="tags"
-                placeholder="Nhập mã chứng từ (ấn Enter)..."
+                placeholder={t('ofb_receipt_ph')}
                 allowClear
                 tokenSeparators={[',', ' ']}
                 maxTagCount="responsive"
@@ -142,33 +194,33 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
           <Col xs={24} sm={12} md={6} lg={6}>
             <Form.Item
               name="maKH"
-              label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><UserOutlined className="mr-1 text-amber-500" />Mã Khách Hàng</span>}
+              label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><UserOutlined className="mr-1 text-amber-500" />{t('ofb_customer')}</span>}
               className="floating-label-wrap"
             >
-              <Input placeholder="Mã KH (VD: 00000000001198)" allowClear />
+              <Input placeholder={t('ofb_customer_ph')} allowClear />
             </Form.Item>
           </Col>
 
           <Col xs={24} sm={12} md={6} lg={6}>
             <Form.Item
               name="dateRange"
-              label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><CalendarOutlined className="mr-1 text-purple-500" />Khoảng Thời Gian</span>}
+              label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><CalendarOutlined className="mr-1 text-purple-500" />{t('ofb_period')}</span>}
               className="floating-label-wrap"
             >
               <DatePicker.RangePicker
                 className="w-full"
                 format="DD/MM/YYYY"
-                placeholder={['Từ ngày', 'Đến ngày']}
+                placeholder={[t('ofb_from'), t('ofb_to')]}
                 placement="bottomLeft"
                 classNames={{ popup: { root: 'mobile-responsive-picker' } }}
                 presets={[
-                  { label: 'Hôm nay', value: [dayjs().startOf('day'), dayjs().endOf('day')] },
-                  { label: 'Hôm qua', value: [dayjs().subtract(1, 'day').startOf('day'), dayjs().subtract(1, 'day').endOf('day')] },
-                  { label: '3 ngày', value: [dayjs().subtract(2, 'day').startOf('day'), dayjs().endOf('day')] },
-                  { label: '7 ngày', value: [dayjs().subtract(6, 'day').startOf('day'), dayjs().endOf('day')] },
-                  { label: 'Tuần này', value: [dayjs().startOf('week'), dayjs().endOf('week')] },
-                  { label: 'Tháng này', value: [dayjs().startOf('month'), dayjs().endOf('month')] },
-                  { label: 'Tháng trước', value: [dayjs().subtract(1, 'month').startOf('month'), dayjs().subtract(1, 'month').endOf('month')] },
+                  { label: t('ofb_today'), value: [dayjs().startOf('day'), dayjs().endOf('day')] },
+                  { label: t('ofb_yesterday'), value: [dayjs().subtract(1, 'day').startOf('day'), dayjs().subtract(1, 'day').endOf('day')] },
+                  { label: t('ofb_days_3'), value: [dayjs().subtract(2, 'day').startOf('day'), dayjs().endOf('day')] },
+                  { label: t('ofb_days_7'), value: [dayjs().subtract(6, 'day').startOf('day'), dayjs().endOf('day')] },
+                  { label: t('ofb_this_week'), value: [dayjs().startOf('week'), dayjs().endOf('week')] },
+                  { label: t('ofb_this_month'), value: [dayjs().startOf('month'), dayjs().endOf('month')] },
+                  { label: t('ofb_last_month'), value: [dayjs().subtract(1, 'month').startOf('month'), dayjs().subtract(1, 'month').endOf('month')] },
                 ]}
               />
             </Form.Item>
@@ -179,73 +231,121 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
         {isExpanded && (
           <div className="pt-4 mt-4 border-t border-slate-100 bg-slate-50/60 p-4 rounded-xl space-y-3">
             <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-              Tìm Kiếm Nâng Cao
+              {t('ofb_advanced')}
             </div>
 
             <Row gutter={[12, 12]}>
               {/* Product & Customer Details */}
               <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="dienThoai" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Số điện thoại</span>} className="floating-label-wrap">
-                  <Input placeholder="Nhập SĐT..." allowClear />
+                <Form.Item name="dienThoai" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_phone')}</span>} className="floating-label-wrap">
+                  <Input placeholder={t('ofb_phone_ph')} allowClear />
                 </Form.Item>
               </Col>
+          <Col xs={24} sm={12} md={6} lg={6}>
+            <Form.Item name="maHH" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_product')}</span>} className="floating-label-wrap">
+              <Select
+                mode="tags"
+                placeholder={t('ofb_product_ph')}
+                allowClear
+                showSearch
+                tokenSeparators={[',', ' ']}
+                maxTagCount="responsive"
+                popupMatchSelectWidth={420}
+                options={maHHOptions}
+                optionFilterProp="searchText"
+                optionLabelProp="label"
+                optionRender={(option) => {
+                  const item = (option.data as any).item as StockMaHHBC | undefined;
+                  if (!item) return option.label;
+                  return (
+                    <div className="py-1 leading-snug">
+                      <div className="font-semibold font-mono text-slate-800 truncate">{item.maHH}</div>
+                      <div className="mt-0.5 text-xs text-slate-600">
+                        <span className="font-semibold text-slate-700">{t('sfb_barcode_label')}</span>{' '}
+                        <span className="font-mono">{item.maBC || '—'}</span>
+                      </div>
+                    </div>
+                  );
+                }}
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12} md={6} lg={6}>
+            <Form.Item name="maBC" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_barcode')}</span>} className="floating-label-wrap">
+              <Select
+                mode="tags"
+                placeholder={t('ofb_barcode_ph')}
+                allowClear
+                showSearch
+                tokenSeparators={[',', ' ']}
+                maxTagCount="responsive"
+                popupMatchSelectWidth={420}
+                options={maBCOptions}
+                optionFilterProp="searchText"
+                optionLabelProp="label"
+                optionRender={(option) => {
+                  const item = (option.data as any).item as StockMaHHBC | undefined;
+                  if (!item) return option.label;
+                  return (
+                    <div className="py-1 leading-snug">
+                      <div className="font-semibold font-mono text-slate-800 truncate">{item.maBC}</div>
+                      <div className="mt-0.5 text-xs text-slate-600">
+                        <span className="font-semibold text-slate-700">{t('sfb_product_label')}</span>{' '}
+                        <span className="font-mono">{item.maHH}</span>
+                      </div>
+                    </div>
+                  );
+                }}
+              />
+            </Form.Item>
+          </Col>
               <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="maHH" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Mã hàng hóa</span>} className="floating-label-wrap">
-                  <Input placeholder="Mã hàng..." allowClear />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="maBC" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Mã Barcode</span>} className="floating-label-wrap">
-                  <Input placeholder="Barcode..." allowClear />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="loaiCK" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Loại chiết khấu</span>} className="floating-label-wrap">
-                  <Input placeholder="Loại chiết khấu..." allowClear />
+                <Form.Item name="loaiCK" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_disc_type')}</span>} className="floating-label-wrap">
+                  <Input placeholder={t('ofb_disc_type_ph')} allowClear />
                 </Form.Item>
               </Col>
 
               {/* Amount Ranges */}
               <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="thucThuMin" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Thực thu Min</span>} className="floating-label-wrap">
+                <Form.Item name="thucThuMin" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_paid_min')}</span>} className="floating-label-wrap">
                   <InputNumber className="w-full" style={{ width: "100%" }} placeholder="0" formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="thucThuMax" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Thực thu Max</span>} className="floating-label-wrap">
-                  <InputNumber className="w-full" style={{ width: "100%" }} placeholder="Max" formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} />
+                <Form.Item name="thucThuMax" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_paid_max')}</span>} className="floating-label-wrap">
+                  <InputNumber className="w-full" style={{ width: "100%" }} placeholder={t('ofb_max')} formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="tienTheMin" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Tiền thẻ Min</span>} className="floating-label-wrap">
+                <Form.Item name="tienTheMin" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_card_min')}</span>} className="floating-label-wrap">
                   <InputNumber className="w-full" style={{ width: "100%" }} placeholder="0" />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="tienPhieuMin" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Tiền phiếu Min</span>} className="floating-label-wrap">
+                <Form.Item name="tienPhieuMin" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_voucher_min')}</span>} className="floating-label-wrap">
                   <InputNumber className="w-full" style={{ width: "100%" }} placeholder="0" />
                 </Form.Item>
               </Col>
 
               {/* Discount Ranges & Keywords */}
               <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="chietKhauMin" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Chiết khấu Min</span>} className="floating-label-wrap">
+                <Form.Item name="chietKhauMin" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_disc_min')}</span>} className="floating-label-wrap">
                   <InputNumber className="w-full" style={{ width: "100%" }} placeholder="0" />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="chietKhauMax" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Chiết khấu Max</span>} className="floating-label-wrap">
-                  <InputNumber className="w-full" style={{ width: "100%" }} placeholder="Max" />
+                <Form.Item name="chietKhauMax" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_disc_max')}</span>} className="floating-label-wrap">
+                  <InputNumber className="w-full" style={{ width: "100%" }} placeholder={t('ofb_max')} />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="paymentKeyword" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Từ khóa PTTT</span>} className="floating-label-wrap">
+                <Form.Item name="paymentKeyword" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_pay_kw')}</span>} className="floating-label-wrap">
                   <Input placeholder="TM, CK, QR..." allowClear />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={12} md={6} lg={6}>
-                <Form.Item name="invoiceKeyword" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">Từ khóa HĐ VAT</span>} className="floating-label-wrap">
-                  <Input placeholder="Số HĐ VAT..." allowClear />
+                <Form.Item name="invoiceKeyword" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('ofb_inv_kw')}</span>} className="floating-label-wrap">
+                  <Input placeholder={t('ofb_inv_ph')} allowClear />
                 </Form.Item>
               </Col>
             </Row>
@@ -254,35 +354,41 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
 
         {/* Bottom Form Action Buttons */}
         <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-3 border-t border-slate-100 mt-3">
+          {!isActionHidden(SALES_ORDERS_SEARCH_ADVANCED) && (
           <Button
             type="text"
             icon={<FilterOutlined />}
             onClick={onToggleExpand}
             className={`transition-colors text-xs font-medium shrink-0 ${isExpanded ? 'text-blue-600 bg-blue-50' : 'text-slate-600 bg-slate-50'}`}
           >
-            <span className="whitespace-nowrap">{isExpanded ? 'Tìm kiếm cơ bản' : 'Tìm kiếm nâng cao'}</span>
+            <span className="whitespace-nowrap">{isExpanded ? t('ofb_basic') : t('ofb_advanced_btn')}</span>
             {isExpanded ? <UpOutlined /> : <DownOutlined />}
           </Button>
+          )}
 
           <div className="flex items-center gap-2 shrink-0 ml-auto">
-            <Tooltip title="Xóa tất cả các trường đã nhập trên Form">
+            {!isActionHidden(SALES_ORDERS_SEARCH_RESET) && (
+            <Tooltip title={t('ofb_clear_tip')}>
               <Button
                 icon={<ReloadOutlined className="text-slate-600" />}
                 onClick={onReset}
                 className="hover:border-slate-400 whitespace-nowrap"
               >
-                Làm mới
+                {getFunctionTitleByCode(SALES_ORDERS_SEARCH_RESET, t('ofb_reset'), i18n.language)}
               </Button>
             </Tooltip>
+            )}
 
+            {!isActionHidden(SALES_ORDERS_SEARCH_SUBMIT) && (
             <Button
               type="primary"
               htmlType="submit"
               className="bg-blue-600 font-medium px-5 whitespace-nowrap"
               icon={<SearchOutlined />}
             >
-              Tìm kiếm
+              {getFunctionTitleByCode(SALES_ORDERS_SEARCH_SUBMIT, t('ofb_submit'), i18n.language)}
             </Button>
+            )}
           </div>
         </div>
       </Form>

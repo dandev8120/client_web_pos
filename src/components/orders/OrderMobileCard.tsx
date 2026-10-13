@@ -15,6 +15,7 @@ import { DataType } from './orderTypes';
 import { StatusIndicator } from './StatusIndicator';
 import { formatOrderRowToText, parsePaymentDetails } from './orderHelpers';
 import { message } from '../../services/toastMessage';
+import { useTranslation } from 'react-i18next';
 
 interface OrderMobileCardProps {
   item: DataType;
@@ -29,10 +30,11 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
   onPrint,
   onDelete,
 }) => {
+  const { t, i18n } = useTranslation();
   const handleCopyText = () => {
-    const textToCopy = formatOrderRowToText(item);
+    const textToCopy = formatOrderRowToText(item, i18n?.language);
     navigator.clipboard.writeText(textToCopy);
-    message.success(`Đã sao chép toàn bộ dữ liệu dòng chứng từ [${item.id}] dạng text!`);
+    message.success(t('mc_copied', { id: item.id }));
   };
 
   const handleMenuClick = ({ key }: { key: string }) => {
@@ -45,9 +47,9 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
     } else if (key === 'download') {
       if (item.invoiceNo !== 'Chưa xuất') {
         window.open(`/api/vat/download?oid=${item.id}&sid=${item.storeId}&rid=${item.rid}&sig=mock_sig&a=${item.total}&ct=VND`, '_blank');
-        message.success('Đang tải hóa đơn VAT PDF...');
+        message.success(t('mc_vat_downloading'));
       } else {
-        message.warning('Đơn hàng chưa đăng ký xuất hóa đơn VAT.');
+        message.warning(t('mc_no_vat'));
       }
     } else if (key === 'print') {
       onPrint(item);
@@ -55,12 +57,12 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
   };
 
   const menuItems: MenuProps['items'] = [
-    { key: 'view', label: 'Xem chi tiết', icon: <EyeOutlined className="text-blue-600" /> },
-    { key: 'copy', label: 'Copy dòng dữ liệu (Text)', icon: <CopyOutlined className="text-emerald-600" /> },
-    { key: 'print', label: 'In hóa đơn', icon: <PrinterOutlined className="text-slate-600" /> },
-    { key: 'download', label: 'Tải hóa đơn (PDF)', icon: <DownloadOutlined className="text-indigo-600" /> },
+    { key: 'view', label: t('mc_view'), icon: <EyeOutlined className="text-blue-600" /> },
+    { key: 'copy', label: t('mc_copy'), icon: <CopyOutlined className="text-emerald-600" /> },
+    { key: 'print', label: t('mc_print'), icon: <PrinterOutlined className="text-slate-600" /> },
+    { key: 'download', label: t('mc_download'), icon: <DownloadOutlined className="text-indigo-600" /> },
     { type: 'divider' },
-    { key: 'delete', label: 'Xóa đơn', icon: <DeleteOutlined />, danger: true },
+    { key: 'delete', label: t('mc_delete'), icon: <DeleteOutlined />, danger: true },
   ];
 
   const qrList = item.qrDetails && item.qrDetails.length > 0 
@@ -81,7 +83,7 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
             <ClockCircleOutlined />
             <span>{item.time}</span>
             <span className="mx-1">•</span>
-            <Tag className="text-[10px] bg-purple-50 text-purple-700 border-purple-200 m-0">{item.shiftName || 'Ca Sáng'}</Tag>
+            <Tag className="text-[10px] bg-purple-50 text-purple-700 border-purple-200 m-0">{item.shiftName || t('mc_default_shift')}</Tag>
           </div>
         </div>
         <StatusIndicator status={item.status} type="order" />
@@ -90,7 +92,7 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
       {/* Customer & Employee Info */}
       <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50/70 p-2.5 rounded-lg border border-slate-100">
         <div>
-          <span className="text-slate-400 text-[10px] block font-medium">Khách hàng:</span>
+          <span className="text-slate-400 text-[10px] block font-medium">{t('mc_customer')}</span>
           <span className="font-semibold text-slate-800 truncate block">{item.customer}</span>
           <div className="flex items-center gap-1 mt-0.5">
             <Tag className="text-[9px] px-1 py-0 border-blue-200 text-blue-700 bg-blue-50 font-mono m-0">{item.customerCode || 'KH000'}</Tag>
@@ -98,7 +100,7 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
           </div>
         </div>
         <div>
-          <span className="text-slate-400 text-[10px] block font-medium">Nhân viên & Vụ việc:</span>
+          <span className="text-slate-400 text-[10px] block font-medium">{t('mc_staff')}</span>
           <span className="font-medium text-slate-700 block truncate">{item.employee}</span>
           <div className="flex items-center gap-1 mt-0.5">
             <Tag className="text-[9px] px-1 py-0 text-slate-600 bg-slate-200 border-slate-300 m-0 font-mono">{item.employeeCode || 'NV000'}</Tag>
@@ -110,11 +112,11 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
       {/* Invoice No & QR Transaction ID */}
       <div className="grid grid-cols-2 gap-2 text-xs bg-sky-50/50 p-2.5 rounded-lg border border-sky-100/80">
         <div>
-          <span className="text-slate-400 text-[10px] block">Số hóa đơn:</span>
+          <span className="text-slate-400 text-[10px] block">{t('mc_invoice_no')}</span>
           <span className="font-mono text-slate-700 font-semibold text-[11px]">{item.invoiceNo}</span>
         </div>
         <div>
-          <span className="text-slate-400 text-[10px] block font-medium">Mã QR thanh toán:</span>
+          <span className="text-slate-400 text-[10px] block font-medium">{t('mc_qr')}</span>
           {(() => {
             const payment = parsePaymentDetails(item);
             if (!payment.hasInfo) return <span className="text-slate-400 text-[11px]">N/A</span>;
@@ -145,18 +147,18 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
       {/* Totals & Discounts */}
       <div className="flex justify-between items-center pt-1 border-t border-slate-100">
         <div>
-          <span className="text-slate-400 text-[10px] block">Thực thu ({item.quantity || 1} SP):</span>
+          <span className="text-slate-400 text-[10px] block">{t('mc_paid', { n: item.quantity || 1 })}</span>
           <span className="text-blue-600 font-extrabold text-sm sm:text-base">
             {item.total.toLocaleString('vi-VN')} ₫
           </span>
         </div>
-        {(item.discount > 0 || item.lineDiscount > 0) && (
+        {((item.discount || 0) > 0 || (item.lineDiscount || 0) > 0) && (
           <div className="text-right">
             <span className="text-slate-400 text-[10px] block">
-              Chiết khấu: {(item.lineDiscount || 0).toLocaleString('vi-VN')} ₫
+              {t('mc_discount')} {(item.lineDiscount || 0).toLocaleString('vi-VN')} ₫
             </span>
             <span className="text-rose-500 font-semibold text-xs block">
-              Giảm giá: -{item.discount.toLocaleString('vi-VN')} ₫
+              {t('mc_discount2')} -{item.discount.toLocaleString('vi-VN')} ₫
             </span>
           </div>
         )}
@@ -165,7 +167,7 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
       {/* Promotions note tag if present */}
       {item.discountsList && item.discountsList.length > 0 && (
         <div className="text-[10px] bg-rose-50 border border-rose-100 text-rose-700 p-1.5 rounded-lg space-y-0.5">
-          <span className="font-semibold block">Chương trình khuyến mại / Voucher:</span>
+          <span className="font-semibold block">{t('mc_promo')}</span>
           {item.discountsList.map((d, i) => (
             <div key={i} className="font-mono truncate">• {d}</div>
           ))}
@@ -181,7 +183,7 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
           className="bg-blue-600 text-xs font-semibold flex-1 rounded-lg h-8"
           onClick={() => onOpenDetail(item)}
         >
-          Chi tiết
+          {t('mc_details')}
         </Button>
         <Button 
           size="small"
@@ -189,7 +191,7 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
           className="text-xs font-medium border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg h-8"
           onClick={handleCopyText}
         >
-          Copy text
+          {t('mc_copy_text')}
         </Button>
         <Button 
           size="small"
@@ -197,7 +199,7 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
           className="text-xs font-medium border-slate-200 hover:text-emerald-600 hover:border-emerald-300 rounded-lg h-8"
           onClick={() => onPrint(item)}
         >
-          In
+          {t('mc_print_short')}
         </Button>
         <Dropdown menu={{ items: menuItems, onClick: handleMenuClick }} trigger={['click']} placement="bottomRight">
           <Button size="small" shape="circle" icon={<MoreOutlined />} className="text-slate-500 h-8 w-8" />

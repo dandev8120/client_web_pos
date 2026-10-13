@@ -1,23 +1,36 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Badge, Button, Input, Modal, Select, Space, Switch, Tabs, Tag, Tooltip } from 'antd';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { pdf } from '@react-pdf/renderer';
+import { Button, Modal, Space, Tabs, Tooltip } from 'antd';
+import { InvoicePdfDocument, type InvoicePdfData } from './InvoicePdfDocument';
+import { PdfPreviewModal } from './PdfPreviewModal';
+import { PrinterConfigModal } from './PrinterConfigModal';
 import metadata from '../../metadata.json';
 import {
-  CheckCircleOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
   PrinterOutlined,
   ReloadOutlined,
   SettingOutlined,
   ThunderboltOutlined,
-  WifiOutlined,
 } from '@ant-design/icons';
-import { getAxiosErrorMessage, httpClient } from '../api/httpClient';
 import { orderService } from '../services/orderService';
+import {
+  loadPrinterConfig,
+  loadPrinterStatuses,
+  resolvePrintCandidates,
+  sameSideCandidates,
+  sendPrintJob,
+  type PrinterConfig,
+  type PrinterDevice,
+  type PrinterStatus,
+  type PrintSide,
+} from '../services/printerService';
 import { getOrderDetailFull } from './orders/orderHelpers';
 import { message } from '../services/toastMessage';
+import { useTranslation } from 'react-i18next';
 import { DataSectionSkeleton } from './DataSectionSkeleton';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
-import { STORAGE_KEYS } from '../constants/storageKeys';
 
 export interface PrintInvoiceProps {
   siteCode?: string;
@@ -30,14 +43,24 @@ export interface PrintInvoiceProps {
   isModal?: boolean;
 }
 
-type PrinterType = 'lan' | 'driver';
 type PaperWidth = 'k80' | 'k57';
 
 const NO_DATA = 'Không có dữ liệu';
-const PRINTER_CONFIG_KEY = STORAGE_KEYS.PRINTER_CONFIG;
 
 function isFullDetail(value: any) {
   return Boolean(value?.store && value?.order && Array.isArray(value?.items));
+}
+
+// ---------- khổ giấy ----------
+// PAPER_MM = khổ giấy vật lý (cuộn 80mm / 58mm).
+// PRINT_MM = vùng in được (72/48mm): preview + window.print render đúng mm này.
+const PAPER_MM: Record<PaperWidth, number> = { k80: 80, k57: 58 };
+const PRINT_MM: Record<PaperWidth, number> = { k80: 72, k57: 48 };
+
+function nextRenderFrame(): Promise<void> {
+  return new Promise(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  });
 }
 
 function textValue(value: any, fallback = '—') {
@@ -58,10 +81,6 @@ function numberValue(value: any, fallback = 0) {
 function money(value: any) {
   const num = numberValue(value);
   return `${num.toLocaleString('vi-VN')} đ`;
-}
-
-function parseMoney(value: any) {
-  return numberValue(value);
 }
 
 function formatDateTime(value: any) {
@@ -114,7 +133,8 @@ function numberToVietnameseWords(num: number): string {
   for (let index = groups.length - 1; index >= 0; index -= 1) {
     const group = groups[index];
     if (group > 0) {
-      words.push(`${readThreeDigits(group, index < groups.length - 1)} ${scales[index]}`.trim());
+      const scale = scales[index] ?? '';
+      words.push(`${readThreeDigits(group, index < groups.length - 1)} ${scale}`.trim());
     }
   }
 
@@ -133,6 +153,7 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
   isModal = true,
 }) => {
   const [activeTab, setActiveTab] = useState<'pos' | 'vat'>('pos');
+  const { t } = useTranslation();
   const [loadedOrder, setLoadedOrder] = useState<any>(order || null);
   const [isLoading, setIsLoading] = useState(false);
   const showInvoiceLoadingSkeleton = useDelayedLoading(isLoading, 400);
@@ -140,34 +161,26 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
   const [lastRefreshAt, setLastRefreshAt] = useState('');
 
   const [printerModalOpen, setPrinterModalOpen] = useState(false);
-  const [printerType, setPrinterType] = useState<PrinterType>('lan');
-  const [printerIp, setPrinterIp] = useState('192.168.6.201');
-  const [printerPort, setPrinterPort] = useState('9100');
   const [paperWidth, setPaperWidth] = useState<PaperWidth>('k80');
-  const [autoCut, setAutoCut] = useState(true);
-  const [copyCount, setCopyCount] = useState(1);
-  const [isConnected, setIsConnected] = useState(false);
-  const [isTestingPrinter, setIsTestingPrinter] = useState(false);
+  // Danh sách máy in dùng chung (service quản lý lưu trữ).
+  const [printerConfig, setPrinterConfig] = useState<PrinterConfig>(() => loadPrinterConfig());
+  const [printerStatuses, setPrinterStatuses] = useState<Record<string, PrinterStatus>>(() => loadPrinterStatuses());
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const [chooserDevices, setChooserDevices] = useState<PrinterDevice[]>([]);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [autoPrintRequest, setAutoPrintRequest] = useState(0);
+  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
+  const [pdfFileName, setPdfFileName] = useState('p_bill.pdf');
+  const safeCopyCount = Math.min(3, Math.max(1, Number(printerConfig.copyCount) || 1));
+  const autoPrintPendingRef = useRef(false);
+  const autoPrintRef = useRef(autoPrint);
+  const printTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const effectiveSite = textValue(siteCode || order?.storeId || order?.siteCode || order?.rawJsonb?.receiptInfo?.salesChannel, '1134').replace(/^POS\s+/i, '');
   const effectiveReceipt = textValue(receiptNumber || order?.id || order?.receiptNumber || order?.rawJsonb?.receiptInfo?.receiptNumber, '');
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(PRINTER_CONFIG_KEY);
-      if (!saved) return;
-      const parsed = JSON.parse(saved);
-      if (parsed.printerType) setPrinterType(parsed.printerType);
-      if (parsed.printerIp) setPrinterIp(parsed.printerIp);
-      if (parsed.printerPort) setPrinterPort(parsed.printerPort);
-      if (parsed.paperWidth) setPaperWidth(parsed.paperWidth);
-      if (parsed.autoCut !== undefined) setAutoCut(Boolean(parsed.autoCut));
-      if (parsed.copyCount) setCopyCount(Number(parsed.copyCount) || 1);
-    } catch {
-      // Ignore invalid local printer settings.
-    }
-  }, []);
+  const statusOf = (id: string): PrinterStatus => printerStatuses[id] || 'unknown';
 
   const fetchData = (forceRefresh = false) => {
     if (!effectiveReceipt || !effectiveSite) return;
@@ -179,15 +192,23 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
       .then(result => {
         setLoadedOrder(result);
         setLastRefreshAt(new Date().toLocaleTimeString('vi-VN'));
-        if (autoPrint && !forceRefresh) window.setTimeout(() => window.print(), 300);
+        if (autoPrint && !forceRefresh) {
+          autoPrintPendingRef.current = true;
+          setAutoPrintRequest(value => value + 1);
+        }
       })
       .catch(err => {
-        setError(err?.message || 'Không thể tải dữ liệu chi tiết chứng từ để in.');
+        setError(err?.message || t('pi_load_fail'));
       })
       .finally(() => {
         setIsLoading(false);
       });
   };
+
+  useEffect(() => {
+    autoPrintRef.current = autoPrint;
+    if (!autoPrint) autoPrintPendingRef.current = false;
+  }, [autoPrint]);
 
   useEffect(() => {
     if (!open) return;
@@ -199,7 +220,44 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     }
 
     fetchData(false);
-  }, [open, effectiveSite, effectiveReceipt, autoPrint]);
+  }, [open, effectiveSite, effectiveReceipt]);
+
+  useEffect(() => {
+    autoPrintPendingRef.current = false;
+    if (printTimerRef.current) {
+      clearTimeout(printTimerRef.current);
+      printTimerRef.current = null;
+    }
+  }, [open, effectiveSite, effectiveReceipt]);
+
+  useEffect(() => {
+    if (!autoPrintRequest || !autoPrintPendingRef.current || !autoPrintRef.current) return;
+
+    autoPrintPendingRef.current = false;
+    // Chờ Modal render + font xong (200ms animation) mới window.print -> tránh in trắng trang.
+    const timer = setTimeout(async () => {
+      try {
+        await document.fonts.ready;
+        await nextRenderFrame();
+        await nextRenderFrame();
+        if (autoPrintRef.current) window.print();
+      } catch {
+        // Browser print can be cancelled; no retry is needed.
+      }
+    }, 450);
+
+    printTimerRef.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (printTimerRef.current === timer) printTimerRef.current = null;
+    };
+  }, [autoPrintRequest]);
+
+  useEffect(() => () => {
+    if (printTimerRef.current) clearTimeout(printTimerRef.current);
+    printTimerRef.current = null;
+    autoPrintPendingRef.current = false;
+  }, []);
 
   const detail = useMemo(() => {
     if (isFullDetail(loadedOrder)) return loadedOrder;
@@ -215,8 +273,8 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
   const subtotal = numberValue(rawTotals.totalItemAmount || rawTotals.TotalItemAmount || rawTotals.subTotal || rawTotals.subtotal || rawTotals.totalAmount || detail.totals?.subtotal);
   const discountTotal = numberValue(rawTotals.totalDiscountAmount || rawTotals.TotalDiscountAmount || rawTotals.totalDiscount || rawTotals.discountTotal || rawTotals.discountAmount || detail.totals?.discountTotal);
   const vatTotal = numberValue(rawTotals.totalVatAmount || rawTotals.TotalVatAmount || rawTotals.vatAmount || rawTotals.vatTotal || detail.totals?.vatTotal);
-  const vatPercentage = raw.sellerInfo.vatPercentage;
-  const totalAmount = numberValue(rawTotals.totalAmount ?? detail.totals?.totalAmount, subtotal - discountTotal);
+  const vatPercentage = raw.sellerInfo?.vatPercentage;
+  const totalAmount = numberValue(rawTotals.totalAmount ?? detail.totals?.totalAmount, subtotal - discountTotal + vatTotal);
   const paidAmount = numberValue(rawTotals.customerPaidAmount ?? detail.payment?.amountPaid, totalAmount);
   const voucherAmount = numberValue(rawTotals.voucherAmount);
   const changeAmount = numberValue(rawTotals.changeAmount ?? detail.payment?.changeAmount);
@@ -269,129 +327,289 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     : (Array.isArray(detail.payment?.splits) ? detail.payment.splits : []);
   const paymentName = textValue(payments[0]?.paymentMethodName || payments[0]?.paymentMethodCode || payments[0]?.method || detail.payment?.method);
 
-  const savePrinterConfig = () => {
-    localStorage.setItem(PRINTER_CONFIG_KEY, JSON.stringify({
-      printerType,
-      printerIp,
-      printerPort,
-      paperWidth,
-      autoCut,
-      copyCount,
-    }));
+  // In nhanh TEXT: canh cột theo khổ giấy thật (K80=48, K57=32), nội dung mirror đúng
+  // bản preview (header, chứng từ, từng món + SKU, tổng, UUID, ghi chú). ASCII không dấu
+  // để mọi máy nhiệt ESC/POS đều ra chữ sạch.
+  const buildPrinterText = () => {
+    const W = paperWidth === 'k57' ? 32 : 48;
+    const sep = '-'.repeat(W);
+    const fmt = (n: any) => numberValue(n).toLocaleString('vi-VN');
+    const clean = (v: any, fb = '') => {
+      const t = textValue(v, fb);
+      if (!t || t === '—') return fb;
+      return t;
+    };
+    const center = (t: string) => {
+      const s = (t || '').toString().trim();
+      if (s.length >= W) return s.slice(0, W);
+      const pad = Math.floor((W - s.length) / 2);
+      return ' '.repeat(pad) + s;
+    };
+    const row = (l: string, r: string) => {
+      const left = (l || '').toString();
+      const right = (r || '').toString();
+      const gap = W - left.length - right.length;
+      if (gap < 1) return `${left.slice(0, Math.max(0, W - right.length - 1))} ${right}`.slice(0, W);
+      return left + ' '.repeat(gap) + right;
+    };
+
+    const lines: string[] = [];
+    lines.push(center('Cong Ty TNHH SX HTD Binh Tien'));
+    lines.push(center('BITIS'));
+    if (clean(seller.storeName)) lines.push(center(clean(seller.storeName).toUpperCase()));
+    if (clean(seller.address)) lines.push(center(clean(seller.address)));
+    if (clean(seller.taxCode)) lines.push(center(`MST: ${clean(seller.taxCode)}`));
+    lines.push(sep);
+    lines.push(center(activeTab === 'vat' ? 'HOA DON VAT (BAN THE HIEN)' : 'PHIEU THANH TOAN'));
+    lines.push(sep);
+    lines.push(row('So CT:', clean(receipt.number)));
+    if (clean(customer.name)) lines.push(row('Khach hang:', clean(customer.name)));
+    if (clean(customer.phone)) lines.push(row('Dien thoai:', clean(customer.phone)));
+    if (clean(customer.tier)) lines.push(row('Hang the:', clean(customer.tier)));
+    if (clean(employee.name)) lines.push(row('Thu ngan:', clean(employee.name)));
+    if (clean(employee.shift)) lines.push(row('Ca:', clean(employee.shift)));
+    lines.push(row('Ngay in:', clean(receipt.time)));
+    lines.push(sep);
+    lines.push(row('HANG HOA', 'TIEN'));
+    items.forEach((item: any, index: number) => {
+      lines.push(`${index + 1}. ${clean(item.productName, 'San pham')}`.slice(0, W));
+      const sku = clean(item.sku);
+      const barcode = clean(item.barcode);
+      if (sku || barcode) lines.push(`SKU: ${sku}${barcode ? ` - ${barcode}` : ''}`.slice(0, W));
+      lines.push(row(`${fmt(item.price)} x ${numberValue(item.quantity)}`, `${fmt(item.total)} d`));
+    });
+    lines.push(sep);
+    lines.push(row('Tong luong hang', `${numberValue(totalQuantity)}`));
+    lines.push(row('Cong tien hang', `${fmt(subtotal)} d`));
+    if (discountTotal > 0) lines.push(row('Chiet khau', `${fmt(discountTotal)} d`));
+    lines.push(row('Thue GTGT (VAT)', `${fmt(vatTotal)} d`));
+    lines.push(row('TONG CONG', `${fmt(totalAmount)} d`));
+    if (clean(paymentName)) lines.push(row('Thanh toan', clean(paymentName)));
+    lines.push(row('Khach dua', `${fmt(paidAmount)} d`));
+    lines.push(row('Phieu qua tang', `${fmt(voucherAmount)} d`));
+    lines.push(row('Tra lai', `${fmt(changeAmount)} d`));
+    lines.push(sep);
+    if (clean(receipt.uuid)) lines.push(center(`UUID: ${clean(receipt.uuid)}`));
+    lines.push(center('Khach hang vui long giu hoa don'));
+    lines.push(center('doi trong 7 ngay, con tem nhan'));
+    lines.push(center('HANG GIAM GIA KHONG DOI TRA'));
+    lines.push(center('Cam on Quy khach!'));
+    return lines.join('\n');
   };
 
-  const buildPrinterText = (test = false) => {
-    const itemLines = items.map((item: any, index: number) => [
-      `${index + 1}. ${textValue(item.productName, 'San pham')}`,
-      `   ${numberValue(item.quantity)} x ${numberValue(item.price).toLocaleString('vi-VN')} = ${numberValue(item.total).toLocaleString('vi-VN')}`,
-    ].join('\n'));
+  // Gom dữ liệu bill hiện tại thành tài liệu PDF (react-pdf, font Việt, đúng khổ giấy).
+  const buildPdfData = (withLogo: boolean): InvoicePdfData => ({
+    kind: activeTab === 'vat' ? 'vat' : 'thermal',
+    paperWidth,
+    logoUrl: withLogo ? metadata?.logoUrlVAT?.replace(/\.ico$/i, '.png') : undefined,
+    seller: {
+      legalName: seller.legalName,
+      storeName: seller.storeName,
+      address: seller.address,
+      taxCode: seller.taxCode,
+      invoiceSeries: seller.invoiceSeries,
+    },
+    receipt: {
+      number: receipt.number,
+      uuid: receipt.uuid,
+      invoiceNumber: receipt.invoiceNumber,
+      salesChannel: receipt.salesChannel,
+      time: receipt.time,
+      timeRaw: textValue(raw.receiptInfo?.receiptTime || detail.order?.createdAt, ''),
+    },
+    customer: { code: customer.code, name: customer.name, phone: customer.phone, email: customer.email, tier: customer.tier },
+    buyer: { name: buyer.name, legalName: buyer.legalName, taxCode: buyer.taxCode, address: buyer.address, email: buyer.email, phone: buyer.phone },
+    employee: { name: employee.name, shift: employee.shift },
+    items: items.map((item: any) => ({
+      sku: textValue(item.sku, ''),
+      barcode: textValue(item.barcode, ''),
+      productName: textValue(item.productName, ''),
+      unit: textValue(item.unit, ''),
+      quantity: numberValue(item.quantity),
+      price: numberValue(item.price),
+      total: numberValue(item.total),
+    })),
+    totalQuantity,
+    subtotal,
+    discountTotal,
+    vatTotal,
+    vatPercentage: textValue(vatPercentage, ''),
+    totalAmount,
+    paidAmount,
+    voucherAmount,
+    changeAmount,
+    paymentName,
+    amountInWords,
+  });
 
-    return [
-      'BITI`S',
-      seller.storeName,
-      seller.address,
-      `MST: ${seller.taxCode}`,
-      '--------------------------------',
-      test ? 'PHIEU TEST MAY IN' : 'PHIEU THANH TOAN',
-      `So CT: ${receipt.number}`,
-      `Thoi gian: ${receipt.time}`,
-      '--------------------------------',
-      `Thu ngan: ${employee.name}`,
-      `Ca: ${employee.shift}`,
-      customer.name ? `Khach hang: ${customer.name}` : null,
-      customer.phone ? `SDT: ${customer.phone}` : null,
-      '--------------------------------',
-      ...itemLines,
-      '--------------------------------',
-      `Cong tien hang: ${subtotal.toLocaleString('vi-VN')}`,
-      discountTotal > 0 ? `Tong tien chiet khau: ${discountTotal.toLocaleString('vi-VN')}` : null,
-      `Tong thue GTGT (VAT): ${vatTotal.toLocaleString('vi-VN')}`,
-      `Tong thanh toan: ${totalAmount.toLocaleString('vi-VN')}`,
-      `Thanh toan: ${paymentName}`,
-      `Khach dua: ${paidAmount.toLocaleString('vi-VN')}`,
-      `Tra lai: ${changeAmount.toLocaleString('vi-VN')}`,
-      '--------------------------------',
-      'Cam on Quy khach',
-    ].filter(Boolean).join('\n');
-  };
-
-  const callPrinterApi = async (url: string, test = false) => {
+  // Dựng blob PDF. Logo URL lỗi (offline/CORS) thì dựng lại không logo.
+  const renderPdfBlob = async (): Promise<Blob> => {
     try {
-      const response = await httpClient.post(url, {
-        host: printerIp,
-        port: Number(printerPort || 9100),
-        paperWidth,
-        autoCut,
-        copies: test ? 1 : copyCount,
-        receiptNumber: receipt.number,
-        content: buildPrinterText(test),
-      });
-      const json = response.data;
-      if (json?.success === false) {
-        throw new Error(json?.message || `Không thể kết nối máy in ${printerIp}:${printerPort}`);
-      }
-      return json;
+      return await pdf(<InvoicePdfDocument data={buildPdfData(true)} />).toBlob();
     } catch (err) {
-      throw new Error(getAxiosErrorMessage(err, `Không thể kết nối máy in ${printerIp}:${printerPort}`).message);
+      console.warn('[PrintInvoice] PDF with logo failed, retry without logo:', err);
+      return await pdf(<InvoicePdfDocument data={buildPdfData(false)} />).toBlob();
     }
   };
 
-  const handleTestPrint = async () => {
-    if (printerType !== 'lan') {
-      window.print();
+  const downloadBlob = (blob: Blob, fileName: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+
+  // Nút Test PDF trong Cấu hình: mở xem trước PDF trong app, không tốn giấy.
+  const handleTestPdf = async () => {
+    try {
+      const blob = await renderPdfBlob();
+      setPdfBlob(blob);
+      setPdfFileName(buildPdfFileName());
+      setPrinterModalOpen(false);
+      setPdfPreviewOpen(true);
+    } catch (err: any) {
+      message.error(err?.message || t('pi_pdf_fail'));
+    }
+  };
+
+  const currentSide = (): PrintSide => (activeTab === 'vat' ? 'a4' : 'thermal');
+
+  // Gửi lệnh lần lượt qua danh sách máy (ưu tiên máy đã Online), rớt hết mới thôi.
+  const attemptPrint = async (ordered: PrinterDevice[], content: string): Promise<boolean> => {
+    for (const device of ordered) {
+      try {
+        await sendPrintJob(device, content, receipt.number, printerConfig.autoCut, printerConfig.copyCount);
+        setPrinterStatuses(prev => ({ ...prev, [device.id]: 'online' }));
+        message.success(t('pi_printed'));
+        return true;
+      } catch {
+        setPrinterStatuses(prev => ({ ...prev, [device.id]: 'offline' }));
+      }
+    }
+    return false;
+  };
+
+  // Nút "In nhanh": IN là ra luôn, không qua hộp thoại hay bước nào nữa.
+  // - Cùng phía có >1 máy -> cho chọn in máy nào.
+  // - Không có máy cùng phía -> gửi máy đầu tiên phía bên kia.
+  // - Không có máy nào (hoặc rớt hết) -> ra PDF.
+  const handleDirectPrint = async () => {
+    const side = currentSide();
+    const content = buildPrinterText();
+    const same = sameSideCandidates(printerConfig.devices, side).filter(d => statusOf(d.id) !== 'offline');
+    if (same.length > 1) {
+      setChooserDevices(same);
+      setChooserOpen(true);
       return;
     }
-
-    setIsTestingPrinter(true);
-    try {
-      await callPrinterApi('/api/printer/test', true);
-      setIsConnected(true);
-      savePrinterConfig();
-      message.success(`Đã gửi phiếu test tới máy in ${printerIp}:${printerPort}`);
-    } catch (err: any) {
-      setIsConnected(false);
-      message.error(err.message || 'Không thể in test.');
-    } finally {
-      setIsTestingPrinter(false);
+    const ordered = resolvePrintCandidates(printerConfig.devices, side, statusOf);
+    if (ordered.length === 0) {
+      await exportPreviewPdf(t('pi_pdf_done'));
+      return;
     }
-  };
-
-  const handlePrint = async () => {
-    // Để "xem sao in vậy" chính xác 100% với bản Preview (có logo, có viền, font chữ có dấu),
-    // chúng ta BẮT BUỘC phải dùng window.print() cho cả 2 tab K80 và A4.
-    // Lệnh in API (LAN) chỉ có thể truyền text thô (không dấu, không khung viền).
-    window.print();
-    return;
-
     setIsPrinting(true);
-    message.loading({ content: `Đang gửi lệnh in tới ${printerIp}:${printerPort}...`, key: 'print' });
     try {
-      await callPrinterApi('/api/printer/print');
-      setIsConnected(true);
-      savePrinterConfig();
-      message.success({ content: `Đã gửi ${copyCount} phiếu ${paperWidth.toUpperCase()} tới máy in.`, key: 'print' });
-    } catch (err: any) {
-      setIsConnected(false);
-      message.error({ content: err.message || 'Không thể gửi lệnh in.', key: 'print' });
+      const ok = await attemptPrint(ordered, content);
+      if (!ok) await exportPreviewPdf(t('pi_pdf_done'));
     } finally {
       setIsPrinting(false);
     }
   };
 
-  const handleDownloadPDF = () => {
-    message.info('Trình duyệt sẽ mở hộp thoại in. Chọn "Save as PDF" để lưu hóa đơn.');
-    window.print();
+  const handleChoosePrinter = async (device: PrinterDevice) => {
+    setChooserOpen(false);
+    const others = resolvePrintCandidates(printerConfig.devices, currentSide(), statusOf)
+      .filter(d => d.id !== device.id);
+    setIsPrinting(true);
+    try {
+      const ok = await attemptPrint([device, ...others], buildPrinterText());
+      if (!ok) await exportPreviewPdf(t('pi_pdf_done'));
+    } finally {
+      setIsPrinting(false);
+    }
+  };
+
+  // Nút "Trình duyệt / PDF": in qua engine trình duyệt, có hộp thoại.
+  // @page đã set đúng khổ: A4 cho tab VAT, 72/48mm cho tab nhiệt K80/K57.
+  // Chọn "Save as PDF" để lưu PDF.
+  const handleBrowserPrint = async () => {
+    setIsPrinting(true);
+    try {
+      await document.fonts.ready;
+      await nextRenderFrame();
+      window.print();
+    } finally {
+      setIsPrinting(false);
+    }
+  };
+
+  const sanitizeFilePart = (value: string) => (value || '').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50) || 'bill';
+
+  const buildPdfFileName = () => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const ts = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+    return `p_bill_${sanitizeFilePart(effectiveReceipt)}_${sanitizeFilePart(effectiveSite)}_${ts}.pdf`;
+  };
+
+  // Xuất đúng nội dung bill ra file PDF (react-pdf, font Việt), 1 click, không tốn giấy.
+  const exportPreviewPdf = async (successText = t('pi_pdf_done')) => {
+    setIsPrinting(true);
+    try {
+      const blob = await renderPdfBlob();
+      downloadBlob(blob, buildPdfFileName());
+      message.success(successText);
+    } catch (err: any) {
+      message.error(err?.message || t('pi_export_fail'));
+    } finally {
+      setIsPrinting(false);
+    }
   };
 
   const handleLocalRefresh = () => {
     fetchData(true);
-    message.success('Đã làm mới dữ liệu phiếu in.');
+    message.success(t('pi_refreshed'));
   };
+
+  // @page size = ĐÚNG khổ giấy đã cấu hình (A4 cho VAT, 80/58mm auto cho nhiệt cuộn).
+  // section render cũng đúng số mm đó cả trên màn hình lẫn khi in -> xem sao in vậy,
+  // mọi loại máy in (driver OS nào cũng nhận @page mm).
+  const isVatPrint = activeTab === 'vat';
+  const paperMm = PAPER_MM[paperWidth];
 
   const printStyles = (
     <style>{`
       @media print {
-        @page { size: auto; margin: 0; }
+        /* Chỉ in đúng bản preview trong .print-root, ẩn toàn bộ web + modal + bản xem trên màn hình */
+        body > *:not(.print-root) { display: none !important; }
+        #root, .ant-modal-root, .ant-modal-mask, .ant-modal-wrap { display: none !important; }
+        .print-document-wrapper { display: none !important; }
+        .ant-modal-close { display: none !important; }
+
+        .print-root {
+          display: block !important;
+          position: static !important;
+          left: auto !important;
+          top: auto !important;
+          z-index: auto !important;
+          width: auto !important;
+          height: auto !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          overflow: visible !important;
+          background: #fff !important;
+        }
+
+        .print-root-content {
+          padding: 0 !important;
+          background: #fff !important;
+        }
+
+        @page { size: ${isVatPrint ? 'A4' : `${paperMm}mm auto`}; margin: 0; }
         html, body {
            height: auto !important;
            overflow: visible !important;
@@ -437,30 +655,50 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
 
         .no-print { display: none !important; }
 
-        #printable-invoice-content {
+        .print-content {
             display: block !important;
             position: static !important;
             margin: 0 !important;
             padding: 0 !important;
         }
 
+        ${isVatPrint ? `
         .print-a4 {
           width: 210mm !important;
+          max-width: none !important;
           margin: 0 auto !important;
           padding: 10mm !important;
           box-shadow: none !important;
           border: 0 !important;
         }
-        .print-k80 {
-          width: 80mm !important;
-          max-width: 80mm !important;
+        ` : `
+        .print-receipt {
+          width: ${PRINT_MM[paperWidth]}mm !important;
+          max-width: ${PRINT_MM[paperWidth]}mm !important;
           margin: 0 auto !important;
           padding: 2mm !important;
           box-shadow: none !important;
           border: 0 !important;
           font-size: 11px !important;
         }
+        .print-receipt > section, .print-receipt > header, .print-receipt > footer {
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+        .receipt-copy + .receipt-copy {
+          break-before: page;
+          page-break-before: always;
+        }
+        `}
       }
+
+      /* preview = mm thật cả trên màn hình -> WYSIWYG trước khi mở hộp thoại in */
+      ${isVatPrint ? `
+      .print-a4 { width: 210mm; max-width: 100%; }
+      ` : `
+      .print-receipt { width: ${PRINT_MM[paperWidth]}mm; max-width: 100%; }
+      @media screen { .receipt-copy + .receipt-copy { display: none; } } /* bản 2..N chỉ hiện khi in */
+      `}
     `}</style>
   );
 
@@ -476,7 +714,7 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
       <div className="relative pb-2 flex justify-between items-start">
         {/* Logo Left */}
         <div className="w-1/4 text-left">
-           {metadata?.logoUrlVAT && <img src={metadata.logoUrlVAT} alt="Logo" className="max-w-[120px] max-h-[80px] object-contain" />}
+           {metadata?.logoUrlVAT && <img src={metadata.logoUrlVAT} alt="Logo" crossOrigin="anonymous" className="max-w-[120px] max-h-[80px] object-contain" />}
         </div>
 
         {/* Center Title */}
@@ -611,7 +849,7 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
   );
 
   const k80Receipt = (
-    <section className="print-k80 mx-auto w-full max-w-[340px] bg-white text-slate-950 shadow-lg border border-slate-300 p-4 font-mono text-[11px] leading-tight">
+    <section className="print-receipt mx-auto bg-white text-slate-950 shadow-lg border border-slate-300 p-4 font-mono text-[11px] leading-tight">
       <header className="text-center border-b border-dashed border-slate-900 pb-2">
         <div className="font-black text-[12px] font-sans">Công Ty TNHH SX HTD Bình Tiên</div>
         <div className="font-black text-[16px] font-sans">BITI'S</div>
@@ -679,127 +917,105 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     </section>
   );
 
-  const documentContent = (
-    <div className="print-document-wrapper">
+  const invoiceContent = isLoading ? (
+    showInvoiceLoadingSkeleton ? (
+      <DataSectionSkeleton
+        rows={5}
+        titleKey="invoice_loading_title"
+        className="no-print min-h-[360px]"
+      />
+    ) : null
+  ) : error ? (
+    <div className="no-print flex min-h-[260px] flex-col items-center justify-center gap-2 text-center text-rose-600">
+      <ExclamationCircleOutlined className="text-2xl" />
+      <div className="font-bold">{t('pi_load_error')}</div>
+      <div className="text-xs text-slate-500">{error}</div>
+    </div>
+  ) : activeTab === 'vat' ? a4Invoice : (
+    Array.from({ length: safeCopyCount }, (_, i) => (
+      <div key={i} className="receipt-copy">{k80Receipt}</div>
+    ))
+  );
+
+  const printContent = (
+    <div className="print-root">
       {printStyles}
-      <div id="printable-invoice-content" className={activeTab === 'vat' ? 'bg-white p-3' : 'bg-slate-200 p-4 print:bg-white print:p-0'}>
-        {isLoading ? (
-          showInvoiceLoadingSkeleton ? (
-            <DataSectionSkeleton
-              rows={5}
-              titleKey="invoice_loading_title"
-              className="no-print min-h-[360px]"
-            />
-          ) : null
-        ) : error ? (
-          <div className="no-print flex min-h-[260px] flex-col items-center justify-center gap-2 text-center text-rose-600">
-            <ExclamationCircleOutlined className="text-2xl" />
-            <div className="font-bold">Không thể tải phiếu in</div>
-            <div className="text-xs text-slate-500">{error}</div>
-          </div>
-        ) : activeTab === 'vat' ? a4Invoice : k80Receipt}
-      </div>
-
-      <Modal
-        title={<div className="flex items-center gap-2 font-bold"><SettingOutlined className="text-blue-600" /> Cấu hình máy in nhiệt</div>}
-        open={printerModalOpen}
-        onCancel={() => setPrinterModalOpen(false)}
-        width={560}
-        centered
-        footer={[
-          <Button key="close" onClick={() => setPrinterModalOpen(false)}>Đóng</Button>,
-          <Button key="test" icon={<ThunderboltOutlined />} loading={isTestingPrinter} onClick={handleTestPrint}>
-            In thử
-          </Button>,
-          <Button key="save" type="primary" onClick={() => { savePrinterConfig(); setPrinterModalOpen(false); message.success('Đã lưu cấu hình máy in.'); }}>
-            Lưu cấu hình
-          </Button>,
-        ]}
-      >
-        <div className="space-y-4 text-xs">
-          <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-blue-800">
-            Máy in LAN/Wi-Fi cần mở cổng RAW TCP <strong>9100</strong>. Trình duyệt không thể tự kết nối TCP nên app sẽ gửi qua server nội bộ.
-          </div>
-
-          <div>
-            <label className="mb-1 block font-bold text-slate-700">Phương thức in</label>
-            <Select
-              className="w-full"
-              value={printerType}
-              onChange={setPrinterType}
-              options={[
-                { label: 'Máy in LAN / Wi-Fi qua IP', value: 'lan' },
-                { label: 'Trình điều khiển hệ thống / Browser print', value: 'driver' },
-              ]}
-            />
-          </div>
-
-          {printerType === 'lan' && (
-            <div className="grid grid-cols-3 gap-2">
-              <div className="col-span-2">
-                <label className="mb-1 block font-bold text-slate-700">Địa chỉ IP</label>
-                <Input value={printerIp} onChange={event => setPrinterIp(event.target.value)} prefix={<WifiOutlined className="text-slate-400" />} />
-              </div>
-              <div>
-                <label className="mb-1 block font-bold text-slate-700">Port</label>
-                <Input value={printerPort} onChange={event => setPrinterPort(event.target.value)} />
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block font-bold text-slate-700">Khổ giấy</label>
-              <Select
-                className="w-full"
-                value={paperWidth}
-                onChange={setPaperWidth}
-                options={[
-                  { label: 'K80 - 80mm', value: 'k80' },
-                  { label: 'K57 - 57mm', value: 'k57' },
-                ]}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-bold text-slate-700">Số liên</label>
-              <Select
-                className="w-full"
-                value={copyCount}
-                onChange={setCopyCount}
-                options={[
-                  { label: '1 bản', value: 1 },
-                  { label: '2 bản', value: 2 },
-                  { label: '3 bản', value: 3 },
-                ]}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <div>
-              <div className="font-bold text-slate-800">Tự động cắt giấy</div>
-              <div className="text-[10px] text-slate-500">Gửi lệnh ESC/POS GS V B 0 sau khi in.</div>
-            </div>
-            <Switch checked={autoCut} onChange={setAutoCut} />
-          </div>
-
-          <div className="flex items-center justify-between">
-            <span className="text-slate-600">Trạng thái</span>
-            {isConnected ? (
-              <Tag color="success" icon={<CheckCircleOutlined />}>Đã test thành công</Tag>
-            ) : (
-              <Tag>Chưa kiểm tra</Tag>
-            )}
-          </div>
-        </div>
-      </Modal>
+      <div className="print-content bg-white">{invoiceContent}</div>
     </div>
   );
 
-  if (!isModal) return documentContent;
-  if (!open) return null;
+  // Chỉ mount portal khi Modal mở -> tránh in nhầm trang trắng / lẫn nội dung ẩn.
+  const printPortal = typeof document === 'undefined' || !open
+    ? null
+    : createPortal(printContent, document.body);
+
+  const documentContent = (
+    <div className="print-document-wrapper">
+      <div id="printable-invoice-content" className={activeTab === 'vat' ? 'bg-white p-3' : 'bg-slate-200 p-4 print:bg-white print:p-0'}>
+        {invoiceContent}
+      </div>
+    </div>
+  );
+
+  // Nhiều máy cùng phía -> cho chọn in máy nào.
+  const chooserModal = (
+    <Modal
+      open={chooserOpen}
+      onCancel={() => setChooserOpen(false)}
+      width={440}
+      centered
+      title={<span className="font-bold">{t('pi_choose_printer')}</span>}
+      footer={[<Button key="cancel" onClick={() => setChooserOpen(false)}>{t('cancel')}</Button>]}
+    >
+      <div className="flex flex-col gap-2">
+        {chooserDevices.map(device => (
+          <Button
+            key={device.id}
+            block
+            loading={isPrinting}
+            onClick={() => handleChoosePrinter(device)}
+          >
+            {device.name}
+          </Button>
+        ))}
+      </div>
+    </Modal>
+  );
+
+  const configModal = (
+    <PrinterConfigModal
+      open={printerModalOpen}
+      config={printerConfig}
+      statuses={printerStatuses}
+      onClose={() => setPrinterModalOpen(false)}
+      onSave={(config, statuses) => {
+        setPrinterConfig(config);
+        setPrinterStatuses(statuses);
+        setPrinterModalOpen(false);
+      }}
+      onTestPdf={handleTestPdf}
+    />
+  );
+
+  const pdfPreview = (
+    <PdfPreviewModal
+      open={pdfPreviewOpen}
+      blob={pdfBlob}
+      fileName={pdfFileName}
+      onClose={() => setPdfPreviewOpen(false)}
+      onDownload={() => pdfBlob && downloadBlob(pdfBlob, pdfFileName)}
+    />
+  );
+
+  if (!isModal) return (<>{printPortal}{documentContent}{pdfPreview}{configModal}{chooserModal}</>);
+  if (!open) return (<>{printPortal}{pdfPreview}{configModal}{chooserModal}</>);
 
   return (
+    <>
+    {printPortal}
+    {pdfPreview}
+    {configModal}
+    {chooserModal}
     <Modal
       open={open}
       onCancel={onClose}
@@ -811,7 +1027,7 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
         <div className="no-print flex flex-col gap-2 border-b border-slate-100 pb-3 pr-8 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 font-bold text-slate-800">
             <PrinterOutlined className="text-blue-600" />
-            <span>In chứng từ {receipt.number}</span>
+            <span>{t('pi_print_doc', { n: receipt.number })}</span>
           </div>
           <Tabs
             activeKey={activeTab}
@@ -819,8 +1035,8 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
             size="small"
             className="-mb-3"
             items={[
-              { key: 'pos', label: 'K80' },
-              { key: 'vat', label: 'A4' },
+              { key: 'pos', label: `Nhiệt ${paperWidth.toUpperCase()}` },
+              { key: 'vat', label: 'VAT A4' },
             ]}
           />
         </div>
@@ -828,21 +1044,32 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
       footer={
         <div className="no-print flex w-full flex-col gap-3 border-t border-slate-100 pt-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span>Mã chứng từ:</span>
+            <span>{t('pi_doc_code')}</span>
             <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{effectiveReceipt}</code>
-            <Tooltip title={lastRefreshAt ? `Làm mới lúc ${lastRefreshAt}` : 'Làm mới giao diện'}>
-              <Button size="small" type="text" icon={<ReloadOutlined />} onClick={handleLocalRefresh}>Refresh</Button>
+            <Tooltip title={lastRefreshAt ? t('pi_refreshed_at', { t: lastRefreshAt }) : t('pi_refresh_ui')}>
+              <Button size="small" type="text" icon={<ReloadOutlined />} onClick={handleLocalRefresh}>{t('pi_refresh')}</Button>
             </Tooltip>
           </div>
 
           <Space wrap className="justify-center sm:justify-end">
-            <Button icon={<SettingOutlined />} onClick={() => setPrinterModalOpen(true)}>
-              <Badge status={isConnected ? 'success' : 'default'} text={printerType === 'lan' ? `${printerIp}:${printerPort}` : 'Browser print'} />
+            <Button icon={<SettingOutlined />} onClick={() => {
+              setPrinterConfig(loadPrinterConfig());
+              setPrinterStatuses(loadPrinterStatuses());
+              setPrinterModalOpen(true);
+            }}>
+              {t('pi_settings')}
             </Button>
-            <Button onClick={onClose}>Đóng</Button>
-            <Button icon={<DownloadOutlined />} onClick={handleDownloadPDF}>PDF</Button>
-            <Button type="primary" icon={<PrinterOutlined />} loading={isPrinting} onClick={handlePrint}>
-              In ngay
+            <Button onClick={onClose}>{t('pi_close')}</Button>
+            <Button icon={<DownloadOutlined />} onClick={handleBrowserPrint}>
+              PDF
+            </Button>
+            <Button
+              type="primary"
+              icon={<ThunderboltOutlined />}
+              loading={isPrinting}
+              onClick={handleDirectPrint}
+            >
+              {t('pi_quick')}
             </Button>
           </Space>
         </div>
@@ -850,6 +1077,7 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     >
       {documentContent}
     </Modal>
+    </>
   );
 };
 

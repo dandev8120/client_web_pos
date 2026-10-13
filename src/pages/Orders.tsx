@@ -47,15 +47,30 @@ import {
   FileExcelOutlined,
   QrcodeOutlined
 } from '@ant-design/icons';
-import { arrayMove } from '@dnd-kit/sortable';
+
 import { motion } from 'motion/react';
-import { useSearchParams, useParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useParams, useNavigate, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 
 import PageContainer from '../components/PageContainer';
+import { errorPath } from './error/ErrorPages';
 import { SmartTable } from '../components/SmartTable';
-import { hasButtonPermission } from '../utils/accessControlPresets';
+import { getFunctionTitleByCode } from '../utils/accessControlPresets';
+import { useFunctionAccessSet } from '../components/FunctionGate';
+import { accessControlService } from '../services/accessControlService';
+import {
+    SALES_ORDERS_STATS, SALES_ORDERS_STATS_TOTAL, SALES_ORDERS_STATS_SAP,
+    SALES_ORDERS_STATS_PRODUCTS, SALES_ORDERS_STATS_DISCOUNTS,
+    SALES_ORDERS_SEARCH_PANEL, SALES_ORDERS_SEARCH_RESET, SALES_ORDERS_SEARCH_ADVANCED,
+    SALES_ORDERS_SEARCH_SUBMIT,
+    SALES_ORDERS_LIST, SALES_ORDERS_LIST_TAB_ALL, SALES_ORDERS_LIST_TAB_UPLOAD,
+    SALES_ORDERS_LIST_TAB_SETTINGS, SALES_ORDERS_DETAIL,
+    SALES_ORDERS_TABLE_VIEW, SALES_ORDERS_TABLE_DELETE, SALES_ORDERS_TABLE_EXPORT,
+    SALES_ORDERS_TABLE_PRINT, SALES_ORDERS_TABLE_SYNC_SAP, SALES_ORDERS_TABLE_SYNC_BILL,
+    SALES_ORDERS_TABLE_COPY, SALES_ORDERS_TABLE_DOWNLOAD_VAT, SALES_ORDERS_TABLE_EXPORT_VAT,
+    SALES_ORDERS_DETAIL_PRINT,
+} from '../constants/accessControl';
 import { OrderSearchPayloadRequest, OrderSearchPayloadDto } from '../dtos/OrderDto';
 import { orderService } from '../services/orderService';
 import { API_CONFIG } from '../api/config';
@@ -67,10 +82,10 @@ import { StatusIndicator } from '../components/orders/StatusIndicator';
 import { OrderStatsOverview } from '../components/orders/OrderStatsOverview';
 import { OrderMobileCard } from '../components/orders/OrderMobileCard';
 import { OrderFilterBar } from '../components/orders/OrderFilterBar';
+import { useOrderColumns } from '../components/orders/useOrderColumns';
 import { message } from '../services/toastMessage';
 import { DataSectionSkeleton } from '../components/DataSectionSkeleton';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
-import { STORAGE_KEYS } from '../constants/storageKeys';
 
 const FancyUpload = React.lazy(() => import('../components/FancyUpload'));
 const POSOrder = React.lazy(() => import('../components/POSOrder'));
@@ -124,7 +139,7 @@ const CollapsibleSection: React.FC<{
 };
 
 export const Orders: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { modal } = App.useApp();
 
@@ -135,17 +150,12 @@ export const Orders: React.FC = () => {
   const [isStatsOpen, setIsStatsOpen] = useState(true);
   const [isTableOpen, setIsTableOpen] = useState(true);
   const [isAdvancedSearchOpen, setIsAdvancedSearchOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('all');
 
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [printOrder, setPrintOrder] = useState<DataType | null>(null);
-
-  // Edit order modal state
-  const [editingOrder, setEditingOrder] = useState<DataType | null>(null);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [editForm] = Form.useForm();
+  const [downloadingVatKey, setDownloadingVatKey] = useState<string | null>(null);
 
   // JSONB Import modal state
   const [isJsonbModalOpen, setIsJsonbModalOpen] = useState(false);
@@ -163,70 +173,64 @@ export const Orders: React.FC = () => {
   const handleImportJsonb = () => {
     try {
       if (!jsonbInputText.trim()) {
-        message.warning('Vui lòng nhập dữ liệu JSON / JSONB!');
+        message.warning(t('ord_json_empty'));
         return;
       }
       const newMappedItems = OrderMapper.parseAndMap(jsonbInputText);
       if (newMappedItems.length === 0) {
-        message.warning('Không tìm thấy dữ liệu đơn hàng hợp lệ trong JSON!');
+        message.warning(t('ord_json_invalid'));
         return;
       }
       setDataSource(prev => [...newMappedItems, ...prev]);
-      message.success(`Đã nạp & map thành công ${newMappedItems.length} chứng từ từ Backend API!`);
+        message.success(t('ord_json_mapped', { n: newMappedItems.length }));
       setIsJsonbModalOpen(false);
       setJsonbInputText('');
     } catch (err: any) {
-      message.error(`Cú pháp JSON không hợp lệ: ${err.message}`);
+        message.error(t('ord_json_syntax', { msg: err.message }));
     }
   };
 
-  // Permission Checks for Current Logged User
-  const [currentUserSession, setCurrentUserSession] = useState<any>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.PORTAL_SESSION);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  // Deep UI permission set (CARD / WIDGET / ACTION functionCodes) resolved live
+  // from the session + functionTree; re-synced on access-control-update /
+  // storage events via the hook. Sections/tabs/row-actions read from here.
+const ordersUiAccess = useFunctionAccessSet([
+     SALES_ORDERS_STATS, SALES_ORDERS_SEARCH_PANEL, SALES_ORDERS_LIST, SALES_ORDERS_DETAIL,
+     SALES_ORDERS_LIST_TAB_UPLOAD, SALES_ORDERS_LIST_TAB_SETTINGS,
+     SALES_ORDERS_TABLE_VIEW, SALES_ORDERS_TABLE_DELETE,
+     SALES_ORDERS_TABLE_DOWNLOAD_VAT, SALES_ORDERS_TABLE_COPY,
+     SALES_ORDERS_TABLE_SYNC_SAP, SALES_ORDERS_TABLE_SYNC_BILL, SALES_ORDERS_TABLE_EXPORT_VAT, SALES_ORDERS_TABLE_EXPORT,
+     SALES_ORDERS_TABLE_PRINT, SALES_ORDERS_DETAIL_PRINT,
+     SALES_ORDERS_STATS_TOTAL, SALES_ORDERS_STATS_SAP,
+     SALES_ORDERS_STATS_PRODUCTS, SALES_ORDERS_STATS_DISCOUNTS,
+      SALES_ORDERS_SEARCH_RESET, SALES_ORDERS_SEARCH_ADVANCED, SALES_ORDERS_SEARCH_SUBMIT,
+    ]);
 
-  useEffect(() => {
-    const handleSync = () => {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEYS.PORTAL_SESSION);
-        if (saved) setCurrentUserSession(JSON.parse(saved));
-      } catch (e) {
-        console.error('Error syncing user session', e);
-      }
-    };
-    window.addEventListener('storage', handleSync);
-    window.addEventListener('access-control-update', handleSync);
-    window.addEventListener('authChange', handleSync);
-    return () => {
-      window.removeEventListener('storage', handleSync);
-      window.removeEventListener('access-control-update', handleSync);
-      window.removeEventListener('authChange', handleSync);
-    };
-  }, []);
-
-  const canCreateOrder = useMemo(() => {
-    return hasButtonPermission(currentUserSession?.buttonPermissions, 'sales.orders.btn_create', currentUserSession?.roles);
-  }, [currentUserSession]);
-
-  const canCancelOrder = useMemo(() => {
-    return hasButtonPermission(currentUserSession?.buttonPermissions, 'sales.orders.btn_cancel', currentUserSession?.roles);
-  }, [currentUserSession]);
-
-  const canPrintInvoice = useMemo(() => {
-    return hasButtonPermission(currentUserSession?.buttonPermissions, 'sales.orders.btn_print', currentUserSession?.roles);
-  }, [currentUserSession]);
-
-  const canExportExcel = useMemo(() => {
-    return hasButtonPermission(currentUserSession?.buttonPermissions, 'sales.orders.btn_export', currentUserSession?.roles);
-  }, [currentUserSession]);
+  // Shortcuts đọc từ set trên (đã live-sync theo USER_PERMISSION_LIST).
+  const canCreateOrder = ordersUiAccess[SALES_ORDERS_LIST_TAB_UPLOAD];
+  const canCancelOrder = ordersUiAccess[SALES_ORDERS_TABLE_DELETE];
+  const canPrintInvoice = ordersUiAccess[SALES_ORDERS_TABLE_PRINT];
 
   const routeParams = useParams<{ site?: string; receipt?: string; '*': string }>();
   const navigate = useNavigate();
+
+  // Tab điều khiển qua URL (?tab=1|2|3 theo thứ tự tab hiện) — load đúng tab, share link giữ tab
+  const tabParam = searchParams.get('tab');
+  const visibleTabKeys = [
+    ordersUiAccess[SALES_ORDERS_LIST] && 'all',
+    ordersUiAccess[SALES_ORDERS_LIST_TAB_UPLOAD] && 'upload',
+    ordersUiAccess[SALES_ORDERS_LIST_TAB_SETTINGS] && 'settings',
+  ].filter(Boolean) as string[];
+  const tabIndex = parseInt(tabParam || '', 10);
+  const activeTab = Number.isFinite(tabIndex) && tabIndex >= 1 && tabIndex <= visibleTabKeys.length
+    ? visibleTabKeys[tabIndex - 1]
+    : (visibleTabKeys[0] || 'all');
+  const handleTabChange = (key: string) => {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', String(visibleTabKeys.indexOf(key) + 1));
+      return next;
+    });
+  };
 
   // Derived search params
   const quickSearch = searchParams.get('q') || searchParams.get('keyword') || '';
@@ -268,14 +272,6 @@ export const Orders: React.FC = () => {
     if (rawSite.length > 8 || rawSite.includes('PX') || rawSite.startsWith('HD') || rawSite.startsWith('C26')) {
       rawReceipt = rawSite;
       rawSite = '1134';
-    } else {
-      if (rawSite.includes('1101')) {
-        rawReceipt = '0001K7PX1120826';
-      } else if (rawSite.includes('1125')) {
-        rawReceipt = '0008K7PX1290726';
-      } else {
-        rawReceipt = '0008K7PX1290726';
-      }
     }
   }
 
@@ -295,11 +291,21 @@ export const Orders: React.FC = () => {
   const hasQueryParameters = useMemo(() => {
     return searchParamKeys.some(key => searchParams.has(key) && searchParams.get(key) !== '');
   }, [searchParams]);
-  const currentSearchSignature = useMemo(() => searchParams.toString(), [searchParams]);
+  // Signature CHỈ từ params dữ liệu (loại 'tab') — đổi tab không refetch API
+  const dataSearchSignature = useMemo(() => {
+    const p = new URLSearchParams();
+    searchParamKeys.forEach(k => {
+      const v = searchParams.get(k);
+      if (v !== null && v !== '') p.set(k, v);
+    });
+    return p.toString();
+  }, [searchParams]);
 
   // POST Search states
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const showOrdersLoadingSkeleton = useDelayedLoading(isLoading, 400);
+  // Đã từng search xong 1 lần → các lần sau giữ bảng cũ + spinner, không blank skeleton
+  const [hasSearched, setHasSearched] = useState<boolean>(false);
   const [postSearchResults, setPostSearchResults] = useState<DataType[]>([]);
   const [postTotalCount, setPostTotalCount] = useState<number>(0);
   const [postPayloadUsed, setPostPayloadUsed] = useState<OrderSearchPayloadDto | null>(null);
@@ -426,7 +432,7 @@ export const Orders: React.FC = () => {
     });
 
     let isMounted = true;
-    const requestSignature = currentSearchSignature;
+    const requestSignature = dataSearchSignature;
     setSelectedRowKeys([]);
     setIsLoading(true);
 
@@ -437,16 +443,18 @@ export const Orders: React.FC = () => {
           setPostTotalCount(res.total);
           setPostPayloadUsed(res.payload);
           setPostSearchSignatureUsed(requestSignature);
+          setHasSearched(true);
           setIsLoading(false);
         }
       })
       .catch(err => {
         console.warn('POST searchReceipts API catch:', err);
         if (isMounted) {
-          message.warning(`${err instanceof Error ? err.message : 'Có lỗi xảy ra'}`);
+          message.warning(`${err instanceof Error ? err.message : t('ord_error_fallback')}`);
           setPostSearchResults([]);
           setPostTotalCount(0);
           setPostSearchSignatureUsed('');
+          setHasSearched(true);
           setIsLoading(false);
         }
       });
@@ -454,13 +462,13 @@ export const Orders: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [searchParams, currentSearchSignature]);
+  }, [dataSearchSignature]);
 
   // Detail View API State & Fetching
   const [detailOrder, setDetailOrder] = useState<DataType | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
   const showDetailLoadingSkeleton = useDelayedLoading(isLoadingDetail, 400);
-  const [detailLoadingStatus, setDetailLoadingStatus] = useState<string>('Đang kết nối và lấy dữ liệu chi tiết chứng từ từ máy chủ POS Center...');
+  const [detailLoadingStatus, setDetailLoadingStatus] = useState<string>(t('ord_detail_status_init'));
   const [detailElapsedSeconds, setDetailElapsedSeconds] = useState<number>(0);
 
   const forceRefreshParam = searchParams.get('forceRefresh') ?? 'true';
@@ -474,7 +482,7 @@ export const Orders: React.FC = () => {
 
     let isMounted = true;
     setIsLoadingDetail(true);
-    setDetailLoadingStatus('Đang kết nối máy chủ POS Center và truy vấn chi tiết chứng từ...');
+    setDetailLoadingStatus(t('ord_detail_status_query'));
     setDetailElapsedSeconds(0);
 
     const forceRefresh = forceRefreshParam !== 'false';
@@ -489,9 +497,9 @@ export const Orders: React.FC = () => {
     // 5s notice
     const timer5s = setTimeout(() => {
       if (isMounted) {
-        setDetailLoadingStatus('Máy chủ POS Center đang xử lý truy vấn dữ liệu, vui lòng chờ trong giây lát...');
+        setDetailLoadingStatus(t('ord_detail_status_processing'));
         message.info({
-          content: 'Đang phản hồi từ máy chủ POS Center, vui lòng chờ trong giây lát...',
+          content: t('ord_detail_msg_processing'),
           key: 'detail-loading-msg',
           duration: 4,
         });
@@ -501,9 +509,9 @@ export const Orders: React.FC = () => {
     // 10s notice
     const timer10s = setTimeout(() => {
       if (isMounted) {
-        setDetailLoadingStatus('Kết nối máy chủ POS Center đang phản hồi chậm, hệ thống vẫn đang tiếp tục chờ máy chủ...');
+        setDetailLoadingStatus(t('ord_detail_status_slow'));
         message.warning({
-          content: 'Phản hồi từ máy chủ POS Center đang chậm, hệ thống vẫn đang tiếp tục xử lý request (không ngắt kết nối)...',
+          content: t('ord_detail_msg_slow'),
           key: 'detail-loading-msg',
           duration: 6,
         });
@@ -514,9 +522,9 @@ export const Orders: React.FC = () => {
     const timeoutMs = API_CONFIG.timeout || 30000;
     const timer30s = setTimeout(() => {
       if (isMounted) {
-        setDetailLoadingStatus(`Đã hết thời gian chờ phản hồi từ máy chủ POS Center (${Math.round(timeoutMs / 1000)}s).`);
+        setDetailLoadingStatus(t('ord_detail_status_timeout', { s: Math.round(timeoutMs / 1000) }));
         message.error({
-          content: `Kết nối đến máy chủ POS Center quá thời gian quy định (${Math.round(timeoutMs / 1000)}s).`,
+          content: t('ord_detail_msg_timeout', { s: Math.round(timeoutMs / 1000) }),
           key: 'detail-loading-msg',
           duration: 6,
         });
@@ -534,7 +542,7 @@ export const Orders: React.FC = () => {
       .catch(err => {
         console.error('Error fetching receipt detail API:', err);
         if (isMounted) {
-          message.error(`Không thể tải chi tiết chứng từ ${receiptParam}: ${err.message || 'Lỗi kết nối'}`);
+          message.error(t('ord_detail_fail', { receipt: receiptParam, msg: err.message || t('ord_conn_error') }));
           setDetailOrder(null);
           setIsLoadingDetail(false);
           message.destroy('detail-loading-msg');
@@ -557,7 +565,7 @@ export const Orders: React.FC = () => {
   }, [siteParam, receiptParam, forceRefreshParam]);
 
   const handleOpenDetail = (record: DataType) => {
-    const site = cleanSiteCode(record.storeId || (record as any).siteCode || '1134');
+    const site = cleanSiteCode(record.storeId || (record as any).siteCode);
     const receipt = record.id || (record as any).receiptNumber || '';
     navigate(`/sales/orders/detail/${encodeURIComponent(site)}/${encodeURIComponent(receipt)}?forceRefresh=false`);
   };
@@ -595,8 +603,12 @@ export const Orders: React.FC = () => {
       params.toDate = rawForm.dateRange[1].format('YYYY-MM-DD');
     }
     if (rawForm.dienThoai && rawForm.dienThoai.trim() !== '') params.dienThoai = rawForm.dienThoai.trim();
-    if (rawForm.maHH && rawForm.maHH.trim() !== '') params.maHH = rawForm.maHH.trim();
-    if (rawForm.maBC && rawForm.maBC.trim() !== '') params.maBC = rawForm.maBC.trim();
+    if (rawForm.maHH && (Array.isArray(rawForm.maHH) ? rawForm.maHH.length > 0 : String(rawForm.maHH).trim() !== '')) {
+      params.maHH = Array.isArray(rawForm.maHH) ? rawForm.maHH.join(',') : rawForm.maHH.trim();
+    }
+    if (rawForm.maBC && (Array.isArray(rawForm.maBC) ? rawForm.maBC.length > 0 : String(rawForm.maBC).trim() !== '')) {
+      params.maBC = Array.isArray(rawForm.maBC) ? rawForm.maBC.join(',') : rawForm.maBC.trim();
+    }
     if (rawForm.loaiCK && rawForm.loaiCK.trim() !== '') params.loaiCK = rawForm.loaiCK;
 
     if (isValValid(rawForm.thucThuMin)) params.thucThuMin = rawForm.thucThuMin.toString();
@@ -623,13 +635,13 @@ export const Orders: React.FC = () => {
       params.set('forceRefresh', 'true');
       return params;
     });
-    message.success('Đã gửi yêu cầu làm mới dữ liệu.');
+    message.success(t('ord_refresh_sent'));
   };
 
   const handleReset = () => {
     form.resetFields();
     setSearchParams({});
-    message.info('Đã làm mới điều kiện tra cứu. Vui lòng nhập thông tin chứng từ cần tìm.');
+    message.info(t('ord_reset_hint'));
   };
 
   const handleQuickLoadDefault = () => {
@@ -637,447 +649,21 @@ export const Orders: React.FC = () => {
   };
 
   // Table columns definition (16 Columns according to requirements)
-  const columns = [
-    {
-      title: 'STT',
-      key: 'stt',
-      width: 60,
-      fixed: 'left' as const,
-      align: 'center' as const,
-      resizable: false,
-      render: (_: any, __: any, index: number) => (
-        <span className="text-xs font-mono font-medium text-slate-500">
-          {(page - 1) * pageSize + index + 1}
-        </span>
-      ),
-    },
-    {
-      title: 'Mã cửa hàng',
-      dataIndex: 'storeId',
-      key: 'storeId',
-      width: 130,
-      fixed: 'left' as const,
-      align: 'center' as const,
-      searchable: true,
-      resizable: false,
-      render: (text: string) => <Tag color="blue" className="font-mono text-xs m-0">{text}</Tag>
-    },
-    {
-      title: 'Số chứng từ',
-      dataIndex: 'id',
-      key: 'id',
-      width: 190,
-      fixed: 'left' as const,
-      align: 'center' as const,
-      searchable: true,
-      resizable: false,
-      render: (text: string, record: DataType) => (
-        <a 
-          onClick={(e) => {
-            e.preventDefault();
-            handleOpenDetail(record);
-          }}
-          className="font-mono font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer inline-block whitespace-nowrap"
-          title={text}
-        >
-          {text}
-        </a>
-      ),
-    },
-    {
-      title: 'Số hóa đơn',
-      dataIndex: 'invoiceNo',
-      key: 'invoiceNo',
-      align: 'center' as const,
-      searchable: true,
-      resizable: true,
-      render: (text: string) => {
-        if (text === 'Chưa xuất') {
-          return <span className="text-amber-600 font-medium text-xs bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 inline-block">{text}</span>;
-        }
-        return <code className="text-xs font-mono bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded border border-slate-200 inline-block whitespace-nowrap" title={text}>{text}</code>;
-      }
-    },
-    {
-      title: 'Mã giao dịch Qr',
-      dataIndex: 'qrDetails',
-      key: 'qrDetails',
-      align: 'center' as const,
-      resizable: true,
-      render: (_: any, record: DataType) => {
-        const payment = parsePaymentDetails(record);
-
-        if (!payment.hasInfo) {
-          return <span className="text-slate-400 text-xs font-mono">N/A</span>;
-        }
-
-        const { paymentMethod, bankCode, transactionCode, transactionStatus, rawList } = payment;
-
-        return (
-          <div className="space-y-1 py-0.5 text-[11px] font-mono flex flex-col items-center">
-            {/* Payment Method & Bank */}
-            {(paymentMethod || bankCode) && (
-              <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                <QrcodeOutlined className="text-sky-600 shrink-0 text-xs" />
-                <span className="whitespace-normal break-words">
-                  {paymentMethod}
-                  {bankCode ? <span className="text-slate-400 font-normal"> / {bankCode}</span> : ''}
-                </span>
-              </div>
-            )}
-
-            {/* Transaction Code */}
-            {transactionCode && (
-              <div className="flex items-center justify-between gap-1.5 bg-sky-50 border border-sky-200/80 px-2 py-0.5 rounded text-sky-950 w-full">
-                <span className="text-[10px] text-sky-700 font-sans font-medium shrink-0">Mã GD:</span>
-                <span className="font-bold text-sky-900 break-all flex-1 font-mono select-all text-center">{transactionCode}</span>
-                <Tooltip title="Sao chép">
-                  <CopyOutlined
-                    className="cursor-pointer text-sky-500 hover:text-sky-700 text-[10px] shrink-0"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigator.clipboard.writeText(transactionCode);
-                      message.success(`Đã sao chép mã GD: ${transactionCode}`);
-                    }}
-                  />
-                </Tooltip>
-              </div>
-            )}
-
-            {/* Transaction Status Tag */}
-            {transactionStatus && (
-              <div>
-                <Tag
-                  color={
-                    transactionStatus === 'SUCCESS' ? 'green' :
-                    transactionStatus === 'CANCELED' || transactionStatus === 'CANCELLED' || transactionStatus === 'FAILED' ? 'red' : 'orange'
-                  }
-                  className="font-mono text-[10px] font-bold px-1.5 py-0 m-0 border-0"
-                >
-                  {transactionStatus}
-                </Tag>
-              </div>
-            )}
-
-            {/* Fallback for unparsed lines if any */}
-            {rawList.map((item, idx) => (
-              <div key={idx} className="flex items-center gap-1 text-[11px] text-slate-600 whitespace-normal break-words" title={item}>
-                <span className="w-1 h-1 rounded-full bg-slate-400 shrink-0"></span>
-                <span className="break-words">{item}</span>
-              </div>
-            ))}
-          </div>
-        );
-      }
-    },
-    {
-      title: 'Khách hàng',
-      dataIndex: 'customer',
-      key: 'customer',
-      align: 'center' as const,
-      searchable: true,
-      searchFields: ['customerCode', 'phone'],
-      resizable: true,
-      render: (text: string, record: DataType) => (
-        <div className="space-y-1 py-0.5 text-center flex flex-col items-center">
-          <div className="text-xs font-semibold text-slate-800" title={text}>
-            {text}
-          </div>
-          <div>
-            <Tag color="blue" className="font-mono text-[10px] px-1.5 py-0 m-0 border-blue-200 bg-blue-50 text-blue-700">
-              {record.customerCode}
-            </Tag>
-          </div>
-          <div className="text-[11px] text-slate-500 font-mono">
-            {record.phone ? record.phone : 'Chưa có SĐT'}
-          </div>
-        </div>
-      ),
-    },
-    {
-      title: 'Nhân viên',
-      dataIndex: 'employee',
-      key: 'employee',
-      align: 'center' as const,
-      resizable: true,
-      render: (text: string, record: DataType) => (
-        <div className="space-y-1 py-0.5 text-center flex flex-col items-center">
-          <div className="text-xs font-medium text-slate-800" title={text}>
-            {text}
-          </div>
-          <div>
-            <Tag className="text-[10px] px-1.5 py-0 text-slate-600 bg-slate-100 border-slate-200 m-0 font-mono">
-              {record.employeeCode || 'NV001'}
-            </Tag>
-          </div>
-        </div>
-      )
-    },
-    {
-      title: 'Lượng hàng',
-      dataIndex: 'quantity',
-      key: 'quantity',
-      align: 'center' as const,
-      resizable: true,
-      render: (value: number) => <span className="font-semibold text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full">{value}</span>
-    },
-    {
-      title: 'Chiết khấu',
-      dataIndex: 'totalDiscount',
-      key: 'totalDiscount',
-      align: 'center' as const,
-      resizable: true,
-      render: (value: number, record: DataType) => {
-        const val = record.totalDiscount !== undefined && record.totalDiscount !== null
-          ? record.totalDiscount
-          : (record.lineDiscount ?? record.discount ?? 0);
-        return (
-          <span className="text-slate-700 text-xs font-medium font-mono">
-            {val ? `${val.toLocaleString('vi-VN')} ₫` : '0 ₫'}
-          </span>
-        );
-      }
-    },
-    {
-      title: 'Mã giảm giá',
-      dataIndex: 'promotionNote',
-      key: 'promotionNote',
-      align: 'center' as const,
-      resizable: true,
-      render: (value: string, record: DataType) => {
-        let rawStr = record.promotionNote || '';
-        if (!rawStr || rawStr === 'Không') {
-          if (record.promotion && record.promotion !== 'Không') {
-            rawStr = record.promotion;
-          } else if (record.discountsList && record.discountsList.length > 0) {
-            rawStr = record.discountsList.join(',');
-          }
-        }
-
-        if (!rawStr || rawStr === 'Không') {
-          return <span className="text-slate-400 text-xs font-mono">Không</span>;
-        }
-
-        const lines = parseDiscountCodesToLines(rawStr);
-
-        return (
-          <div className="flex items-start justify-between gap-1.5 bg-rose-50/80 border border-rose-200/80 text-rose-950 px-2.5 py-1.5 rounded-md group hover:bg-rose-100/80 transition-colors max-w-full mx-auto">
-            <div className="font-mono text-[11px] leading-snug space-y-0.5 break-all text-left">
-              {lines.map((line, idx) => (
-                <div key={idx} className="hover:text-rose-600 transition-colors select-text">
-                  {line}
-                </div>
-              ))}
-            </div>
-            <Tooltip title="Sao chép toàn bộ mã giảm giá">
-              <CopyOutlined 
-                className="cursor-pointer text-rose-400 hover:text-rose-700 shrink-0 text-xs mt-0.5" 
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigator.clipboard.writeText(rawStr);
-                  message.success(`Đã sao chép: ${rawStr}`);
-                }} 
-              />
-            </Tooltip>
-          </div>
-        );
-      }
-    },
-    {
-      title: 'Thực thu',
-      dataIndex: 'total',
-      key: 'total',
-      align: 'center' as const,
-      resizable: true,
-      sorter: (a: DataType, b: DataType) => a.total - b.total,
-      render: (value: number) => (
-        <Text strong className="text-blue-600 text-xs font-mono">
-          {value.toLocaleString('vi-VN')} ₫
-        </Text>
-      ),
-    },
-    {
-      title: 'Tên ca',
-      dataIndex: 'shiftName',
-      key: 'shiftName',
-      align: 'center' as const,
-      resizable: true,
-      render: (text: string) => (
-        <Tag className="text-[11px] bg-purple-50 text-purple-700 border-purple-200 m-0">
-          {text || 'Ca 1 (Sáng)'}
-        </Tag>
-      )
-    },
-    {
-      title: 'Tên vụ việc',
-      dataIndex: 'caseCode',
-      key: 'caseCode',
-      align: 'center' as const,
-      resizable: true,
-      render: (text: string) => <code className="text-xs font-mono text-slate-600 bg-slate-50 px-1 py-0.5 rounded border border-slate-200">{text || 'N/A'}</code>
-    },
-    {
-      title: 'Giờ chứng từ',
-      dataIndex: 'time',
-      key: 'time',
-      align: 'center' as const,
-      resizable: true,
-      render: (text: string) => <span className="text-xs text-slate-500 font-mono">{text}</span>
-    },
-    {
-      title: 'Trạng thái SAP',
-      dataIndex: 'sapStatus',
-      key: 'sapStatus',
-      align: 'center' as const,
-      resizable: true,
-      render: (status: any) => (
-        <StatusIndicator status={status} type="sap" />
-      )
-    },
-    {
-      title: 'Trạng thái đơn',
-      dataIndex: 'status',
-      key: 'status',
-      align: 'center' as const,
-      resizable: true,
-      render: (status: any) => (
-        <StatusIndicator status={status} type="order" />
-      )
-    },
-    {
-      title: 'Hành động',
-      key: 'action',
-      fixed: 'right' as const,
-      align: 'center' as const,
-      width: 90,
-      render: (_: any, record: DataType) => {
-        const handleMenuClick = ({ key }: { key: string }) => {
-          if (key === 'view') {
-            handleOpenDetail(record);
-          } else if (key === 'print') {
-            if (!canPrintInvoice) {
-              message.error('Lỗi 403 Forbidden: Bạn KHÔNG có quyền In Hóa đơn (sales.orders.btn_print)');
-              return;
-            }
-            setPrintOrder(record);
-            setIsPrintModalOpen(true);
-          } else if (key === 'download_vat') {
-            if (record.invoiceNo !== 'Chưa xuất') {
-              window.open(`/api/vat/download?oid=${record.id}&sid=${record.storeId}&rid=${record.rid}&sig=mock_sig&a=${record.total}&ct=VND`, '_blank');
-              message.success('Đang tải hóa đơn VAT PDF...');
-            } else {
-              message.warning('Đơn hàng chưa đăng ký xuất hóa đơn VAT.');
-            }
-          } else if (key === 'copy_row') {
-            const rowText = formatOrderRowToText(record);
-            navigator.clipboard.writeText(rowText);
-            message.success(`Đã sao chép dữ liệu dòng chứng từ [${record.id}] dạng text!`);
-          } else if (key === 'edit') {
-            setEditingOrder(record);
-            editForm.setFieldsValue({
-              ...record,
-              status: (record.status === null || record.status === undefined) ? 'null' : record.status,
-              discountsListText: record.discountsList ? record.discountsList.join('\n') : '',
-              qrDetailsText: record.qrDetails ? record.qrDetails.join('\n') : record.qrTransactionId || ''
-            });
-            setIsEditModalOpen(true);
-          } else if (key === 'delete') {
-            if (!canCancelOrder) {
-              message.error('Lỗi 403 Forbidden: Tài khoản của bạn KHÔNG có quyền Hủy / Xóa Đơn Hàng (sales.orders.btn_cancel)');
-              return;
-            }
-            modal.confirm({
-              title: `Xác nhận xóa chứng từ ${record.id}?`,
-              content: 'Hành động này không thể hoàn tác.',
-              okText: 'Xóa',
-              okType: 'danger',
-              cancelText: 'Hủy',
-              onOk() {
-                setDataSource(prev => prev.filter(item => item.key !== record.key));
-                message.success(`Đã xóa thành công chứng từ ${record.id}`);
-              }
-            });
-          } else if (key === 'sync_sap') {
-            setDataSource(prev => prev.map(item => item.key === record.key ? { ...item, sapStatus: 1 } : item));
-            message.success(`Đã đồng bộ thành công chứng từ [${record.id}] sang hệ thống SAP!`);
-          } else if (key === 'sync_bill') {
-            message.loading(`Đang đồng bộ lại Bill [${record.id}]...`, 1);
-            setTimeout(() => {
-              message.success(`Đã đồng bộ lại Bill [${record.id}] thành công!`);
-            }, 800);
-          } else if (key === 'allow_vat') {
-            const newInvoiceNo = record.invoiceNo === 'Chưa xuất' ? `INV-${Math.floor(100000 + Math.random() * 900000)}` : record.invoiceNo;
-            setDataSource(prev => prev.map(item => item.key === record.key ? { ...item, invoiceNo: newInvoiceNo } : item));
-            message.success(`Đã phê duyệt Cho xuất hóa đơn VAT [${newInvoiceNo}] cho chứng từ [${record.id}]!`);
-          } else if (key === 'export_excel') {
-            const csvData = [
-              ['Mã cửa hàng', 'Số chứng từ', 'Số hóa đơn', 'Mã QR Txn', 'Khách hàng', 'Mã KH', 'SĐT', 'Nhân viên', 'Lượng hàng', 'Chiết khấu', 'Mã giảm giá', 'Thực thu', 'Tên ca', 'Tên vụ việc', 'Giờ', 'Trạng thái SAP', 'Trạng thái đơn'],
-              [
-                record.storeId,
-                record.id,
-                record.invoiceNo,
-                record.qrDetails?.join('; ') || record.qrTransactionId || '',
-                record.customer,
-                record.customerCode || '',
-                record.phone || '',
-                record.employee,
-                record.quantity,
-                record.lineDiscount || 0,
-                record.discount,
-                record.total,
-                record.shiftName || '',
-                record.caseCode || '',
-                record.time,
-                record.sapStatus === 1 || record.sapStatus === '1' ? 'Đã đồng bộ' : 'Chờ',
-                record.status || 'Hoàn thành'
-              ]
-            ];
-            const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + csvData.map(e => e.map(val => `"${val}"`).join(",")).join("\n");
-            const encodedUri = encodeURI(csvContent);
-            const link = document.createElement("a");
-            link.setAttribute("href", encodedUri);
-            link.setAttribute("download", `Order_Detail_${record.id}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            message.success(`Đã xuất dữ liệu chi tiết chứng từ [${record.id}] ra file Excel (CSV)!`);
-          }
-        };
-
-        const items: MenuProps['items'] = [
-          { key: 'view', label: 'Xem chi tiết', icon: <EyeOutlined className="text-blue-600" /> },
-          canPrintInvoice && { key: 'print', label: 'In bill', icon: <PrinterOutlined className="text-slate-600" /> },
-          { key: 'download_vat', label: 'Tải hóa đơn VAT', icon: <DownloadOutlined className="text-indigo-600" /> },
-          { key: 'copy_row', label: 'Copy dòng dữ liệu', icon: <CopyOutlined className="text-emerald-600" /> },
-          { type: 'divider' },
-          canCancelOrder && { key: 'edit', label: 'Sửa', icon: <EditOutlined className="text-amber-600" /> },
-          { key: 'sync_sap', label: 'Đồng bộ SAP', icon: <SyncOutlined className="text-emerald-600" /> },
-          { key: 'sync_bill', label: 'Đồng bộ bill', icon: <ReloadOutlined className="text-cyan-600" /> },
-          { key: 'allow_vat', label: 'Cho Xuất hóa đơn VAT', icon: <CheckCircleOutlined className="text-blue-600" /> },
-          { key: 'export_excel', label: 'Xuất dữ liệu chi tiết excel', icon: <FileExcelOutlined className="text-emerald-700" /> },
-          { type: 'divider' },
-          ...(canCancelOrder ? [{ key: 'delete', label: 'Xóa', icon: <DeleteOutlined />, danger: true }] : []),
-        ].filter(Boolean) as MenuProps['items'];
-
-        return (
-          <Dropdown
-            menu={{ items, onClick: handleMenuClick }}
-            trigger={['click']}
-            placement="bottomRight"
-            getPopupContainer={() => document.body}
-            overlayClassName="smart-table-action-dropdown"
-            overlayStyle={{
-              zIndex: 1200,
-              maxHeight: 'min(280px, calc(100vh - 24px))',
-              overflowY: 'auto',
-            }}
-          >
-            <Button type="text" shape="circle" icon={<MoreOutlined className="text-slate-600" />} />
-          </Dropdown>
-        );
-      },
-    },
-  ];
+  // Table columns definition (16 Columns according to requirements)
+  const columns = useOrderColumns({
+    page,
+    pageSize,
+    ordersUiAccess,
+    canPrintInvoice,
+    canCancelOrder,
+    downloadingVatKey,
+    setDownloadingVatKey,
+    setPrintOrder,
+    setIsPrintModalOpen,
+    setDataSource,
+    handleOpenDetail,
+    i18n
+  });
 
   // Table Statistics calculation (derived strictly from current page table data)
   const tableStats: OrderStats = useMemo(() => {
@@ -1190,10 +776,18 @@ export const Orders: React.FC = () => {
   const useVirtualTable = isLargeResultSet;
   const tableScrollX = 2600;
   const tableTargetRows = Math.min(Math.max(pageSize, 10), 12);
+  // Virtual table bắt buộc scroll.y là number (chuỗi clamp() sẽ warning và tắt virtual).
+  // Giữ co giãn theo viewport bằng state thay vì CSS clamp.
+  const [viewportH, setViewportH] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight));
+  useEffect(() => {
+    const syncViewportH = () => setViewportH(window.innerHeight);
+    window.addEventListener('resize', syncViewportH);
+    return () => window.removeEventListener('resize', syncViewportH);
+  }, []);
   const tableScrollY = isLargeResultSet
-    ? 'clamp(720px, calc(100vh - 220px), 1180px)'
+    ? Math.min(1180, Math.max(720, viewportH - 220))
     : `clamp(720px, calc(100vh - 220px), ${tableTargetRows * 112}px)`;
-  const tableDataSource = postSearchSignatureUsed === currentSearchSignature
+  const tableDataSource = postSearchSignatureUsed === dataSearchSignature
     ? postSearchResults
     : [];
 
@@ -1229,7 +823,7 @@ export const Orders: React.FC = () => {
               loading={isLoading}
               className="hover:border-slate-400 whitespace-nowrap"
             >
-              Làm mới
+              {t('refresh')}
             </Button>
           </Tooltip>
 
@@ -1241,14 +835,15 @@ export const Orders: React.FC = () => {
         </Space>
       </div>
 
-      {/* Search API results display table */}
+      {/* Search API results display table.
+          Lần đầu chưa có data → skeleton; đã có data → giữ bảng + spinner table. */}
       <div className="space-y-3">
-        {showOrdersLoadingSkeleton ? (
+        {showOrdersLoadingSkeleton && !hasSearched ? (
           <DataSectionSkeleton rows={Math.min(tableTargetRows, 10)} titleKey="orders_loading_title" />
         ) : (
         <div className="overflow-hidden border border-slate-200/80 rounded-xl bg-white">
           <SmartTable
-            loading={false}
+            loading={isLoading}
             rowSelection={{
               selectedRowKeys,
               onChange: setSelectedRowKeys,
@@ -1257,15 +852,6 @@ export const Orders: React.FC = () => {
             }}
             selectedRowKeys={selectedRowKeys}
             rowDraggable={false}
-            onRowDragEnd={(activeId, overId) => {
-              if (activeId !== overId) {
-                setDataSource((prev) => {
-                  const activeIndex = prev.findIndex((i) => i.key === activeId);
-                  const overIndex = prev.findIndex((i) => i.key === overId);
-                  return arrayMove(prev, activeIndex, overIndex);
-                });
-              }
-            }}
             rowKey="key"
             columns={columns as any}
             dataSource={tableDataSource}
@@ -1275,18 +861,18 @@ export const Orders: React.FC = () => {
             virtual={useVirtualTable}
             responsiveExpanded={isMobile}
             pagination={{
-              position: isMobile ? ['bottomCenter'] : ['bottomRight'],
+              placement: isMobile ? ['bottomCenter'] : ['bottomEnd'],
               current: page,
               pageSize: pageSize,
               total: postTotalCount,
               showSizeChanger: !isMobile,
               showQuickJumper: !isMobile,
-              pageSizeOptions: Array.from(new Set(['10', '20', '50', '100', '200', '500', pageSize.toString()])).sort((a, b) => Number(a) - Number(b)),
+              pageSizeOptions: Array.from(new Set(['25', '50', '75', '100', pageSize.toString()])).sort((a, b) => Number(a) - Number(b)),
               showTotal: (total, range) => (
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-slate-600 text-xs py-1 max-w-full">
-                  <span className="whitespace-nowrap">Hiển thị <b className="text-slate-800">{range[0]}-{range[1]}</b> / <b className="text-slate-800">{total}</b> đơn hàng</span>
+                  <span className="whitespace-nowrap">{t('ord_showing')} <b className="text-slate-800">{range[0]}-{range[1]}</b> / <b className="text-slate-800">{total}</b> {t('ord_range_orders')}</span>
                   <div className="flex flex-wrap items-center justify-center gap-1.5 sm:ml-2 bg-slate-100/90 px-2 py-1 rounded-md border border-slate-200/80 max-w-full">
-                    <span className="text-slate-600 font-medium whitespace-nowrap">Nhập số dòng:</span>
+                    <span className="text-slate-600 font-medium whitespace-nowrap">{t('ord_rows')}</span>
                     <InputNumber
                       min={1}
                       max={10000}
@@ -1303,7 +889,7 @@ export const Orders: React.FC = () => {
                       onClick={handleApplyCustomPageSize}
                       className="text-xs px-2 sm:px-2.5 h-6 bg-blue-600 hover:bg-blue-700"
                     >
-                      Áp dụng
+                      {t('ord_apply')}
                     </Button>
                   </div>
                 </div>
@@ -1324,8 +910,12 @@ export const Orders: React.FC = () => {
     </div>
   );
 
-  // If order details selected, render OrderDetailView with real API state
+  // If order details selected, render OrderDetailView with real API state.
+  // Thiếu quyền xem chi tiết -> 403 (đổi URL, giữ returnUrl).
   if (siteParam && receiptParam) {
+    if (!ordersUiAccess[SALES_ORDERS_DETAIL]) {
+      return <Navigate to={errorPath(403)} replace />;
+    }
     return (
       <PageContainer
         title={
@@ -1335,10 +925,10 @@ export const Orders: React.FC = () => {
               onClick={handleCloseDetail}
               className="hover:text-blue-600 transition-colors border-slate-200 shadow-sm flex items-center justify-center font-medium text-xs sm:text-sm"
             >
-              Quay lại danh sách
+              {t('ord_back_list')}
             </Button>
-            <Divider type="vertical" className="h-5 bg-slate-200 hidden sm:inline-block" />
-                    <span className="text-base sm:text-lg font-extrabold text-slate-800 break-all">Chi tiết chứng từ {siteParam} {receiptParam}</span>
+            <Divider orientation="vertical" className="h-5 bg-slate-200 hidden sm:inline-block" />
+                    <span className="text-base sm:text-lg font-extrabold text-slate-800 break-all">{t('ord_detail_title', { site: siteParam, receipt: receiptParam })}</span>
           </div>
         }
         noCard={true}
@@ -1348,11 +938,11 @@ export const Orders: React.FC = () => {
             <div className="my-4 mx-auto max-w-3xl space-y-4">
               <DataSectionSkeleton rows={5} titleKey="order_detail_loading_title" />
               <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">
-                <div className="font-semibold text-slate-800">Đang tải chi tiết chứng từ {receiptParam}</div>
+                <div className="font-semibold text-slate-800">{t('ord_loading_detail', { receipt: receiptParam })}</div>
                 <div className="mt-1 text-slate-600">{detailLoadingStatus}</div>
                 <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-mono text-slate-700">
                   <span className="h-2 w-2 rounded-full bg-blue-500 animate-pulse"></span>
-                  <span>Thời gian xử lý: {detailElapsedSeconds}s / {Math.round((API_CONFIG.timeout || 30000) / 1000)}s</span>
+                  <span>{t('ord_elapsed', { elapsed: detailElapsedSeconds, limit: Math.round((API_CONFIG.timeout || 30000) / 1000) })}</span>
                 </div>
 
                 {detailElapsedSeconds >= 5 && (
@@ -1361,8 +951,8 @@ export const Orders: React.FC = () => {
                     showIcon
                     message={
                       detailElapsedSeconds >= 10
-                        ? "Máy chủ POS Center đang xử lý dữ liệu. Hệ thống đang giữ kết nối cho đến khi máy chủ phản hồi hoàn tất."
-                        : "Đang truy vấn dữ liệu POS Center. Vui lòng giữ kết nối."
+                        ? t('ord_slow_a')
+                        : t('ord_slow_b')
                     }
                     className="mt-3 text-xs"
                   />
@@ -1389,9 +979,9 @@ export const Orders: React.FC = () => {
           </>
         ) : (
           <div className="p-12 text-center bg-white rounded-xl shadow-sm border border-slate-200 my-4 flex flex-col items-center justify-center gap-4">
-            <Empty description={`Không thể tìm thấy hoặc tải chi tiết chứng từ ${receiptParam}`} />
+            <Empty description={t('ord_empty_detail', { receipt: receiptParam })} />
             <Button type="primary" onClick={handleCloseDetail}>
-              Quay lại
+              {t('ord_back')}
             </Button>
           </div>
         )}
@@ -1399,22 +989,34 @@ export const Orders: React.FC = () => {
     );
   }
 
-  // If creating new POS order
+  // If creating new POS order (cần quyền tạo đơn) — thiếu -> 403.
   if (isCreating) {
+    if (!canCreateOrder) {
+      return <Navigate to={errorPath(403)} replace />;
+    }
     return (
       <POSOrder 
         onClose={() => setIsCreating(false)}
         onComplete={(newOrder) => {
           setDataSource(prev => [newOrder, ...prev]);
           setIsCreating(false);
-          message.success('Đơn hàng đã được tạo thành công!');
+          message.success(t('ord_created'));
         }}
         currentUser={(() => {
-          const saved = localStorage.getItem(STORAGE_KEYS.PORTAL_SESSION);
-          return saved ? JSON.parse(saved) : null;
+          const identity = accessControlService.getMyIdentity();
+          return identity ? { name: identity.name || 'Kiosk Staff', role: identity.roles[0] || '' } : null;
         })()}
       />
     );
+  }
+
+  // Không còn khu vực nội dung nào được cấp → 403 chung thay vì trang trắng.
+  const canViewOrdersPage =
+    ordersUiAccess[SALES_ORDERS_LIST] ||
+    ordersUiAccess[SALES_ORDERS_STATS] ||
+    ordersUiAccess[SALES_ORDERS_SEARCH_PANEL];
+  if (!canViewOrdersPage) {
+    return <Navigate to={errorPath(403)} replace />;
   }
 
   return (
@@ -1422,19 +1024,28 @@ export const Orders: React.FC = () => {
       noCard={true}
     >
       <div className="space-y-4 sm:space-y-6">
-        {/* 1. Collapsible Stats Section (Topmost) */}
+        {/* 1. Collapsible Stats Section (Topmost) — gate CARD SALES_ORDERS_STATS */}
+        {ordersUiAccess[SALES_ORDERS_STATS] && (
         <CollapsibleSection
-          title="Thống kê"
+          title={getFunctionTitleByCode(SALES_ORDERS_STATS, t('statistics'), i18n.language)}
           icon={<BarChartOutlined />}
           isOpen={isStatsOpen}
           onToggle={() => setIsStatsOpen(!isStatsOpen)}
         >
-          <OrderStatsOverview stats={tableStats} />
+          <OrderStatsOverview
+            stats={tableStats}
+            hiddenCards={[
+              SALES_ORDERS_STATS_TOTAL, SALES_ORDERS_STATS_SAP,
+              SALES_ORDERS_STATS_PRODUCTS, SALES_ORDERS_STATS_DISCOUNTS,
+            ].filter(code => !ordersUiAccess[code])}
+          />
         </CollapsibleSection>
+        )}
 
-        {/* 2. Collapsible Search Section */}
+        {/* 2. Collapsible Search Section — gate CARD SALES_ORDERS_SEARCH_PANEL */}
+        {ordersUiAccess[SALES_ORDERS_SEARCH_PANEL] && (
         <CollapsibleSection
-          title="Tìm kiếm"
+          title={getFunctionTitleByCode(SALES_ORDERS_SEARCH_PANEL, t('search'), i18n.language)}
           icon={<SearchOutlined />}
           isOpen={isSearchOpen}
           onToggle={() => setIsSearchOpen(!isSearchOpen)}
@@ -1447,18 +1058,22 @@ export const Orders: React.FC = () => {
             onSearch={handleSearch}
             onRefresh={handleRefresh}
             onReset={handleReset}
+            hiddenActions={[
+              SALES_ORDERS_SEARCH_RESET, SALES_ORDERS_SEARCH_ADVANCED, SALES_ORDERS_SEARCH_SUBMIT,
+            ].filter(code => !ordersUiAccess[code])}
           />
         </CollapsibleSection>
+        )}
 
-        {/* 3. Main Content Tabs */}
+        {/* 3. Main Content Tabs — gate từng TAB theo functionCode CARD con */}
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-3.5 sm:p-5">
-          <Tabs 
-            activeKey={activeTab} 
-            onChange={setActiveTab} 
+          <Tabs
+            activeKey={activeTab}
+            onChange={handleTabChange}
             items={[
-              {
+              ordersUiAccess[SALES_ORDERS_LIST] && {
                 key: 'all',
-                label: t('all_orders'),
+                label: getFunctionTitleByCode(SALES_ORDERS_LIST, t('all_orders'), i18n.language),
                 children: (
                   <div className="pt-2 sm:pt-4 space-y-3">
                     <div className="flex justify-between items-center pb-2 border-b border-slate-100">
@@ -1466,11 +1081,11 @@ export const Orders: React.FC = () => {
                         <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm">
                           <TableOutlined />
                         </div>
-                        <span className="font-bold text-slate-800 text-xs sm:text-sm">Danh sách chứng từ bán hàng</span>
+                        <span className="font-bold text-slate-800 text-xs sm:text-sm">{t('ord_list_title')}</span>
                       </div>
                       {selectedRowKeys.length > 0 && (
                         <span className="text-xs text-blue-600 font-semibold bg-blue-50 border border-blue-100 px-2.5 py-0.5 rounded-full animate-pulse">
-                          Đã chọn {selectedRowKeys.length} đơn
+                          {t('ord_selected', { n: selectedRowKeys.length })}
                         </span>
                       )}
                     </div>
@@ -1478,26 +1093,26 @@ export const Orders: React.FC = () => {
                   </div>
                 )
               },
-              {
+              ordersUiAccess[SALES_ORDERS_LIST_TAB_UPLOAD] && {
                 key: 'upload',
-                label: t('upload_docs'),
+                label: getFunctionTitleByCode(SALES_ORDERS_LIST_TAB_UPLOAD, t('upload_docs'), i18n.language),
                 children: (
                   <div className="pt-2 sm:pt-4">
                     <FancyUpload multiple />
                   </div>
                 )
               },
-              {
+              ordersUiAccess[SALES_ORDERS_LIST_TAB_SETTINGS] && {
                 key: 'settings',
-                label: t('order_settings'),
+                label: getFunctionTitleByCode(SALES_ORDERS_LIST_TAB_SETTINGS, t('order_settings'), i18n.language),
                 children: (
                   <div className="pt-4 text-center py-10">
                     <FileTextOutlined className="text-4xl text-slate-300" />
-                    <div className="mt-2 text-slate-500 text-xs">Cấu hình tham số đơn hàng</div>
+                    <div className="mt-2 text-slate-500 text-xs">{t('ord_settings_hint')}</div>
                   </div>
                 )
               }
-            ]}
+            ].filter(Boolean) as any[]}
             animated={{ inkBar: true, tabPane: true }}
           />
         </div>
@@ -1509,161 +1124,6 @@ export const Orders: React.FC = () => {
         order={printOrder} 
         detail={printOrder ? getOrderDetailFull(printOrder) : null} 
       />
-
-      {/* Modal Chỉnh sửa chứng từ */}
-      <Modal
-        title={`Chỉnh sửa chứng từ bán hàng: ${editingOrder?.id}`}
-        open={isEditModalOpen}
-        onCancel={() => setIsEditModalOpen(false)}
-        onOk={() => {
-          editForm.validateFields().then(values => {
-            const discountsList = values.discountsListText 
-              ? values.discountsListText.split('\n').map((s: string) => s.trim()).filter(Boolean)
-              : [];
-            const qrDetails = values.qrDetailsText 
-              ? values.qrDetailsText.split('\n').map((s: string) => s.trim()).filter(Boolean)
-              : [];
-
-            const status = values.status === 'null' ? null : values.status;
-
-            setDataSource(prev => prev.map(item => {
-              if (item.key === editingOrder?.key) {
-                return {
-                  ...item,
-                  ...values,
-                  status,
-                  discountsList,
-                  qrDetails,
-                  qrTransactionId: qrDetails.length > 0 ? qrDetails[0] : values.qrTransactionId
-                };
-              }
-              return item;
-            }));
-
-            message.success(`Đã cập nhật chứng từ [${editingOrder?.id}] thành công!`);
-            setIsEditModalOpen(false);
-            setEditingOrder(null);
-          });
-        }}
-        width={700}
-        okText="Cập nhật chứng từ"
-        cancelText="Hủy"
-        okButtonProps={{ className: 'bg-blue-600 font-bold' }}
-      >
-        <Form form={editForm} layout="vertical" className="pt-3 space-y-2">
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="storeId" label="Mã cửa hàng" rules={[{ required: true }]}>
-                <Input placeholder="ST-001" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="invoiceNo" label="Số hóa đơn">
-                <Input placeholder="INV-889012 hoặc Chưa xuất" />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="customer" label="Tên khách hàng" rules={[{ required: true }]}>
-                <Input placeholder="Tên khách" />
-              </Form.Item>
-            </Col>
-            <Col span={6}>
-              <Form.Item name="customerCode" label="Mã KH">
-                <Input placeholder="KH001" />
-              </Form.Item>
-            </Col>
-            <Col span={6}>
-              <Form.Item name="phone" label="Số điện thoại">
-                <Input placeholder="0901234567" />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="employee" label="Tên nhân viên" rules={[{ required: true }]}>
-                <Input placeholder="Tên nhân viên" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="employeeCode" label="Mã nhân viên">
-                <Input placeholder="NV001" />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Row gutter={12}>
-            <Col span={8}>
-              <Form.Item name="quantity" label="Lượng hàng" rules={[{ required: true }]}>
-                <InputNumber className="w-full" min={1} />
-              </Form.Item>
-            </Col>
-            <Col span={8}>
-              <Form.Item name="lineDiscount" label="Chiết khấu (₫)">
-                <InputNumber className="w-full" min={0} formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} />
-              </Form.Item>
-            </Col>
-            <Col span={8}>
-              <Form.Item name="total" label="Thực thu (₫)" rules={[{ required: true }]}>
-                <InputNumber className="w-full" min={0} formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="shiftName" label="Tên ca">
-                <Input placeholder="Ca 1 (Sáng)" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="caseCode" label="Mã vụ việc">
-                <Input placeholder="CASE-2026-001" />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="discountsListText" label="Các mã giảm giá (Mỗi dòng 1 mã)">
-                <Input.TextArea rows={3} placeholder="SUMMER2026 (-50k)&#10;VIP10 (-30k)" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="qrDetailsText" label="Mã giao dịch QR (Mỗi dòng 1 giao dịch)">
-                <Input.TextArea rows={3} placeholder="VNPay: 88492042&#10;ZaLoPay: 99402123" />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="sapStatus" label="Trạng thái SAP (0: Chờ, 1: Đã đồng bộ)">
-                <Select
-                  options={[
-                    { value: 0, label: '0 - Chờ' },
-                    { value: 1, label: '1 - Đã đồng bộ' }
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="status" label="Trạng thái đơn (null: Auto Hoàn thành)">
-                <Select
-                  options={[
-                    { value: 'null', label: 'null (Auto Hoàn thành)' },
-                    { value: 'completed', label: 'Hoàn thành' },
-                    { value: 'cancelled', label: 'Đã hủy' }
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-          </Row>
-        </Form>
-      </Modal>
     </PageContainer>
   );
 };

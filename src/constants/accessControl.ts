@@ -1,0 +1,244 @@
+/**
+ * Access Control constants — single source of truth for the functionTree JSONB
+ * (UI config) + roleFunctionCodes JSONB (role grants) flow.
+ *
+ * The UI is configured entirely from functionTree.json. Rendering must obey:
+ *   - status:   1 = active (hiển thị), 0 = vô hiệu (ẩn + ẩn toàn bộ subtree)
+ *   - sortOrder: thứ tự node con (đã có sortFunctionTree trong service)
+ *   - type:     node thuộc MODULE/MENU/PAGE/ROUTE mới hiển thị trên nav
+ *   - icon:     tên icon string → resolve thành Ant icon ở DashboardLayout
+ *
+ * roleFunctionCodes map: roleCode -> functionCode[] (hoặc ['*'] = full quyền).
+ */
+
+/** JSONB status field values (1 = active, 0 = disabled). */
+export const FUNCTION_STATUS = {
+  ACTIVE: 1,
+  DISABLED: 0,
+} as const;
+
+/** Loại node được phép hiển thị trên menu/sidebar navigation.
+ * TAB/TABLE/CARD là node định vị UI bên trong trang — KHÔNG lên sidebar. */
+export const NAV_TYPES: ReadonlySet<string> = new Set([
+  'MODULE',
+  'MENU',
+  'PAGE',
+  'ROUTE',
+]);
+
+/**
+ * Loại node cấp quyền duy nhất: UI node tự mang functionCode, grant trực tiếp.
+ * Tick cha cascade toàn bộ con active (Module/MENU/Card → con) — không cần
+ * singleton FUNCTION riêng, không có mapFunctionCode.
+ */
+
+/** Wildcard grant = toàn quyền (từ roleFunctionCodes.json: ['*']). */
+export const WILDCARD_GRANT = '*';
+
+/**
+ * Icon registry: tên icon (string lưu trong functionTree.json) → không map ở đây
+ * vì React node phải nằm trong file .tsx. Layout import map này và cung cấp
+ * component tương ứng. Danh sách này lấy đủ từ JSON mới.
+ */
+export const ICON_NAMES: ReadonlySet<string> = new Set([
+  'home',
+  'dashboard',
+  'rise',
+  'shopping-cart',
+  'appstore',
+  'team',
+  'gift',
+  'desktop',
+  'safety',
+  'setting',
+  'history',
+  'layout',
+  'message',
+  'bell',
+  'eye',
+  'filter',
+  'export',
+  'dollar',
+  'edit',
+  'delete',
+  'printer',
+  'save',
+  'sync',
+  'check',
+  'close',
+  'plus',
+  'search',
+  'FileTextOutlined',
+  'key',
+  'table',
+  'desktop',
+]);
+
+/** Icon mặc định nếu tên không tìm thấy trong registry. */
+export const DEFAULT_ICON = 'appstore';
+
+// Mã UI Trang chủ (path / và /home).
+export const HOME_VIEW = 'HOME_VIEW';
+
+// Mã chức năng Đơn hàng — giờ grant trực tiếp bằng UI node codes (không còn FN_*).
+// Các hằng UI Orders phía dưới (_TABLE_*, _DETAIL_*, _SEARCH_*, _LIST_TAB_* etc.)
+// chính là grant targets. Không cần FN_ layer.
+
+// ============================================================
+// Mã UI Đơn hàng — màn hình / vị trí hiển thị (grant target trực tiếp)
+// Cấp cha SALES_ORDERS_VIEW / SALES_ORDERS_UI đã bỏ 2026-09-13 (không còn chia nhánh).
+// ============================================================
+export const SALES_ORDERS_STATS      = 'SALES_ORDERS_STATS';
+export const SALES_ORDERS_STATS_TOTAL   = 'SALES_ORDERS_STATS_TOTAL';
+export const SALES_ORDERS_STATS_SAP     = 'SALES_ORDERS_STATS_SAP';
+export const SALES_ORDERS_STATS_PRODUCTS= 'SALES_ORDERS_STATS_PRODUCTS';
+export const SALES_ORDERS_STATS_DISCOUNTS='SALES_ORDERS_STATS_DISCOUNTS';
+export const SALES_ORDERS_SEARCH_PANEL  = 'SALES_ORDERS_SEARCH_PANEL';
+export const SALES_ORDERS_SEARCH_KEYWORD= 'SALES_ORDERS_SEARCH_KEYWORD';
+export const SALES_ORDERS_SEARCH_VAT_KEYWORD='SALES_ORDERS_SEARCH_VAT_KEYWORD';
+export const SALES_ORDERS_SEARCH_ADVANCED='SALES_ORDERS_SEARCH_ADVANCED';
+export const SALES_ORDERS_SEARCH_RESET  = 'SALES_ORDERS_SEARCH_RESET';
+export const SALES_ORDERS_SEARCH_SUBMIT = 'SALES_ORDERS_SEARCH_SUBMIT';
+export const SALES_ORDERS_LIST          = 'SALES_ORDERS_LIST';
+export const SALES_ORDERS_LIST_TAB_ALL  = 'SALES_ORDERS_LIST_TAB_ALL';
+export const SALES_ORDERS_LIST_TAB_UPLOAD='SALES_ORDERS_LIST_TAB_UPLOAD';
+export const SALES_ORDERS_LIST_TAB_SETTINGS='SALES_ORDERS_LIST_TAB_SETTINGS';
+// SALES_ORDERS_DETAIL [ACTION]: quyền xem chi tiết đơn hàng — mở qua hành động ở
+// cột Table, không đi MENU. Node CARD *_DETAIL_ACTIONS đã gộp vào đây 2026-09-14.
+export const SALES_ORDERS_DETAIL           = 'SALES_ORDERS_DETAIL';
+export const SALES_ORDERS_DETAIL_SYNC      = 'SALES_ORDERS_DETAIL_SYNC';
+export const SALES_ORDERS_DETAIL_PRINT     = 'SALES_ORDERS_DETAIL_PRINT';
+export const SALES_ORDERS_DETAIL_VAT_LINK  = 'SALES_ORDERS_DETAIL_VAT_LINK';
+export const SALES_ORDERS_DETAIL_INVOICE_INFO='SALES_ORDERS_DETAIL_INVOICE_INFO';
+export const SALES_ORDERS_DETAIL_PRODUCTS  = 'SALES_ORDERS_DETAIL_PRODUCTS';
+export const SALES_ORDERS_DETAIL_SHIFT_INFO='SALES_ORDERS_DETAIL_SHIFT_INFO';
+export const SALES_ORDERS_DETAIL_ACTIVITY_LOGS='SALES_ORDERS_DETAIL_ACTIVITY_LOGS';
+export const SALES_ORDERS_DETAIL_JSON_DATA = 'SALES_ORDERS_DETAIL_JSON_DATA';
+
+// Các mã UI Table Action (grant target cấp nút) — 1 node 1 code, cấp trực tiếp.
+export const SALES_ORDERS_TABLE_VIEW          = 'SALES_ORDERS_TABLE_VIEW';
+export const SALES_ORDERS_TABLE_EDIT          = 'SALES_ORDERS_TABLE_EDIT';
+export const SALES_ORDERS_TABLE_DELETE        = 'SALES_ORDERS_TABLE_DELETE';
+export const SALES_ORDERS_TABLE_EXPORT        = 'SALES_ORDERS_TABLE_EXPORT';
+export const SALES_ORDERS_TABLE_PRINT         = 'SALES_ORDERS_TABLE_PRINT';
+export const SALES_ORDERS_TABLE_SYNC_SAP      = 'SALES_ORDERS_TABLE_SYNC_SAP';
+export const SALES_ORDERS_TABLE_SYNC_BILL     = 'SALES_ORDERS_TABLE_SYNC_BILL';
+export const SALES_ORDERS_TABLE_COPY          = 'SALES_ORDERS_TABLE_COPY';
+export const SALES_ORDERS_TABLE_DOWNLOAD_VAT  = 'SALES_ORDERS_TABLE_DOWNLOAD_VAT';
+export const SALES_ORDERS_TABLE_EXPORT_VAT    = 'SALES_ORDERS_TABLE_EXPORT_VAT';
+// Mã tiêu đề cột bảng Orders (tiêu đề song ngữ lấy từ functionTree titleName).
+export const SALES_ORDERS_TABLE_COL1          = 'SALES_ORDERS_TABLE_COL1';
+export const SALES_ORDERS_TABLE_COL2          = 'SALES_ORDERS_TABLE_COL2';
+export const SALES_ORDERS_TABLE_COL3          = 'SALES_ORDERS_TABLE_COL3';
+export const SALES_ORDERS_TABLE_COL4          = 'SALES_ORDERS_TABLE_COL4';
+export const SALES_ORDERS_TABLE_COL5          = 'SALES_ORDERS_TABLE_COL5';
+export const SALES_ORDERS_TABLE_COL6          = 'SALES_ORDERS_TABLE_COL6';
+export const SALES_ORDERS_TABLE_COL7          = 'SALES_ORDERS_TABLE_COL7';
+export const SALES_ORDERS_TABLE_COL8          = 'SALES_ORDERS_TABLE_COL8';
+export const SALES_ORDERS_TABLE_COL9          = 'SALES_ORDERS_TABLE_COL9';
+export const SALES_ORDERS_TABLE_COL10         = 'SALES_ORDERS_TABLE_COL10';
+
+// Mã UI cũ trang Tồn kho (giữ lại cho tương thích console phân quyền legacy;
+// UI mới chỉ dùng DETAIL/SYNC_SAP/DELETE nằm trong SALES_PRODUCTS_LIST)
+export const SALES_PRODUCTS_DELETE          = 'SALES_PRODUCTS_DELETE';
+export const SALES_PRODUCTS_SYNC_SAP        = 'SALES_PRODUCTS_SYNC_SAP';
+// ============================================================
+// Mã UI trang Tồn kho (sales/products) — mirror cấu trúc Orders:
+// STATS CARD + 4 WIDGET, SEARCH_PANEL CARD, LIST CARD, DETAIL + TABLE actions.
+// Code cũ VIEW/CREATE/EDIT/DELETE/SYNC_SAP/VIEW_COST giữ nguyên tái dùng.
+// ============================================================
+export const SALES_PRODUCTS_STATS            = 'SALES_PRODUCTS_STATS';
+export const SALES_PRODUCTS_STATS_ITEMS      = 'SALES_PRODUCTS_STATS_ITEMS';
+export const SALES_PRODUCTS_STATS_STOCK      = 'SALES_PRODUCTS_STATS_STOCK';
+export const SALES_PRODUCTS_STATS_VALUE      = 'SALES_PRODUCTS_STATS_VALUE';
+export const SALES_PRODUCTS_STATS_SAP        = 'SALES_PRODUCTS_STATS_SAP';
+export const SALES_PRODUCTS_SEARCH_PANEL     = 'SALES_PRODUCTS_SEARCH_PANEL';
+export const SALES_PRODUCTS_SEARCH_ADVANCED  = 'SALES_PRODUCTS_SEARCH_ADVANCED';
+export const SALES_PRODUCTS_SEARCH_SUBMIT    = 'SALES_PRODUCTS_SEARCH_SUBMIT';
+export const SALES_PRODUCTS_SEARCH_RESET     = 'SALES_PRODUCTS_SEARCH_RESET';
+export const SALES_PRODUCTS_LIST             = 'SALES_PRODUCTS_LIST';
+export const SALES_PRODUCTS_DETAIL           = 'SALES_PRODUCTS_DETAIL';
+export const SALES_PRODUCTS_TABLE_EXPORT     = 'SALES_PRODUCTS_TABLE_EXPORT';
+export const SALES_PRODUCTS_TABLE_COPY       = 'SALES_PRODUCTS_TABLE_COPY';
+
+// ============================================================
+// Mã UI trang Phân quyền (system/access-control) — grant target trực tiếp
+// Nhánh Chức năng (FN_*) đã bỏ 2026-09-12: mỗi nút UI = 1 functionCode.
+// ============================================================
+// Cấp cha SYSTEM_ACCESS_CONTROL_UI (SECTION) đã bỏ 2026-09-13 — 12 ACTION là con trực tiếp của MENU.
+export const SYSTEM_ACCESS_CONTROL_VIEW         = 'SYSTEM_ACCESS_CONTROL_VIEW';
+export const SYSTEM_ACCESS_CONTROL_CREATE_ROLE  = 'SYSTEM_ACCESS_CONTROL_CREATE_ROLE';
+export const SYSTEM_ACCESS_CONTROL_EDIT_ROLE    = 'SYSTEM_ACCESS_CONTROL_EDIT_ROLE';
+export const SYSTEM_ACCESS_CONTROL_DELETE_ROLE  = 'SYSTEM_ACCESS_CONTROL_DELETE_ROLE';
+export const SYSTEM_ACCESS_CONTROL_SAVE         = 'SYSTEM_ACCESS_CONTROL_SAVE';
+export const SYSTEM_ACCESS_CONTROL_EDIT_TREE    = 'SYSTEM_ACCESS_CONTROL_EDIT_TREE';
+export const SYSTEM_ACCESS_CONTROL_DELETE_TREE  = 'SYSTEM_ACCESS_CONTROL_DELETE_TREE';
+export const SYSTEM_ACCESS_CONTROL_IMPORT       = 'SYSTEM_ACCESS_CONTROL_IMPORT';
+export const SYSTEM_ACCESS_CONTROL_EXPORT       = 'SYSTEM_ACCESS_CONTROL_EXPORT';
+export const SYSTEM_ACCESS_CONTROL_SEARCH       = 'SYSTEM_ACCESS_CONTROL_SEARCH';
+export const SYSTEM_ACCESS_CONTROL_REFRESH      = 'SYSTEM_ACCESS_CONTROL_REFRESH';
+export const SYSTEM_ACCESS_CONTROL_RESET_FILTER = 'SYSTEM_ACCESS_CONTROL_RESET_FILTER';
+
+// ============================================================
+// Mã UI trang Cấu hình VAT (system/vat-config) — grant target trực tiếp
+// Trước chỉ có VIEW+SAVE; thêm CREATE/EDIT/DELETE + 2 TAB + PREVIEW 2026-09-13.
+// ============================================================
+export const SYSTEM_VAT_CONFIG_VIEW          = 'SYSTEM_VAT_CONFIG_VIEW';
+export const SYSTEM_VAT_CONFIG_SAVE          = 'SYSTEM_VAT_CONFIG_SAVE';
+export const SYSTEM_VAT_CONFIG_CREATE        = 'SYSTEM_VAT_CONFIG_CREATE';
+export const SYSTEM_VAT_CONFIG_EDIT          = 'SYSTEM_VAT_CONFIG_EDIT';
+export const SYSTEM_VAT_CONFIG_DELETE        = 'SYSTEM_VAT_CONFIG_DELETE';
+export const SYSTEM_VAT_CONFIG_TAB_ENTERPRISE= 'SYSTEM_VAT_CONFIG_TAB_ENTERPRISE';
+export const SYSTEM_VAT_CONFIG_TAB_PERSONAL  = 'SYSTEM_VAT_CONFIG_TAB_PERSONAL';
+export const SYSTEM_VAT_CONFIG_PREVIEW       = 'SYSTEM_VAT_CONFIG_PREVIEW';
+
+// ============================================================
+// Mã UI Layout (header widgets) — gate bật/tắt từng control ở
+// header: Message / Notification / Theme / Settings / User.
+// ============================================================
+export const LAYOUT_MESSAGE            = 'LAYOUT_MESSAGE';
+export const LAYOUT_NOTIFICATION       = 'LAYOUT_NOTIFICATION';
+export const LAYOUT_THEME              = 'LAYOUT_THEME';
+export const LAYOUT_SETTING            = 'LAYOUT_SETTING';
+export const LAYOUT_USER               = 'LAYOUT_USER';
+
+// ============================================================
+// Mã UI trang Khách hàng (sales/customers)
+// ============================================================
+export const SALES_CUSTOMERS_VIEW      = 'SALES_CUSTOMERS_VIEW';
+export const SALES_CUSTOMERS_CREATE    = 'SALES_CUSTOMERS_CREATE';
+export const SALES_CUSTOMERS_EDIT      = 'SALES_CUSTOMERS_EDIT';
+export const SALES_CUSTOMERS_EXPORT    = 'SALES_CUSTOMERS_EXPORT';
+
+// ============================================================
+// Mã UI trang Khuyến mãi (sales/promotions)
+// ============================================================
+export const SALES_PROMOTIONS_VIEW     = 'SALES_PROMOTIONS_VIEW';
+export const SALES_PROMOTIONS_CREATE   = 'SALES_PROMOTIONS_CREATE';
+export const SALES_PROMOTIONS_APPROVE  = 'SALES_PROMOTIONS_APPROVE';
+
+// ============================================================
+// Mã UI trang Audit Logs (system/audit-logs)
+// ============================================================
+export const SYSTEM_AUDIT_LOGS_VIEW    = 'SYSTEM_AUDIT_LOGS_VIEW';
+export const SYSTEM_AUDIT_LOGS_EXPORT  = 'SYSTEM_AUDIT_LOGS_EXPORT';
+export const SYSTEM_AUDIT_LOGS_DELETE  = 'SYSTEM_AUDIT_LOGS_DELETE';
+
+// ============================================================
+// Mã UI trang Biểu mẫu (system/forms)
+// ============================================================
+export const SYSTEM_FORMS_VIEW         = 'SYSTEM_FORMS_VIEW';
+export const SYSTEM_FORMS_EXPORT       = 'SYSTEM_FORMS_EXPORT';
+
+// ============================================================
+// Mã UI trang Icons (system/icons)
+// ============================================================
+export const SYSTEM_ICONS_VIEW         = 'SYSTEM_ICONS_VIEW';
+
+// ============================================================
+// Mã UI Dashboard
+// ============================================================
+export const DASHBOARD_VIEW            = 'DASHBOARD_VIEW';
+export const DASHBOARD_FILTER          = 'DASHBOARD_FILTER';
+export const DASHBOARD_EXPORT          = 'DASHBOARD_EXPORT';
+

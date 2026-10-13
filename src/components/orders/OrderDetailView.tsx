@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Button, Space, Divider, Tag, Timeline, Modal, Tooltip } from 'antd';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Divider, Tooltip } from 'antd';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   FileTextOutlined,
@@ -10,139 +10,273 @@ import {
   GiftOutlined,
   TableOutlined,
   TeamOutlined,
-  HistoryOutlined,
-  ClockCircleOutlined,
-  CheckCircleOutlined,
-  DollarOutlined,
-  SendOutlined,
   SyncOutlined,
-  CloseCircleOutlined,
-  UserOutlined,
-  RocketOutlined,
   NodeIndexOutlined,
-  PlayCircleOutlined,
   CodeOutlined,
-  CheckOutlined,
-  ThunderboltOutlined,
-  EyeOutlined,
-  CaretRightOutlined
+  CheckOutlined
 } from '@ant-design/icons';
 import { DataType } from './orderTypes';
-import { getOrderDetailFull, generateVatLink } from './orderHelpers';
+import { getOrderDetailFull, parseDiscountCodesToLines } from './orderHelpers';
+import { openVatPortal, copyVatPortalLink } from '../../services/vatPortalService';
 import { StatusIndicator } from './StatusIndicator';
 import { useSearchParams } from 'react-router-dom';
-import { PermissionGuard } from '../PermissionGuard';
-import { PrintInvoice } from '../PrintInvoice';
+import { FunctionGate } from '../FunctionGate';
 import { message } from '../../services/toastMessage';
+import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
+import { useFunctionAccessSet } from '../FunctionGate';
+import { useTranslation } from 'react-i18next';
+import {
+  SALES_ORDERS_DETAIL, SALES_ORDERS_DETAIL_SYNC, SALES_ORDERS_DETAIL_VAT_LINK,
+  SALES_ORDERS_DETAIL_INVOICE_INFO, SALES_ORDERS_DETAIL_PRODUCTS,
+  SALES_ORDERS_DETAIL_SHIFT_INFO, SALES_ORDERS_DETAIL_ACTIVITY_LOGS, SALES_ORDERS_DETAIL_JSON_DATA,
+  SALES_ORDERS_DETAIL_PRINT,
+} from '../../constants/accessControl';
 
 interface OrderDetailViewProps {
   order: DataType;
   onPrint: (order: DataType) => void;
 }
 
+// Workflow activity log: số node, thời gian chạy mỗi node và thời gian tín hiệu đi qua dây nối (ms).
+const WORKFLOW_STEP_COUNT = 5;
+const WORKFLOW_STEP_MS = 850;
+const WORKFLOW_WIRE_MS = 450;
+// Key toast loading khi chạy thử (dùng để dismiss chắc chắn, không trông chờ update cùng id).
+const WF_TOAST_RUNNING_KEY = 'wf-run';
+const WF_TOAST_DONE_KEY = 'wf-done';
+
+/**
+ * Một nửa đoạn dây nối giữa 2 node.
+ * Mỗi đoạn dây chia làm 2 nửa: nửa dưới nằm trong hàng của node phía trên,
+ * nửa trên nằm trong hàng của node phía dưới. Chia đôi như vậy thì dây vẫn khớp
+ * dù các card cao thấp khác nhau (số dòng subItems khác nhau), không cần đo chiều cao.
+ * Trong lúc chạy, nửa dây này phủ màu xám lên sợi cáp gradient; khi tín hiệu đi qua
+ * thì lớp phủ co dần từ trên xuống để lộ gradient, kèm một hạt sáng chạy theo.
+ */
+const WireHalf: React.FC<{
+  position: 'upper' | 'lower';
+  lit: boolean;
+  traveling: boolean;
+}> = ({ position, lit, traveling }) => {
+  const halfSec = WORKFLOW_WIRE_MS / 2000;
+  const delay = position === 'upper' ? halfSec : 0;
+  return (
+    <div
+      className={`absolute left-5 w-[5px] -translate-x-1/2 z-[5] pointer-events-none ${
+        position === 'lower' ? 'top-[calc(50%+20px)] -bottom-3' : '-top-3 bottom-[calc(50%+20px)]'
+      }`}
+    >
+      <motion.div
+        className="absolute inset-0 origin-bottom rounded-full bg-slate-200"
+        initial={{ opacity: 0, scaleY: 1 }}
+        animate={{ opacity: 1, scaleY: lit ? 0 : 1 }}
+        transition={lit ? { duration: halfSec, delay, ease: 'linear' } : { duration: 0.15 }}
+      />
+      {traveling && (
+        <motion.span
+          className="absolute left-1/2 -ml-[5px] w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_10px_3px_rgba(255,255,255,0.95)]"
+          initial={{ top: '0%', opacity: 0 }}
+          animate={{ top: '100%', opacity: 1 }}
+          transition={{ duration: halfSec, delay, ease: 'linear', opacity: { duration: 0, delay } }}
+        />
+      )}
+    </div>
+  );
+};
+
 export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint }) => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { t, i18n } = useTranslation();
+  const lang = i18n?.language;
   const detail = getOrderDetailFull(order);
+
+  // Deep UI permission set cho 6 CARD + 3 ACTION của trang chi tiết.
+  const detailAccess = useFunctionAccessSet([
+    SALES_ORDERS_DETAIL, SALES_ORDERS_DETAIL_SYNC, SALES_ORDERS_DETAIL_VAT_LINK,
+    SALES_ORDERS_DETAIL_INVOICE_INFO, SALES_ORDERS_DETAIL_PRODUCTS,
+    SALES_ORDERS_DETAIL_SHIFT_INFO, SALES_ORDERS_DETAIL_ACTIVITY_LOGS, SALES_ORDERS_DETAIL_JSON_DATA,
+  ]);
 
   const handleSyncData = () => {
     searchParams.set('forceRefresh', 'true');
     setSearchParams(searchParams);
-    message.success('Đã gửi yêu cầu đồng bộ.');
   };
 
-  const rawPromoNote = detail.rawJsonb?.promotions?.promotionNote || (order as Record<string, any>)?.promotionNote || order?.promotion || '';
+  const promoLines = useMemo(() => {
+    const raw = String(
+      detail.rawJsonb?.promotions?.promotionNote
+      || (order as unknown as Record<string, unknown>).promotionNote
+      || ''
+    ).trim();
+    if (!raw || raw === 'Không' || raw === 'N/A') return [];
+    return parseDiscountCodesToLines(raw);
+  }, [detail.rawJsonb, order]);
 
-  const parsePromoNoteLines = (note: string): string[] => {
-    if (!note || note === 'Không' || note === 'N/A') return [];
-    const commaParts = note.split(',');
-    const lines: string[] = [];
-
-    commaParts.forEach((part, idx) => {
-      const trimmed = part.trim();
-      if (!trimmed) return;
-
-      if (trimmed.includes('-')) {
-        const subParts = trimmed.split('-');
-        if (subParts.length > 1) {
-          lines.push(subParts[0]);
-          for (let i = 1; i < subParts.length; i++) {
-            const hasMoreCommaParts = idx < commaParts.length - 1;
-            const isLastSubPart = i === subParts.length - 1;
-            const commaSuffix = (isLastSubPart && hasMoreCommaParts) ? ',' : '';
-            lines.push(`-${subParts[i]}${commaSuffix}`);
-          }
-        } else {
-          const commaSuffix = idx < commaParts.length - 1 ? ',' : '';
-          lines.push(`${trimmed}${commaSuffix}`);
-        }
-      } else {
-        const commaSuffix = idx < commaParts.length - 1 ? ',' : '';
-        lines.push(`${trimmed}${commaSuffix}`);
-      }
-    });
-    return lines;
-  };
+  // Fallback hoàn toàn từ API khi không có promotionNote:
+  // discountsList thật, cuối cùng là tổng discount (không code cứng).
+  const promoFallback = useMemo(() => {
+    if (promoLines.length > 0) return [] as { name: string; code: string; value: number }[];
+    const list = (order?.discountsList || []).filter(Boolean);
+    if (list.length > 0) {
+      return list.map((code) => ({ name: String(code), code: String(code), value: 0 }));
+    }
+    if ((order?.discount || 0) > 0) {
+      return [{
+        name: order?.promotion && order.promotion !== 'Không' ? String(order.promotion) : t('od_discount_name'),
+        code: '',
+        value: Number(order.discount || 0),
+      }];
+    }
+    return [] as { name: string; code: string; value: number }[];
+  }, [promoLines, order]);
 
   const [collapsedCards, setCollapsedCards] = useState<{ [key: string]: boolean }>({});
-  const [selectedWorkflowStep, setSelectedWorkflowStep] = useState<any | null>(null);
+  const [vatBusy, setVatBusy] = useState(false);
+  // Workflow activity log (n8n style):
+  // - executingStep: node đang chạy
+  // - completedSteps: các node đã chạy xong trong lần test hiện tại (hiện dấu tick)
+  // - activeWireSegment: đoạn dây đang có tín hiệu chạy qua (giữa node n và n+1)
+  // - workflowRunning: đang trong một lần chạy thử (bật lớp phủ dây, chặn bấm chồng)
+  // - workflowFrom: node bắt đầu của lần chạy hiện tại (các đoạn dây phía trước coi như đã sáng)
   const [executingStep, setExecutingStep] = useState<number | null>(null);
   const [completedSteps, setCompletedSteps] = useState<number[]>([]);
   const [activeWireSegment, setActiveWireSegment] = useState<number | null>(null);
-  const [showTechnicalDetails, setShowTechnicalDetails] = useState<boolean>(false);
+  const [workflowRunning, setWorkflowRunning] = useState(false);
+  const [workflowFrom, setWorkflowFrom] = useState(1);
+  const workflowRunIdRef = useRef(0);
+
+  // Rời trang giữa lúc đang chạy thì dừng vòng lặp, không set state nữa.
+  useEffect(() => () => { workflowRunIdRef.current = -1; }, []);
+
+  // Đổi sang đơn khác (component tái sử dụng, không unmount) thì hủy vòng chạy
+  // cũ và xóa tick/flag của đơn trước để không kẹt state.
+  const orderId = order?.id;
+  useEffect(() => {
+    workflowRunIdRef.current++;
+    setCompletedSteps([]);
+    setExecutingStep(null);
+    setActiveWireSegment(null);
+    setWorkflowRunning(false);
+  }, [orderId]);
 
   const toggleCard = (key: string) => {
     setCollapsedCards(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleRunFromStep = (startNum: number) => {
-    if (executingStep !== null) return;
-    message.loading({ content: `Đang chạy từ Bước ${startNum}...`, key: 'wf-run' });
+  const handleRunFromStep = async (startNum: number) => {
+    if (workflowRunning) return;
+    const runId = ++workflowRunIdRef.current;
+    const alive = () => workflowRunIdRef.current === runId;
+    const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
-    let curr = startNum;
-    setExecutingStep(curr);
+    setWorkflowRunning(true);
+    setWorkflowFrom(startNum);
+    // Prefill các bước trước điểm bắt đầu để dây/node hiển thị liền mạch.
+    setCompletedSteps(Array.from({ length: startNum - 1 }, (_, i) => i + 1));
+    setActiveWireSegment(null);
+    message.loading({ content: t('od_wf_running', { n: startNum }), key: WF_TOAST_RUNNING_KEY });
 
-    const stepInterval = setInterval(() => {
-      setCompletedSteps(prev => Array.from(new Set([...prev, curr])));
+    try {
+      for (let curr = startNum; curr <= WORKFLOW_STEP_COUNT; curr++) {
+        // 1. Node đang chạy
+        setExecutingStep(curr);
+        await wait(WORKFLOW_STEP_MS);
+        if (!alive()) return;
 
-      if (curr < 5) {
-        setActiveWireSegment(curr);
-        setTimeout(() => {
-          curr++;
-          setExecutingStep(curr);
+        // 2. Node xong: đánh dấu hoàn thành
+        setCompletedSteps(prev => Array.from(new Set([...prev, curr])));
+        setExecutingStep(null);
+
+        // 3. Tín hiệu chạy dọc dây sang node kế tiếp
+        if (curr < WORKFLOW_STEP_COUNT) {
+          setActiveWireSegment(curr);
+          await wait(WORKFLOW_WIRE_MS);
+          if (!alive()) return;
           setActiveWireSegment(null);
-        }, 450);
-      } else {
+        }
+      }
+    } finally {
+      // Chỉ lần chạy hiện tại mới được dọn flag (tránh đè lần chạy mới hơn).
+      if (alive()) {
         setExecutingStep(null);
         setActiveWireSegment(null);
-        clearInterval(stepInterval);
-        message.success({ content: 'Hoàn tất quy trình', key: 'wf-run' });
+        setWorkflowRunning(false);
       }
-    }, 850);
+    }
+    if (!alive()) return;
+
+    // Dismiss loading rồi báo toast mới key riêng: chắc chắn hiển thị,
+    // không phụ thuộc cơ chế update cùng id của thư viện toast.
+    message.dismiss(WF_TOAST_RUNNING_KEY);
+    message.success({ content: t('od_wf_done'), key: WF_TOAST_DONE_KEY });
+  };
+
+  // Mở cổng VAT: dùng chung service với action bảng Orders (chỉ khác quyền gate).
+  const handleOpenVatPortal = async () => {
+    if (vatBusy) return;
+    setVatBusy(true);
+    try {
+      await openVatPortal(order, lang);
+    } finally {
+      setVatBusy(false);
+    }
+  };
+
+  // Nút VAT đa năng: click mở cổng, chuột phải / giữ lâu sao chép link.
+  const vatPressTimer = useRef<number | null>(null);
+  const vatLongPressed = useRef(false);
+
+  const clearVatPressTimer = () => {
+    if (vatPressTimer.current !== null) {
+      window.clearTimeout(vatPressTimer.current);
+      vatPressTimer.current = null;
+    }
+  };
+
+  const copyVatLinkOnly = async () => {
+    if (vatBusy) return;
+    setVatBusy(true);
+    try {
+      await copyVatPortalLink(order, lang);
+    } finally {
+      setVatBusy(false);
+    }
+  };
+
+  const startVatPress = () => {
+    vatLongPressed.current = false;
+    clearVatPressTimer();
+    vatPressTimer.current = window.setTimeout(() => {
+      vatLongPressed.current = true;
+      void copyVatLinkOnly();
+    }, 600);
+  };
+
+  const cancelVatPress = () => {
+    clearVatPressTimer();
+  };
+
+  const handleVatContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    clearVatPressTimer();
+    vatLongPressed.current = true;
+    void copyVatLinkOnly();
+  };
+
+  const handleVatClick = () => {
+    // Giữ lâu vừa kích hoạt copy thì bỏ qua click mở cổng đi kèm.
+    if (vatLongPressed.current) {
+      vatLongPressed.current = false;
+      return;
+    }
+    void handleOpenVatPortal();
   };
 
   const isPOSOrder = (detail?.order?.salesChannel || '').includes('POS') || String(order?.storeId || '').startsWith('ST-');
 
-  const promotionsList = (order?.discount || 0) > 0 ? [
-    {
-      name: order?.promotion && order.promotion !== 'Không' ? order.promotion : 'Chiết khấu bán lẻ tại quầy',
-      code: `PROMO-${String(order?.id || '').split('-')[2] || '001'}`,
-      value: Math.floor((order?.discount || 0) * 0.5)
-    },
-    {
-      name: `Đặc quyền Thành viên ${detail.customer.memberRank}`,
-      code: 'LOYALTY-TIER-DISC',
-      value: Math.floor((order.discount || 0) * 0.3)
-    },
-    {
-      name: 'Chiết khấu ưu đãi thanh toán',
-      code: 'EPAY-PROMO',
-      value: (order.discount || 0) - Math.floor((order.discount || 0) * 0.5) - Math.floor((order.discount || 0) * 0.3)
-    }
-  ].filter(p => p.value > 0) : [];
-
   const DetailRow = ({ label, value }: { label: string; value: React.ReactNode }) => (
     <div className="flex justify-between items-start gap-2 sm:gap-4 py-1.5 text-xs border-b border-slate-50 last:border-0">
-      <span className="text-slate-400 shrink-0 font-medium">{label}</span>
+      <span className="text-slate-500 shrink-0 font-medium">{label}</span>
       <span className="text-slate-700 font-semibold text-right break-words max-w-[65%]">{value}</span>
     </div>
   );
@@ -150,69 +284,62 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* Quick Top Actions Header Card */}
-      <div className="bg-white rounded-xl border border-slate-100 p-3.5 sm:p-5 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-3 sm:gap-4">
+      <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-5 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-3 sm:gap-4">
         <div className="flex flex-wrap items-center gap-2 sm:gap-4">
           <div className="flex items-center gap-1.5">
-            <span className="text-xs text-slate-400 font-semibold">Đồng bộ SAP:</span>
+            <span className="text-xs text-slate-500 font-semibold">{t('od_sap_sync')}</span>
             <StatusIndicator status={order.sapStatus} type="sap" />
           </div>
-          <Divider type="vertical" className="bg-slate-200 h-4 hidden sm:inline-block" />
+          <Divider orientation="vertical" className="bg-slate-200 h-4 hidden sm:inline-block" />
           <div className="flex items-center gap-1.5">
-            <span className="text-xs text-slate-400 font-semibold">Trạng thái:</span>
+            <span className="text-xs text-slate-500 font-semibold">{t('od_status')}</span>
             <StatusIndicator status={order.status} type="order" />
           </div>
-          <Divider type="vertical" className="bg-slate-200 h-4 hidden sm:inline-block" />
-          <Tooltip title="Đồng bộ lại dữ liệu">
+          <Divider orientation="vertical" className="bg-slate-200 h-4 hidden sm:inline-block" />
+          {detailAccess[SALES_ORDERS_DETAIL_SYNC] && (
+          <Tooltip title={t('od_resync')}>
             <Button
               size="small"
               type="text"
               icon={<SyncOutlined className="text-blue-500" />}
               onClick={handleSyncData}
-            >Đồng bộ</Button>
+            >{getFunctionTitleByCode(SALES_ORDERS_DETAIL_SYNC, t('od_sync'), lang)}</Button>
           </Tooltip>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-          <PermissionGuard buttonCode="sales.orders.btn_export">
-            <Button
-              icon={<CopyOutlined />}
-              onClick={() => {
-                const link = generateVatLink(order);
-                navigator.clipboard.writeText(link);
-                message.success('Đã sao chép liên kết xuất hóa đơn VAT!');
-              }}
-              className="hover:border-blue-500 hover:text-blue-500 text-xs flex-1 sm:flex-initial"
-            >
-              Copy Link VAT
-            </Button>
-          </PermissionGuard>
+          {detailAccess[SALES_ORDERS_DETAIL_VAT_LINK] && (
+          <Button
+            type="primary"
+            loading={vatBusy}
+            className="bg-blue-600 hover:bg-blue-700 font-medium text-xs flex-1 sm:flex-initial select-none"
+            icon={<FileTextOutlined />}
+            onClick={handleVatClick}
+            onContextMenu={handleVatContextMenu}
+            onMouseDown={startVatPress}
+            onMouseUp={cancelVatPress}
+            onMouseLeave={cancelVatPress}
+            onTouchStart={startVatPress}
+            onTouchMove={cancelVatPress}
+            onTouchEnd={cancelVatPress}
+          >
+            {getFunctionTitleByCode(SALES_ORDERS_DETAIL_VAT_LINK, t('od_vat_portal'), lang)}
+          </Button>
+          )}
 
-          <PermissionGuard buttonCode="sales.orders.btn_export">
-            <Button
-              type="primary"
-              className="bg-blue-600 hover:bg-blue-700 font-medium text-xs flex-1 sm:flex-initial"
-              icon={<FileTextOutlined />}
-              onClick={() => {
-                const link = generateVatLink(order);
-                window.open(link, '_blank');
-              }}
-            >
-              Mở cổng VAT
-            </Button>
-          </PermissionGuard>
-
-          <PermissionGuard buttonCode="sales.orders.btn_print">
+          <FunctionGate functionCode={SALES_ORDERS_DETAIL_PRINT}>
             <Button
               icon={<PrinterOutlined />}
               type="primary"
-              className="bg-emerald-600 hover:bg-emerald-700 font-semibold text-xs flex-1 sm:flex-initial"
+              className="bg-emerald-700 hover:bg-emerald-800 font-semibold text-xs flex-1 sm:flex-initial"
               onClick={() => {
                 if (onPrint) onPrint(order);
               }}
             >
-              In Hóa Đơn
+              {getFunctionTitleByCode(SALES_ORDERS_DETAIL_PRINT, t('od_print_invoice'), lang)}
             </Button>
-          </PermissionGuard>
+          </FunctionGate>
         </div>
       </div>
 
@@ -220,15 +347,16 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
       <div className="grid grid-cols-1 lg:grid-cols-[3fr_1fr] gap-4 sm:gap-6">
         {/* Left Column - Invoice & Items details (8 out of 12) */}
         <div className="min-w-0 space-y-4 sm:space-y-6">
-          {/* 1. Hóa Đơn Bán Lẻ Centric Document Card */}
-          <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+          {/* 1. Hóa Đơn Bán Lẻ Centric Document Card — gate SALES_ORDERS_DETAIL_INVOICE_INFO */}
+          {detailAccess[SALES_ORDERS_DETAIL_INVOICE_INFO] && (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div
               className="flex justify-between items-center px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-100 cursor-pointer select-none"
               onClick={() => toggleCard('invoiceMeta')}
             >
               <div className="flex items-center gap-2">
                 <FileTextOutlined className="text-blue-600 text-base" />
-                <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">Thông tin hóa đơn chứng từ</span>
+                <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">{getFunctionTitleByCode(SALES_ORDERS_DETAIL_INVOICE_INFO, t('od_invoice_info'), lang)}</span>
               </div>
               <Button
                 type="text"
@@ -254,60 +382,64 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                         <div className="flex items-center gap-3">
                           <img src={detail.store.logo} alt="Logo" className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg object-cover border border-slate-200 shrink-0" referrerPolicy="no-referrer" />
                           <div>
-                            <h3 className="font-bold text-slate-800 text-sm">Hóa đơn {detail.receiptVoucher.voucherType}</h3>
-                            <p className="text-xs text-slate-400 font-semibold">{detail.store.name}</p>
+                            <h3 className="font-bold text-slate-800 text-sm">{t('od_invoice')} {detail.receiptVoucher.voucherType}</h3>
+                            <p className="text-xs text-slate-500 font-semibold">{detail.store.name}</p>
                           </div>
                         </div>
                         <div className="text-sm text-slate-600 space-y-1.5 pt-1">
-                          <div><span className="font-bold text-slate-800">Tên công ty:</span> {detail.store.name}</div>
-                          <div><span className="font-bold text-slate-800">Địa chỉ công ty:</span> {detail.store.addressLine}</div>
-                          <div><span className="font-bold text-slate-800">Mã cửa hàng:</span> {detail.store.site}</div>
-                          <div><span className="font-bold text-slate-800">Tên cửa hàng:</span> {detail.store.branch}</div>
-                          <div><span className="font-bold text-slate-800">Địa chỉ cửa hàng:</span> {detail.store.address}</div>
+                          <div><span className="font-bold text-slate-800">{t('od_company_name')}</span> {detail.store.name}</div>
+                          <div><span className="font-bold text-slate-800">{t('od_company_address')}</span> {detail.store.addressLine}</div>
+                          <div><span className="font-bold text-slate-800">{t('od_store_code')}</span> {detail.store.site}</div>
+                          <div><span className="font-bold text-slate-800">{t('od_store_name')}</span> {detail.store.branch}</div>
+                          <div><span className="font-bold text-slate-800">{t('od_store_address')}</span> {detail.store.address}</div>
                           <div className="flex flex-wrap gap-x-4 gap-y-1">
-                            <div><span className="font-bold text-slate-800">MST:</span> {detail.store.taxCode}</div>
-                            <div><span className="font-bold text-slate-800">Mã HĐ:</span> {detail.store.invoiceCode}</div>
-                            <div><span className="font-bold text-slate-800">Thuế suất GTGT:</span> {detail.store.vatPercentage} %</div>
+                            <div><span className="font-bold text-slate-800">{t('od_tax_code')}</span> {detail.store.taxCode}</div>
+                            <div><span className="font-bold text-slate-800">{t('od_invoice_code')}</span> {detail.store.invoiceCode}</div>
+                            <div><span className="font-bold text-slate-800">{t('od_vat_rate')}</span> {detail.store.vatPercentage} %</div>
                           </div>
-                          <div><span className="font-bold text-slate-800">Email:</span> {detail.store.email}</div>
+                          <div><span className="font-bold text-slate-800">{t('od_email')}</span> {detail.store.email}</div>
                         </div>
                       </div>
                       {/* Receipt Meta Info - Phiếu thu */}
                       <div className="bg-slate-50/80 p-3.5 sm:p-4 rounded-xl border border-slate-100/80 space-y-2 w-full md:w-72 shrink-0">
                         <div className="text-xs font-bold text-slate-700 border-b border-slate-200/60 pb-1.5 mb-2 uppercase tracking-wide flex justify-between items-center">
-                          <span>Phiếu thu</span>
+                          <span>{t('od_receipt')}</span>
                           <span className="text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded font-semibold">{detail.receiptVoucher.voucherType}</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Loại hình:</span>
+                          <span className="text-slate-500">{t('od_type')}</span>
                           <span className="font-semibold text-slate-700">{detail.receiptVoucher.voucherType}</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Tên vụ việc:</span>
+                          <span className="text-slate-500">{t('od_case')}</span>
                           <span className="font-mono font-medium text-slate-700">{detail.receiptVoucher.caseCode}</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Số chứng từ:</span>
+                          <span className="text-slate-500">{t('od_doc_no')}</span>
                           <span className="font-mono font-bold text-blue-600">{detail.receiptVoucher.documentNo}</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Uuid:</span>
+                          <span className="text-slate-500">{t('od_uuid_out')}</span>
                           <span className="font-mono font-bold text-slate-800" title={detail.receiptVoucher.uuid}>{detail.receiptVoucher.uuid}</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Original Uuid:</span>
+                          <span className="text-slate-500">{t('od_uuid_in')}</span>
                           <span className="font-mono font-bold text-slate-800" title={detail.receiptVoucher.originalUuid}>{detail.receiptVoucher.originalUuid}</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Số hóa đơn:</span>
-                          <span className="font-mono font-bold text-slate-800">{detail.order.invoiceNo || 'Chưa phát hành'}</span>
+                          <span className="text-slate-500">{t('od_inv_out')}</span>
+                          <span className="font-mono font-bold text-slate-800">{detail.order.invoiceNo || t('od_not_issued')}</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Kênh bán:</span>
+                          <span className="text-slate-500">{t('od_inv_in')}</span>
+                          <span className="font-mono font-bold text-slate-800">{detail.order.invoiceId}</span>
+                        </div>
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-500">{t('od_channel')}</span>
                           <span className="font-semibold text-slate-700">{detail.receiptVoucher.salesChannel}</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Thời gian:</span>
+                          <span className="text-slate-500">{t('od_time')}</span>
                           <span className="font-semibold text-slate-600">{detail.receiptVoucher.createdAt}</span>
                         </div>
                       </div>
@@ -317,15 +449,15 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 pt-2">
                       {/* Customer block */}
                       <div className="space-y-2 sm:space-y-3">
-                        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2">Thông tin khách hàng</h4>
+                        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2">{t('od_customer_info')}</h4>
                         <div className="space-y-1 text-xs">
-                          <DetailRow label="Mã khách hàng" value={<span className="font-mono text-slate-700">{detail.customer.customerId}</span>} />
-                          <DetailRow label="Tên khách hàng" value={<span className="font-bold text-slate-800">{detail.customer.fullName}</span>} />
-                          <DetailRow label="Số điện thoại" value={detail.customer.phone} />
-                          <DetailRow label="Email liên hệ" value={detail.customer.email === 'Không có dữ liệu' ? <span className="text-slate-400 italic">Không có dữ liệu</span> : detail.customer.email} />
-                          <DetailRow label="Quận / Huyện" value={detail.customer.address === 'Không có dữ liệu' ? <span className="text-slate-400 italic">Không có dữ liệu</span> : detail.customer.address} />
-                          <DetailRow label="Ngày đăng ký" value={detail.rawJsonb?.customer?.registrationDate ? String(detail.rawJsonb.customer.registrationDate).replace('T', ' ') : <span className="text-slate-400 italic">Không có dữ liệu</span>} />
-                          <DetailRow label="Hạng thành viên" value={
+                          <DetailRow label={t('od_cust_id')} value={<span className="font-mono text-slate-700">{detail.customer.customerId}</span>} />
+                          <DetailRow label={t('od_cust_name')} value={<span className="font-bold text-slate-800">{detail.customer.fullName}</span>} />
+                          <DetailRow label={t('od_cust_phone')} value={detail.customer.phone} />
+                          <DetailRow label={t('od_cust_email')} value={detail.customer.email === 'Không có dữ liệu' ? <span className="text-slate-500 italic">{t('od_no_data')}</span> : detail.customer.email} />
+                          <DetailRow label={t('od_cust_district')} value={detail.customer.address === 'Không có dữ liệu' ? <span className="text-slate-500 italic">{t('od_no_data')}</span> : detail.customer.address} />
+                          <DetailRow label={t('od_reg_date')} value={detail.rawJsonb?.customer?.registrationDate ? String(detail.rawJsonb.customer.registrationDate).replace('T', ' ') : <span className="text-slate-500 italic">{t('od_no_data')}</span>} />
+                          <DetailRow label={t('od_member_rank')} value={
                             <span className={`px-2 py-0.5 rounded text-[12px] font-bold border ${
                               detail.customer.memberRank === 'Platinum' || detail.customer.memberRank === 'Kim cương' ? 'bg-purple-50 text-purple-700 border-purple-100' :
                               detail.customer.memberRank === 'Vàng' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-slate-50 text-slate-600 border-slate-200'
@@ -336,32 +468,32 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
 
                       {/* Invoice & Buyer block */}
                       <div className="space-y-2 sm:space-y-3">
-                        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2">Thông tin xuất hóa đơn</h4>
+                        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2">{t('od_vat_info')}</h4>
                         <div className="space-y-1 text-xs">
-                          <DetailRow label="Tên người mua" value={detail.vat.fullName === 'Không có dữ liệu' ? <span className="text-slate-400 italic">Không có dữ liệu</span> : detail.vat.fullName} />
-                          <DetailRow label="Tên đơn vị mua" value={detail.vat.companyName === 'Không có dữ liệu' ? <span className="text-slate-400 italic">Không có dữ liệu</span> : detail.vat.companyName} />
-                          <DetailRow label="Mã số thuế" value={detail.vat.taxCode === 'Không có dữ liệu' ? <span className="text-slate-400 italic">Không có dữ liệu</span> : <span className="font-mono text-slate-700">{detail.vat.taxCode}</span>} />
-                          <DetailRow label="Địa chỉ HĐ" value={detail.vat.companyAddress === 'Không có dữ liệu' ? <span className="text-slate-400 italic">Không có dữ liệu</span> : detail.vat.companyAddress} />
-                          <DetailRow label="SĐT người mua" value={detail.vat.phone === 'Không có dữ liệu' ? <span className="text-slate-400 italic">Không có dữ liệu</span> : detail.vat.phone} />
-                          <DetailRow label="Email nhận HĐ" value={detail.vat.invoiceEmail === 'Không có dữ liệu' ? <span className="text-slate-400 italic">Không có dữ liệu</span> : detail.vat.invoiceEmail} />
-                          <DetailRow label="Mã đối tượng" value={detail.vat.enterpriseRelCode ? <span className="font-mono text-slate-700">{detail.vat.enterpriseRelCode}</span> : <span className="text-slate-400 italic">Không có dữ liệu</span>} />
+                          <DetailRow label={t('od_buyer_name')} value={detail.vat.fullName === 'Không có dữ liệu' ? <span className="text-slate-500 italic">{t('od_no_data')}</span> : detail.vat.fullName} />
+                          <DetailRow label={t('od_buyer_company')} value={detail.vat.companyName === 'Không có dữ liệu' ? <span className="text-slate-500 italic">{t('od_no_data')}</span> : detail.vat.companyName} />
+                          <DetailRow label={t('od_buyer_tax')} value={detail.vat.taxCode === 'Không có dữ liệu' ? <span className="text-slate-500 italic">{t('od_no_data')}</span> : <span className="font-mono text-slate-700">{detail.vat.taxCode}</span>} />
+                          <DetailRow label={t('od_buyer_address')} value={detail.vat.companyAddress === 'Không có dữ liệu' ? <span className="text-slate-500 italic">{t('od_no_data')}</span> : detail.vat.companyAddress} />
+                          <DetailRow label={t('od_buyer_phone')} value={detail.vat.phone === 'Không có dữ liệu' ? <span className="text-slate-500 italic">{t('od_no_data')}</span> : detail.vat.phone} />
+                          <DetailRow label={t('od_buyer_email')} value={detail.vat.invoiceEmail === 'Không có dữ liệu' ? <span className="text-slate-500 italic">{t('od_no_data')}</span> : detail.vat.invoiceEmail} />
+                          <DetailRow label={t('od_buyer_code')} value={detail.vat.enterpriseRelCode ? <span className="font-mono text-slate-700">{detail.vat.enterpriseRelCode}</span> : <span className="text-slate-500 italic">{t('od_no_data')}</span>} />
                         </div>
                       </div>
                     </div>
 
                     {!isPOSOrder && (
                       <div className="pt-3 border-t border-slate-100">
-                        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2 mb-2">Thông tin giao hàng vận chuyển</h4>
+                        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2 mb-2">{t('od_shipping_info')}</h4>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                           <div className="space-y-1">
-                            <DetailRow label="Người nhận hàng" value={detail.delivery.recipientName} />
-                            <DetailRow label="Số điện thoại" value={detail.delivery.recipientPhone} />
-                            <DetailRow label="Đơn vị vận chuyển" value={detail.delivery.carrier} />
+                            <DetailRow label={t('od_recipient')} value={detail.delivery.recipientName} />
+                            <DetailRow label={t('od_recipient_phone')} value={detail.delivery.recipientPhone} />
+                            <DetailRow label={t('od_carrier')} value={detail.delivery.carrier} />
                           </div>
                           <div className="space-y-1">
-                            <DetailRow label="Địa chỉ giao" value={detail.delivery.deliveryAddress} />
-                            <DetailRow label="Mã vận đơn" value={<span className="font-mono text-slate-700">{detail.delivery.trackingNo}</span>} />
-                            <DetailRow label="Phí giao" value={detail.delivery.shippingFee} />
+                            <DetailRow label={t('od_ship_address')} value={detail.delivery.deliveryAddress} />
+                            <DetailRow label={t('od_tracking')} value={<span className="font-mono text-slate-700">{detail.delivery.trackingNo}</span>} />
+                            <DetailRow label={t('od_ship_fee')} value={detail.delivery.shippingFee} />
                           </div>
                         </div>
                       </div>
@@ -371,16 +503,18 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
               )}
             </AnimatePresence>
           </div>
+          )}
 
-          {/* 2. Products List Card */}
-          <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+          {/* 2. Products List Card — gate SALES_ORDERS_DETAIL_PRODUCTS */}
+          {detailAccess[SALES_ORDERS_DETAIL_PRODUCTS] && (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div
               className="flex justify-between items-center px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-100 cursor-pointer select-none"
               onClick={() => toggleCard('products')}
             >
               <div className="flex items-center gap-2">
                 <TableOutlined className="text-blue-600 text-base" />
-                <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">Danh sách chi tiết mặt hàng</span>
+                <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">{getFunctionTitleByCode(SALES_ORDERS_DETAIL_PRODUCTS, t('od_products'), lang)}</span>
               </div>
               <Button
                 type="text"
@@ -404,17 +538,17 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                       <table className="w-full table-auto text-left border-collapse text-xs">
                         <thead>
                           <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold uppercase tracking-wider text-[12px]">
-                            <th className="px-2 py-3 text-center rounded-tl-lg">Mã hàng/SKU</th>
+                            <th className="px-2 py-3 text-center rounded-tl-lg">{t('od_col_sku')}</th>
                             <th className="px-2 py-3 text-center">Barcode</th>
-                            <th className="px-2 py-3 text-center">Mặt hàng</th>
-                            <th className="px-2 py-3 text-center">Phân loại / Mã nhóm</th>
-                            <th className="px-2 py-3 text-center">ĐVT</th>
-                            <th className="px-2 py-3 text-center">Số lượng</th>
-                            <th className="px-2 py-3 text-center">Đơn giá</th>
-                            <th className="px-2 py-3 text-center">% Chiết khấu</th>
-                            <th className="px-2 py-3 text-center">Tiền Chiết khấu</th>
-                            <th className="px-2 py-3 text-center">Thuế GTGT(VAT)</th>
-                            <th className="px-2 py-3 text-center">Thành tiền</th>
+                            <th className="px-2 py-3 text-center">{t('od_col_product')}</th>
+                            <th className="px-2 py-3 text-center">{t('od_col_category')}</th>
+                            <th className="px-2 py-3 text-center">{t('od_col_unit')}</th>
+                            <th className="px-2 py-3 text-center">{t('od_col_qty')}</th>
+                            <th className="px-2 py-3 text-center">{t('od_col_price')}</th>
+                            <th className="px-2 py-3 text-center">{t('od_col_disc_pct')}</th>
+                            <th className="px-2 py-3 text-center">{t('od_col_disc')}</th>
+                            <th className="px-2 py-3 text-center">{t('od_col_vat')}</th>
+                            <th className="px-2 py-3 text-center">{t('od_col_total')}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-slate-600 font-medium">
@@ -428,17 +562,17 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                               </td>
                               <td className="px-2 py-3 font-bold text-slate-800 text-xs">{item.productName}</td>
                               <td className="px-2 py-3 text-center">
-                                <span className="bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-mono text-[12px]">{item.category}</span>
+                                <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono text-[12px]">{item.category}</span>
                               </td>
                               <td className="px-2 py-3 text-center text-slate-500 text-xs">{item.unit}</td>
                               <td className="px-2 py-3 text-center">
-                                <span className="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded font-bold text-xs">{item.quantity}</span>
+                                <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold text-xs">{item.quantity}</span>
                               </td>
                               <td className="px-2 py-3 text-center font-semibold text-slate-700 text-xs">{item.price.toLocaleString('vi-VN')} đ</td>
                               <td className="px-2 py-3 text-center">
-                                <span className="bg-rose-100 text-rose-600 px-2 py-0.5 rounded font-semibold text-xs">{item.discountPercentage}%</span>
+                                <span className="bg-rose-100 text-rose-700 px-2 py-0.5 rounded font-semibold text-xs">{item.discountPercentage}%</span>
                               </td>
-                              <td className="px-2 py-3 text-center text-rose-500 font-semibold text-xs">-{item.discount.toLocaleString('vi-VN')} đ</td>
+                              <td className="px-2 py-3 text-center text-rose-700 font-semibold text-xs">-{item.discount.toLocaleString('vi-VN')} đ</td>
                               <td className="px-2 py-3 text-center text-slate-500 text-xs">{item.vat.toLocaleString('vi-VN')} đ</td>
                               <td className="px-2 py-3 text-center">
                                 <span className="bg-blue-600 text-white px-2 py-0.5 rounded font-bold text-xs">{item.total.toLocaleString('vi-VN')} đ</span>
@@ -456,55 +590,62 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                         <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center justify-between border-b border-slate-100 pb-2">
                           <span className="flex items-center gap-1.5">
                             <GiftOutlined className="text-rose-500 animate-bounce" />
-                            <span>Khuyến mại & Chiết khấu chi tiết</span>
+                            <span>{t('od_promo')}</span>
                           </span>
-                          {rawPromoNote && (
+                          {promoLines.length > 0 && (
                             <Button
                               type="text"
                               size="small"
                               icon={<CopyOutlined className="text-xs text-rose-500 hover:text-rose-700" />}
-                              onClick={() => {
-                                const textToCopy = parsePromoNoteLines(rawPromoNote).join('\n');
-                                navigator.clipboard.writeText(textToCopy);
-                                message.success('Đã sao chép mã khuyến mãi!');
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(promoLines.join('\n'));
+                                  message.success(t('od_promo_copied'));
+                                } catch {
+                                  message.error(t('od_promo_copy_fail'));
+                                }
                               }}
                               className="p-0 text-[12px] text-rose-600 font-semibold hover:bg-rose-50 px-1.5 rounded"
                             >
-                              Sao chép mã
+                              {t('od_copy_code')}
                             </Button>
                           )}
                         </h4>
 
-                        {/* Render rawPromoNote formatted line-by-line if available */}
-                        {parsePromoNoteLines(rawPromoNote).length > 0 ? (
+                        {/* Render promotionNote từ API, line-by-line */}
+                        {promoLines.length > 0 ? (
                           <div className="bg-rose-50/70 text-rose-900 p-3 rounded-xl border border-rose-200/80 font-mono text-xs space-y-1 shadow-sm">
                             <div className="text-[12px] uppercase text-rose-700 font-sans font-bold border-b border-rose-200/60 pb-1 mb-1.5 flex justify-between">
-                              <span>Mã Khuyến Mãi Áp Dụng:</span>
-                              <span className="text-rose-600 font-semibold">{parsePromoNoteLines(rawPromoNote).length} dòng</span>
+                              <span>{t('od_promo_applied')}</span>
+                              <span className="text-rose-600 font-semibold">{promoLines.length} {t('od_lines')}</span>
                             </div>
                             <div className="space-y-0.5">
-                              {parsePromoNoteLines(rawPromoNote).map((line, idx) => (
+                              {promoLines.map((line: string, idx: number) => (
                                 <div key={idx} className="hover:bg-rose-100/70 px-1.5 py-0.5 rounded text-rose-800 font-medium tracking-wide">
                                   {line}
                                 </div>
                               ))}
                             </div>
                           </div>
-                        ) : promotionsList.length > 0 ? (
+                        ) : promoFallback.length > 0 ? (
                           <div className="space-y-2">
-                            {promotionsList.map((promo, idx) => (
+                            {promoFallback.map((promo, idx) => (
                               <div key={idx} className="bg-rose-50/40 hover:bg-rose-50 border border-rose-100/50 rounded-lg p-3 flex justify-between items-center text-xs transition-colors">
                                 <div>
                                   <div className="font-bold text-rose-700">{promo.name}</div>
-                                  <div className="text-[12px] text-rose-400 font-mono mt-0.5">Mã: {promo.code}</div>
+                                  {promo.code ? (
+                                    <div className="text-[12px] text-rose-400 font-mono mt-0.5">{t('od_promo_code')} {promo.code}</div>
+                                  ) : null}
                                 </div>
-                                <span className="text-rose-600 font-bold">-{promo.value.toLocaleString('vi-VN')} đ</span>
+                                {promo.value > 0 ? (
+                                  <span className="text-rose-600 font-bold">-{promo.value.toLocaleString('vi-VN')} đ</span>
+                                ) : null}
                               </div>
                             ))}
                           </div>
                         ) : (
-                          <div className="text-slate-400 italic text-xs py-3 bg-slate-50 border border-dashed border-slate-200 rounded-lg text-center w-full">
-                            Hóa đơn không sử dụng mã khuyến mãi.
+                          <div className="text-slate-500 italic text-xs py-3 bg-slate-50 border border-dashed border-slate-200 rounded-lg text-center w-full">
+                            {t('od_no_promo')}
                           </div>
                         )}
                       </div>
@@ -512,34 +653,34 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                       {/* Right Side: Totals Summary block */}
                       <div className="w-full md:flex-1 min-w-0 space-y-3 text-sm">
                         <div className="flex justify-between py-1 border-b border-slate-50">
-                          <span className="text-slate-400 font-medium">Tổng lượng:</span>
+                          <span className="text-slate-500 font-medium">{t('od_total_qty')}</span>
                           <span className="text-slate-700 font-semibold">{detail.totals.totalQuantity}</span>
                         </div>
                         <div className="flex justify-between py-1 border-b border-slate-50">
-                          <span className="text-slate-400 font-medium">Cộng tiền hàng:</span>
+                          <span className="text-slate-500 font-medium">{t('od_subtotal')}</span>
                           <span className="text-slate-700 font-semibold">{detail.totals.subtotal}</span>
                         </div>
                         {detail.totals.discountTotal !== '0 ₫' && (
                           <div className="flex justify-between py-1 border-b border-slate-50 text-rose-600">
-                            <span className="font-medium">Tổng tiền chiết khấu:</span>
+                            <span className="font-medium">{t('od_discount_total')}</span>
                             <span className="font-bold">-{detail.totals.discountTotal}</span>
                           </div>
                         )}
                         <div className="flex justify-between py-1 border-b border-slate-50">
-                          <span className="text-slate-400 font-medium">Tổng thuế GTGT (VAT):</span>
+                          <span className="text-slate-500 font-medium">{t('od_vat_total')}</span>
                           <span className="text-slate-700 font-semibold">{detail.totals.vatTotal}</span>
                         </div>
                         <div className="border-t border-dashed border-slate-200 pt-3 my-2 flex justify-between items-center">
-                          <span className="font-bold text-slate-800">TỔNG CỘNG THANH TOÁN:</span>
+                          <span className="font-bold text-slate-800">{t('od_grand_total')}</span>
                           <span className="text-blue-600 font-extrabold">{detail.totals.totalAmount}</span>
                         </div>
                         <div className="text-sm text-slate-500 italic bg-slate-50 p-2 rounded border border-slate-100/80">
-                          <span className="font-semibold text-slate-600">Bằng chữ:</span> {detail.rawJsonb?.receiptTotals?.totalAmountWithTaxInWords || 'Không có dữ liệu'}
+                          <span className="font-semibold text-slate-600">{t('od_in_words')}</span> {detail.rawJsonb?.receiptTotals?.totalAmountWithTaxInWords || t('od_no_data')}
                         </div>
 
                         <div className="bg-slate-50/50 rounded-xl p-3 border border-slate-100/80 mt-3 space-y-2">
                           <div className="text-sm font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200 pb-1.5 flex justify-between items-center">
-                            <span>Phương thức Thanh toán (Payment)</span>
+                            <span>{t('od_pay_method')}</span>
                             <span className="font-mono text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded text-xs">TM/ATM/CK/QR</span>
                           </div>
                           {detail.payment.splits && detail.payment.splits.length > 0 ? (
@@ -548,7 +689,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                                 <div key={sIdx} className="flex justify-between items-center text-sm">
                                   <div className="flex flex-col">
                                     <span className="font-semibold text-slate-700">{s.method}</span>
-                                    {s.reference !== 'N/A' && <span className="text-xs text-slate-400 font-mono">Ref: {s.reference}</span>}
+                                    {s.reference !== 'N/A' && <span className="text-xs text-slate-500 font-mono">Ref: {s.reference}</span>}
                                   </div>
                                   <span className="font-bold text-slate-800">{s.amount.toLocaleString('vi-VN')} đ</span>
                                 </div>
@@ -556,22 +697,22 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                             </div>
                           ) : (
                             <div className="flex justify-between border-b border-dashed border-slate-100 pb-2 text-sm">
-                              <span className="text-slate-400">Hình thức thanh toán:</span>
+                              <span className="text-slate-500">{t('od_pay_shape')}</span>
                               <span className="font-bold text-slate-700">{detail.payment.method}</span>
                             </div>
                           )}
                           <div className="pt-1.5 space-y-1">
                             <div className="flex justify-between text-sm">
-                              <span className="text-slate-400">Khách đã thanh toán:</span>
+                              <span className="text-slate-500">{t('od_paid')}</span>
                               <span className="font-bold text-blue-600">{detail.payment.amountPaid}</span>
                             </div>
                             <div className="flex justify-between text-sm">
-                              <span className="text-slate-400">Tiền thối lại:</span>
+                              <span className="text-slate-500">{t('od_change')}</span>
                               <span className="font-semibold text-slate-800">{detail.payment.changeAmount}</span>
                             </div>
                             <div className="flex justify-between pt-1 border-t border-dashed border-slate-200 text-sm">
-                              <span className="text-slate-400">Trạng thái:</span>
-                              <span className="font-bold text-emerald-600">{detail.payment.paymentStatus}</span>
+                              <span className="text-slate-500">{t('od_pay_status')}</span>
+                              <span className="font-bold text-emerald-700">{detail.payment.paymentStatus}</span>
                             </div>
                           </div>
                         </div>
@@ -582,19 +723,21 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
               )}
             </AnimatePresence>
           </div>
+          )}
         </div>
 
         {/* Right Column - Management & Operation Logs (4 out of 12) */}
         <div className="min-w-0 space-y-4 sm:space-y-6">
-          {/* 3. Internal Management Info Card */}
-          <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+          {/* 3. Internal Management Info Card — gate SALES_ORDERS_DETAIL_SHIFT_INFO */}
+          {detailAccess[SALES_ORDERS_DETAIL_SHIFT_INFO] && (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div
               className="flex justify-between items-center px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-100 cursor-pointer select-none"
               onClick={() => toggleCard('management')}
             >
               <div className="flex items-center gap-2">
                 <TeamOutlined className="text-blue-600 text-base" />
-                <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">Thông tin ca</span>
+                <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">{getFunctionTitleByCode(SALES_ORDERS_DETAIL_SHIFT_INFO, t('od_shift_info'), lang)}</span>
               </div>
               <Button
                 type="text"
@@ -613,25 +756,28 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                   transition={{ duration: 0.2 }}
                 >
                   <div className="p-4 sm:p-5 border-t border-slate-100 space-y-1 text-xs">
-                    <DetailRow label="Ngày chứng từ" value={detail.rawJsonb?.activity_log?.receipt?.receiptDate || detail.rawJsonb?.activityLog?.receipt?.receiptDate || detail.receiptVoucher.createdAt} />
-                    <DetailRow label="Thu ngân" value={detail.employees.cashier} />
-                    <DetailRow label="Nhân viên" value={detail.employees.salesStaff} />
-                    <DetailRow label="Tên ca" value={detail.employees.workShift} />
+                    <DetailRow label={t('od_wf_doc_date')} value={detail.rawJsonb?.activity_log?.receipt?.receiptDate || detail.rawJsonb?.activityLog?.receipt?.receiptDate || detail.receiptVoucher.createdAt} />
+                    <DetailRow label={t('od_cashier')} value={detail.employees.cashier} />
+                    <DetailRow label={t('od_staff')} value={detail.employees.salesStaff} />
+                    <DetailRow label={t('od_shift')} value={detail.employees.workShift} />
+                    <DetailRow label={t('od_extra')} value={detail.lastError} />
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
+          )}
 
-          {/* 4. Multi-Stage Workflow Activity Log Card */}
-          <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+          {/* 4. Multi-Stage Workflow Activity Log Card — gate SALES_ORDERS_DETAIL_ACTIVITY_LOGS */}
+          {detailAccess[SALES_ORDERS_DETAIL_ACTIVITY_LOGS] && (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div
               className="flex justify-between items-center px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-100 cursor-pointer select-none"
               onClick={() => toggleCard('logs')}
             >
               <div className="flex items-center gap-2">
                 <NodeIndexOutlined className="text-blue-600 text-base" />
-                <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">Nhật ký hoạt động</span>
+                <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">{getFunctionTitleByCode(SALES_ORDERS_DETAIL_ACTIVITY_LOGS, t('od_activity_logs'), lang)}</span>
               </div>
               <Button
                 type="text"
@@ -650,7 +796,8 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                   transition={{ duration: 0.2 }}
                 >
                   <div className="p-3 sm:p-5 border-t border-slate-200/80 bg-white rounded-b-xl relative overflow-hidden">
-                    {/* n8n Node Workflow Canvas */}
+                    {/* Animated Workflow: hiệu ứng minh họa thứ tự dữ liệu được lưu,
+                        trạng thái từng node đọc từ activity log API (về sau mỗi forceRefresh). */}
                     {(() => {
                       const actLog = detail.rawJsonb?.activity_log || detail.rawJsonb?.activityLog || {};
                       const receipt = actLog.receipt || {};
@@ -663,9 +810,9 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                         {
                           key: 'receipt',
                           num: 1,
-                          title: 'Khởi tạo chứng từ',
+                          title: t('od_wf_1'),
                           nodeType: 'n8n Webhook Trigger',
-                          headerBg: 'bg-[#FF6D5A]',
+                          headerBg: 'bg-[#EA4B35]',
                           badgeText: 'TRIGGER',
                           icon: (
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -676,13 +823,13 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           isSuccess: true,
                           rawPayload: receipt,
                           subItems: [
-                            { label: 'Ngày chứng từ', time: receipt.receiptDate || detail.receiptVoucher.createdAt }
+                            { label: t('od_wf_doc_date'), time: receipt.receiptDate || detail.receiptVoucher.createdAt }
                           ]
                         },
                         {
                           key: 'payment',
                           num: 2,
-                          title: 'Thanh toán',
+                          title: t('od_wf_2'),
                           nodeType: 'HTTP Request (Payment)',
                           headerBg: 'bg-blue-600',
                           badgeText: 'ACTION',
@@ -696,14 +843,14 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           isSuccess: true,
                           rawPayload: payment,
                           subItems: [
-                            { label: 'Khởi tạo', time: payment.createdAt || detail.history.systemLogs.paymentTime },
-                            { label: 'Xác nhận', time: payment.lastUpdatedAt || payment.createdAt }
+                            { label: t('od_wf_init'), time: payment.createdAt || detail.history.systemLogs.paymentTime },
+                            { label: t('od_wf_confirm'), time: payment.lastUpdatedAt || payment.createdAt }
                           ]
                         },
                         {
                           key: 'invoice',
                           num: 3,
-                          title: 'Phát hành Hóa đơn VAT',
+                          title: t('od_wf_3'),
                           nodeType: 'E-Invoice API Connector',
                           headerBg: 'bg-purple-600',
                           badgeText: 'ACTION',
@@ -720,15 +867,15 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           isSuccess: true,
                           rawPayload: invoice,
                           subItems: [
-                            { label: 'Khởi tạo', time: invoice.createdAt || detail.history.systemLogs.createdTime },
-                            { label: 'Yêu cầu', time: invoice.entryDate || detail.history.systemLogs.eInvoiceSentTime },
-                            { label: 'Kết quả', time: invoice.lastUpdatedAt || invoice.updatedAt }
+                            { label: t('od_wf_init'), time: invoice.createdAt || detail.history.systemLogs.createdTime },
+                            { label: t('od_wf_request'), time: invoice.entryDate || detail.history.systemLogs.eInvoiceSentTime },
+                            { label: t('od_wf_result'), time: invoice.lastUpdatedAt || invoice.updatedAt }
                           ]
                         },
                         {
                           key: 'billPrinting',
                           num: 4,
-                          title: 'In phiếu hóa đơn bill',
+                          title: t('od_wf_4'),
                           nodeType: 'Print Service Queue',
                           headerBg: 'bg-cyan-600',
                           badgeText: 'ACTION',
@@ -743,13 +890,13 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           isSuccess: true,
                           rawPayload: billPrinting,
                           subItems: [
-                            { label: 'Thời gian in', time: billPrinting.printedDate || detail.receiptVoucher.createdAt }
+                            { label: t('od_wf_print_time'), time: billPrinting.printedDate || detail.receiptVoucher.createdAt }
                           ]
                         },
                         {
                           key: 'sapSync',
                           num: 5,
-                          title: 'Đồng bộ SAP ERP System',
+                          title: t('od_wf_5'),
                           nodeType: 'SAP Enterprise Node',
                           headerBg: (sapSync.status === true || order.sapStatus === 'sync') ? 'bg-emerald-600' : 'bg-rose-600',
                           badgeText: 'INTEGRATION',
@@ -764,36 +911,46 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           isSuccess: (sapSync.status === true || order.sapStatus === 'sync'),
                           rawPayload: sapSync,
                           subItems: [
-                            { label: 'Trạng thái', time: (sapSync.status === true || order.sapStatus === 'sync') ? 'Đã đồng bộ' : 'Chờ đồng bộ' },
-                            { label: 'Thời gian sync', time: sapSync.createdTime || detail.history.systemLogs.sapSyncTime }
+                            { label: t('od_wf_status'), time: (sapSync.status === true || order.sapStatus === 'sync') ? t('od_wf_synced') : t('od_wf_pending') },
+                            { label: t('od_wf_sync_time'), time: sapSync.createdTime || detail.history.systemLogs.sapSyncTime }
                           ]
                         }
                       ];
+
+                      // Đoạn dây giữa node seg và seg+1 đã "sáng" chưa (trong lúc chạy thử).
+                      const isSegmentLit = (seg: number) =>
+                        seg < workflowFrom ||
+                        completedSteps.includes(seg + 1) ||
+                        executingStep === seg + 1 ||
+                        activeWireSegment === seg;
 
                       return (
                         <div className="relative max-w-2xl mx-auto py-2">
                           {/* n8n Connected Cable Line - Starts at Center of Node 1 (top-7 = 28px) and ends at Center of Node 5 (bottom-7 = 28px), aligned at dead-center x=20px */}
                           <div className="absolute left-[20px] top-[28px] bottom-[28px] w-[5px] -translate-x-1/2 z-0 rounded-full overflow-hidden bg-slate-200 shadow-inner">
                             {/* n8n Wire Gradient */}
-                            <div className="absolute inset-0 bg-gradient-to-b from-[#FF6D5A] via-blue-500 via-purple-500 via-cyan-500 to-emerald-500 opacity-90" />
+                            <div className="absolute inset-0 bg-[linear-gradient(to_bottom,#EA4B35,#2563EB,#9333EA,#0891B2,#059669)] opacity-90" />
 
-                            {/* Animated Flowing Signal Particle along the cable */}
-                            <motion.div
-                              className="absolute left-0 right-0 h-10 bg-white rounded-full shadow-[0_0_12px_rgba(255,255,255,1)] z-10"
-                              initial={{ top: '-15%' }}
-                              animate={{ top: ['-15%', '115%'] }}
-                              transition={{
-                                duration: executingStep !== null ? 1.0 : 3.0,
-                                repeat: Infinity,
-                                ease: 'easeInOut'
-                              }}
-                            />
+                            {/* Hạt tín hiệu chạy nền khi nghỉ; lúc test chạy thì nhường cho hạt theo từng đoạn dây */}
+                            {!workflowRunning && (
+                              <motion.div
+                                className="absolute left-0 right-0 h-10 bg-white rounded-full shadow-[0_0_12px_rgba(255,255,255,1)] z-10"
+                                initial={{ top: '-15%' }}
+                                animate={{ top: ['-15%', '115%'] }}
+                                transition={{
+                                  duration: 3.0,
+                                  repeat: Infinity,
+                                  ease: 'easeInOut'
+                                }}
+                              />
+                            )}
                           </div>
 
                           {/* Render n8n Node Cards Stack */}
                           <div className="space-y-6 relative z-10">
                             {steps.map((step) => {
                               const isExecuting = executingStep === step.num;
+                              const isDone = completedSteps.includes(step.num);
 
                               return (
                                 <motion.div
@@ -803,12 +960,29 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                                   transition={{ duration: 0.25 }}
                                   className="relative flex items-center gap-4 group"
                                 >
+                                  {/* Lớp phủ dây: nửa trên (nối với node phía trên) và nửa dưới (nối với node phía dưới) */}
+                                  {workflowRunning && step.num > 1 && (
+                                    <WireHalf
+                                      position="upper"
+                                      lit={isSegmentLit(step.num - 1)}
+                                      traveling={activeWireSegment === step.num - 1}
+                                    />
+                                  )}
+                                  {workflowRunning && step.num < steps.length && (
+                                    <WireHalf
+                                      position="lower"
+                                      lit={isSegmentLit(step.num)}
+                                      traveling={activeWireSegment === step.num}
+                                    />
+                                  )}
+
                                   {/* Left Node Handle Pin & Icon */}
                                   <div className="relative shrink-0 z-20">
-                                    <Tooltip title={`Bấm để test chạy từ Step ${step.num}`} placement="right">
+                                    <Tooltip title={t('od_wf_run', { n: step.num })} placement="right">
                                       <button
-                                        onClick={() => handleRunFromStep(step.num)}
-                                        className={`w-10 h-10 rounded-xl ${step.headerBg} flex items-center justify-center cursor-pointer shadow-md hover:scale-110 active:scale-95 transition-all duration-200 border-2 ${isExecuting ? 'border-amber-300 ring-4 ring-amber-200 animate-pulse' : 'border-white'}`}
+                                        onClick={() => void handleRunFromStep(step.num)}
+                                        disabled={workflowRunning && !isExecuting}
+                                        className={`w-10 h-10 rounded-xl ${step.headerBg} flex items-center justify-center cursor-pointer shadow-md hover:scale-110 active:scale-95 transition-all duration-200 border-2 disabled:opacity-60 disabled:hover:scale-100 disabled:cursor-not-allowed ${isExecuting ? 'border-amber-300 ring-4 ring-amber-200 animate-pulse' : 'border-white'}`}
                                       >
                                         {isExecuting ? (
                                           <SyncOutlined spin className="text-white text-base animate-spin" />
@@ -818,6 +992,18 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                                       </button>
                                     </Tooltip>
 
+                                    {/* Dấu tick khi node chạy xong */}
+                                    {isDone && !isExecuting && (
+                                      <motion.span
+                                        initial={{ scale: 0 }}
+                                        animate={{ scale: 1 }}
+                                        transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+                                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-white text-[8px] z-40"
+                                      >
+                                        <CheckOutlined />
+                                      </motion.span>
+                                    )}
+
                                     {/* n8n Output Connection Port Pin */}
                                     <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-slate-300 border-2 border-white shadow-2xs z-30 group-hover:bg-[#FF6D5A] transition-colors" />
                                     {/* n8n Input Connection Port Pin */}
@@ -826,7 +1012,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
 
                                   {/* n8n Node Card UI */}
                                   <div
-                                    className={`flex-1 bg-white rounded-xl border ${isExecuting ? 'border-amber-400 ring-2 ring-amber-200 shadow-lg' : 'border-slate-200/90'} shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden`}
+                                    className={`flex-1 bg-white rounded-xl border ${isExecuting ? 'border-amber-400 ring-2 ring-amber-200 shadow-lg' : isDone ? 'border-emerald-300' : 'border-slate-200/90'} shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden`}
                                   >
                                     {/* Node Card Body */}
                                     <div className="p-3 sm:p-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -839,7 +1025,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                                         <div className="mt-1 space-y-0.5">
                                           {step.subItems.map((sub, sIdx) => sub.time ? (
                                             <p key={sIdx} className="text-xs text-slate-500 m-0 flex items-center gap-1.5 font-mono">
-                                              <span className="text-slate-400">{sub.label}:</span>
+                                              <span className="text-slate-500">{sub.label}:</span>
                                               <span className="font-semibold text-slate-700">{sub.time}</span>
                                             </p>
                                           ) : null)}
@@ -859,8 +1045,10 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
               )}
             </AnimatePresence>
           </div>
+          )}
 
-          {/* 5. JSON Chi tiết Card */}
+          {/* 5. JSON Chi tiết Card — gate SALES_ORDERS_DETAIL_JSON_DATA */}
+          {detailAccess[SALES_ORDERS_DETAIL_JSON_DATA] && (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div
               className="flex justify-between items-center px-4 sm:px-5 py-3.5 bg-slate-900 text-white cursor-pointer select-none"
@@ -873,7 +1061,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
                 </div>
                 <CodeOutlined className="text-emerald-400 text-base" />
-                <span className="font-bold text-slate-100 text-xs uppercase tracking-wider font-mono">Dữ liệu JSON Chi tiết</span>
+                <span className="font-bold text-slate-100 text-xs uppercase tracking-wider font-mono">{getFunctionTitleByCode(SALES_ORDERS_DETAIL_JSON_DATA, t('od_json_data'), lang)}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Button
@@ -884,11 +1072,11 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                     e.stopPropagation();
                     const jsonStr = JSON.stringify(detail.rawJsonb || order, null, 2);
                     navigator.clipboard.writeText(jsonStr);
-                    message.success('Đã sao chép toàn bộ dữ liệu JSON!');
+                    message.success(t('od_json_copied'));
                   }}
                   className="text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-mono border border-slate-700/80 rounded px-2"
                 >
-                  Sao chép
+                  {t('od_json_copy')}
                 </Button>
                 <Button
                   type="text"
@@ -916,6 +1104,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
               )}
             </AnimatePresence>
           </div>
+          )}
         </div>
       </div>
     </div>
