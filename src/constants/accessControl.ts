@@ -71,6 +71,7 @@ export const ICON_NAMES: ReadonlySet<string> = new Set([
   'FileTextOutlined',
   'key',
   'table',
+  'book',
   'desktop',
 ]);
 
@@ -172,7 +173,12 @@ export const SYSTEM_ACCESS_CONTROL_EDIT_ROLE    = 'SYSTEM_ACCESS_CONTROL_EDIT_RO
 export const SYSTEM_ACCESS_CONTROL_DELETE_ROLE  = 'SYSTEM_ACCESS_CONTROL_DELETE_ROLE';
 export const SYSTEM_ACCESS_CONTROL_SAVE         = 'SYSTEM_ACCESS_CONTROL_SAVE';
 export const SYSTEM_ACCESS_CONTROL_EDIT_TREE    = 'SYSTEM_ACCESS_CONTROL_EDIT_TREE';
+export const SYSTEM_ACCESS_CONTROL_CREATE_TREE  = 'SYSTEM_ACCESS_CONTROL_CREATE_TREE';
+export const SYSTEM_ACCESS_CONTROL_TOGGLE_TREE  = 'SYSTEM_ACCESS_CONTROL_TOGGLE_TREE';
 export const SYSTEM_ACCESS_CONTROL_DELETE_TREE  = 'SYSTEM_ACCESS_CONTROL_DELETE_TREE';
+export const SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE = 'SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE';
+export const SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE = 'SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE';
+export const SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE = 'SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE';
 export const SYSTEM_ACCESS_CONTROL_IMPORT       = 'SYSTEM_ACCESS_CONTROL_IMPORT';
 export const SYSTEM_ACCESS_CONTROL_EXPORT       = 'SYSTEM_ACCESS_CONTROL_EXPORT';
 export const SYSTEM_ACCESS_CONTROL_SEARCH       = 'SYSTEM_ACCESS_CONTROL_SEARCH';
@@ -192,6 +198,9 @@ export const SYSTEM_VAT_CONFIG_TAB_ENTERPRISE= 'SYSTEM_VAT_CONFIG_TAB_ENTERPRISE
 export const SYSTEM_VAT_CONFIG_TAB_PERSONAL  = 'SYSTEM_VAT_CONFIG_TAB_PERSONAL';
 export const SYSTEM_VAT_CONFIG_PREVIEW       = 'SYSTEM_VAT_CONFIG_PREVIEW';
 
+export const SYSTEM_APP_CONFIG_VIEW = 'SYSTEM_APP_CONFIG_VIEW';
+export const SYSTEM_APP_CONFIG_EDIT = 'SYSTEM_APP_CONFIG_EDIT';
+
 // ============================================================
 // Mã UI Layout (header widgets) — gate bật/tắt từng control ở
 // header: Message / Notification / Theme / Settings / User.
@@ -201,6 +210,20 @@ export const LAYOUT_NOTIFICATION       = 'LAYOUT_NOTIFICATION';
 export const LAYOUT_THEME              = 'LAYOUT_THEME';
 export const LAYOUT_SETTING            = 'LAYOUT_SETTING';
 export const LAYOUT_USER               = 'LAYOUT_USER';
+
+// ============================================================
+// Mã UI module Báo cáo (/reports) — MODULE REPORTS > MENU REPORTS_SUMMARY
+// VIEW: xem + xuất JSON; EXPORT: tải file Excel.
+// Menu sidebar lấy từ functionTree BE — cần cấu hình cây quyền BE để cấp.
+// ============================================================
+export const REPORTS_SUMMARY_VIEW         = 'REPORTS_SUMMARY_VIEW';
+export const REPORTS_SUMMARY_EXPORT       = 'REPORTS_SUMMARY_EXPORT';
+export const REPORTS_SUMMARY_RECEIPT      = 'REPORTS_SUMMARY_RECEIPT';
+export const REPORTS_SUMMARY_INVOICE      = 'REPORTS_SUMMARY_INVOICE';
+export const REPORTS_SUMMARY_PAYMENT      = 'REPORTS_SUMMARY_PAYMENT';
+export const REPORTS_SUMMARY_VOUCHER      = 'REPORTS_SUMMARY_VOUCHER';
+export const REPORTS_SCHEDULES            = 'REPORTS_SCHEDULES';
+export const REPORTS_SCHEDULES_VIEW       = 'REPORTS_SCHEDULES_VIEW';
 
 // ============================================================
 // Mã UI trang Khách hàng (sales/customers)
@@ -223,17 +246,30 @@ export const SALES_PROMOTIONS_APPROVE  = 'SALES_PROMOTIONS_APPROVE';
 export const SYSTEM_AUDIT_LOGS_VIEW    = 'SYSTEM_AUDIT_LOGS_VIEW';
 export const SYSTEM_AUDIT_LOGS_EXPORT  = 'SYSTEM_AUDIT_LOGS_EXPORT';
 export const SYSTEM_AUDIT_LOGS_DELETE  = 'SYSTEM_AUDIT_LOGS_DELETE';
+export const SYSTEM_AUDIT_LOGS_SYNC    = 'SYSTEM_AUDIT_LOGS_SYNC';
+export const SYSTEM_AUDIT_LOGS_DELETE_ALL = 'SYSTEM_AUDIT_LOGS_DELETE_ALL';
+
+// ============================================================
+// Mã phân quyền trang Cấu hình Email (system/email)
+// Chỉ 4 mã nghiệp vụ cơ bản: Xem, Thêm, Sửa, Xóa — không tách thừa.
+// Khớp 1-1 với node SYSTEM_EMAIL trong AclSeedData của BE.
+// ============================================================
+export const SYSTEM_EMAIL_VIEW      = 'SYSTEM_EMAIL_VIEW';
+export const SYSTEM_EMAIL_CREATE    = 'SYSTEM_EMAIL_CREATE';
+export const SYSTEM_EMAIL_EDIT      = 'SYSTEM_EMAIL_EDIT';
+export const SYSTEM_EMAIL_DELETE    = 'SYSTEM_EMAIL_DELETE';
+export const SYSTEM_EMAIL_SEND_TEST = 'SYSTEM_EMAIL_SEND_TEST';
 
 // ============================================================
 // Mã UI trang Biểu mẫu (system/forms)
 // ============================================================
-export const SYSTEM_FORMS_VIEW         = 'SYSTEM_FORMS_VIEW';
-export const SYSTEM_FORMS_EXPORT       = 'SYSTEM_FORMS_EXPORT';
+export const LIBRARY_FORMS_VIEW         = 'LIBRARY_FORMS_VIEW';
+export const LIBRARY_FORMS_EXPORT       = 'LIBRARY_FORMS_EXPORT';
 
 // ============================================================
 // Mã UI trang Icons (system/icons)
 // ============================================================
-export const SYSTEM_ICONS_VIEW         = 'SYSTEM_ICONS_VIEW';
+export const LIBRARY_ICONS_VIEW         = 'LIBRARY_ICONS_VIEW';
 
 // ============================================================
 // Mã UI Dashboard

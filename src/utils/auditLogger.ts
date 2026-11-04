@@ -1,94 +1,56 @@
-import { AuditLogRequestDto, AuditLogResponseDto } from '../dtos/AuditLogDto';
+/**
+ * auditLogger — collector (main thread).
+ *
+ * Nguyên tắc log (đầy đủ nhưng KHÔNG thừa): mỗi log trả lời
+ *   AI làm   -> user (từ session/OIDC)
+ *   Ở đâu    -> meta (browser/viewport/route/traceId) + path
+ *   Thời gian-> timestamp
+ *   Làm gì   -> action + element
+ *   Gửi/nhận -> request/response (chỉ log API)
+ * Trường text/value chỉ dùng cho log UI (nhãn điều khiển + giá trị nhập);
+ * log API KHÔNG lặp lại chúng vì request/response đã chứa hết.
+ *
+ * Flow: append() -> IndexedDB (bền, full body) + enqueue id sang worker
+ * (batch 5s -> axios push có token/CSRF). pagehide -> sendBeacon kéo nốt.
+ *
+ * KHÔNG mask nội dung; chỉ mask mật khẩu khi ghi log input.
+ */
 import { auditService } from '../services/auditService';
-import { STORAGE_KEYS, STORAGE_KEY_PREFIXES } from '../constants/storageKeys';
-
-export type AuditLog = AuditLogResponseDto;
-
-type ClientContext = Pick<
-  AuditLogRequestDto,
-  | 'traceId'
-  | 'sessionId'
-  | 'ipAddress'
-  | 'forwardedFor'
-  | 'userAgent'
-  | 'language'
-  | 'geoLocation'
-  | 'metadata'
->;
+import { auditWorker } from '../workers/auditWorkerClient';
+import {
+  AuditLog,
+  AuditUser,
+  AuditMeta,
+  AuditRequest,
+  AuditResponse,
+  AuditRawBody,
+  createAuditLog,
+} from '../dtos/AuditLogDto';
+import { STORAGE_KEY_PREFIXES } from '../constants/storageKeys';
 
 const AUDIT_PAGE_PREFIX = '/system/audit-logs';
 const INTERNAL_AUDIT_API = '/api/audit/';
-const SENSITIVE_KEY_PATTERN = /(password|pass|token|access_token|id_token|refresh_token|authorization|secret|cookie)/i;
-const clientContext: ClientContext = {};
+// KHÔNG audit luồng auth/infra: body token (access_token, id_token...) rất lớn và
+// vô nghĩa với nghiệp vụ; chặn cả để tránh vòng lặp khi chính trang audit gọi BE.
+const SKIP_FETCH_PATH_PREFIXES = ['/oidc-proxy/', '/connect/', '/.well-known/', '/api/session', '/api/v1/audit-logs'];
+const SKIP_ROUTE_PREFIXES = ['/signin-oidc', '/signout-callback', '/signout-oidc'];
 
-let originalFetchRef: typeof fetch | null = null;
-let clientContextLoaded = false;
+// ---------- context builders ----------
 
-const createTraceId = () => {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID();
-  }
-
+const createTraceId = (): string => {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `trace-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-};
-
-const shouldSkipAudit = (path = window.location.pathname) => path.startsWith(AUDIT_PAGE_PREFIX);
-
-const shouldSkipFetchAudit = (url: string) => {
-  if (shouldSkipAudit()) return true;
-
-  try {
-    const targetUrl = new URL(url, window.location.origin);
-    return targetUrl.pathname.startsWith(INTERNAL_AUDIT_API) || targetUrl.pathname.startsWith(AUDIT_PAGE_PREFIX);
-  } catch {
-    return url.includes(INTERNAL_AUDIT_API) || url.includes(AUDIT_PAGE_PREFIX);
-  }
-};
-
-const sanitizeValue = (key: string, value: any): any => {
-  if (SENSITIVE_KEY_PATTERN.test(key)) return '[MASKED]';
-
-  if (value === null || value === undefined) return value;
-  if (typeof value === 'string') return value.length > 500 ? `${value.slice(0, 500)}...` : value;
-  if (typeof value !== 'object') return value;
-  if (value instanceof FormData) return '[FormData]';
-  if (value instanceof Blob) return `[Blob ${value.type || 'unknown'}]`;
-  if (value instanceof URLSearchParams) return Object.fromEntries(value.entries());
-  if (Array.isArray(value)) return value.slice(0, 50).map(item => sanitizeValue(key, item));
-
-  return Object.entries(value).reduce<Record<string, any>>((result, [entryKey, entryValue]) => {
-    result[entryKey] = sanitizeValue(entryKey, entryValue);
-    return result;
-  }, {});
-};
-
-const parseBody = (body: BodyInit | null | undefined) => {
-  if (!body) return undefined;
-  if (typeof body !== 'string') return sanitizeValue('body', body);
-
-  try {
-    return sanitizeValue('body', JSON.parse(body));
-  } catch {
-    return sanitizeValue('body', body);
-  }
 };
 
 const getBrowserInfo = () => {
   const ua = navigator.userAgent;
-  const browserPatterns: Array<[string, RegExp]> = [
+  const patterns: Array<[string, RegExp]> = [
     ['Microsoft Edge', /Edg\/([\d.]+)/],
     ['Google Chrome', /Chrome\/([\d.]+)/],
     ['Firefox', /Firefox\/([\d.]+)/],
     ['Safari', /Version\/([\d.]+).*Safari/],
   ];
-
-  const matched = browserPatterns
-    .map(([name, pattern]) => {
-      const match = ua.match(pattern);
-      return match ? { browserName: name, browserVersion: match[1] } : null;
-    })
-    .find(Boolean);
-
+  const matched = patterns.map(([name, p]) => (ua.match(p) ? { browserName: name, browserVersion: ua.match(p)![1] } : null)).find(Boolean);
   return {
     browserName: matched?.browserName || 'Unknown',
     browserVersion: matched?.browserVersion,
@@ -98,210 +60,230 @@ const getBrowserInfo = () => {
   };
 };
 
-const getAuthUser = () => {
+const getAuthUser = (): AuditUser => {
   try {
-    const session = localStorage.getItem(STORAGE_KEYS.PORTAL_SESSION);
-    const parsedSession = session ? JSON.parse(session) : null;
-    const oidcKey = Object.keys(localStorage).find(key => key.startsWith(STORAGE_KEY_PREFIXES.OIDC_USER));
-    const oidcUser = oidcKey ? JSON.parse(localStorage.getItem(oidcKey) || '{}') : null;
-    const profile = oidcUser?.profile || parsedSession?.profile || parsedSession || {};
-
-    return {
-      sessionId: parsedSession?.session?.id || parsedSession?.sessionId || clientContext.sessionId,
-      userId: profile.sub || profile.id || parsedSession?.id || parsedSession?.employeeId,
-      userName: profile.name || profile.fullName || parsedSession?.name || parsedSession?.userName,
-      userEmail: profile.email || parsedSession?.email,
-      roles: profile.role || parsedSession?.roles || parsedSession?.role,
-    };
+    // Identity đọc từ store oidc-client; một số IdP đặt username thay cho sub.
+    const oidcKey = Object.keys(localStorage).find(k => k.startsWith(STORAGE_KEY_PREFIXES.OIDC_USER));
+    const oidc = oidcKey ? JSON.parse(localStorage.getItem(oidcKey) || '{}') : null;
+    const profile = oidc?.profile || {};
+    const roles = Array.isArray(profile.role) ? profile.role : profile.roles ? [profile.roles] : [];
+    return new AuditUser(
+      profile.sub || profile.id || profile.preferred_username || profile.username,
+      profile.name || profile.fullName || profile.preferred_username || profile.username,
+      profile.email || profile.email_address,
+      roles,
+      profile.sid || profile.session_id || oidc?.session_state,
+    );
   } catch {
-    return {};
+    return new AuditUser();
   }
 };
 
-const buildMetadata = (): Partial<AuditLogRequestDto> => {
-  const browserInfo = getBrowserInfo();
-  const authUser = getAuthUser();
-
-  return {
-    ...clientContext,
-    ...browserInfo,
-    ...authUser,
-    traceId: createTraceId(),
-    sessionId: authUser.sessionId || clientContext.sessionId,
-    path: window.location.pathname,
-    routeTitle: document.title,
-    referrer: document.referrer || undefined,
-    locationHref: window.location.href,
-    locationOrigin: window.location.origin,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    viewport: `${window.innerWidth}x${window.innerHeight}`,
-    screen: `${window.screen.width}x${window.screen.height}`,
-    metadata: {
-      devicePixelRatio: window.devicePixelRatio,
-      online: navigator.onLine,
-      roles: authUser.roles,
-      contextCaptured: clientContext.metadata?.capturedAt,
-    },
-  };
+const buildMeta = (): AuditMeta => {
+  const b = getBrowserInfo();
+  return new AuditMeta(
+    createTraceId(),
+    undefined, // ip do BE gán khi nhận request; client không có
+    undefined,
+    b.browserName,
+    b.browserVersion,
+    b.userAgent,
+    b.platform,
+    b.language,
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+    `${window.innerWidth}x${window.innerHeight}`,
+    `${window.screen.width}x${window.screen.height}`,
+    undefined,
+    document.referrer || undefined,
+    window.location.href,
+    window.location.origin,
+    document.title,
+    getAuthUser().sessionId,
+  );
 };
 
-const maskInputValue = (target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) => {
-  const inputType = target instanceof HTMLInputElement ? target.type : '';
-  const inputName = target.getAttribute('name') || target.getAttribute('id') || '';
+// ---------- ghi log ----------
 
-  if (inputType === 'password' || SENSITIVE_KEY_PATTERN.test(inputName)) return '[MASKED]';
-  return String(target.value || '').slice(0, 80);
-};
-
-const loadClientContext = async () => {
-  if (clientContextLoaded || !originalFetchRef) return;
-  clientContextLoaded = true;
-
-  try {
-    const response = await originalFetchRef('/api/audit/client-context', { credentials: 'include' });
-    const payload = await response.json();
-    Object.assign(clientContext, payload?.context || {});
-  } catch {
-    // Context enrichment is best-effort; the audit log still records browser/session data.
-  }
-
-  try {
-    const permissionStatus = await navigator.permissions?.query({ name: 'geolocation' as PermissionName });
-    if (permissionStatus?.state === 'granted') {
-      navigator.geolocation.getCurrentPosition(position => {
-        clientContext.geoLocation = {
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracy: position.coords.accuracy,
-        };
-      });
-    }
-  } catch {
-    // Do not prompt the user for location just to enrich audit metadata.
-  }
-};
-
-export const logAction = (action: string, details: Partial<AuditLog>) => {
-  if (shouldSkipAudit(details.path || window.location.pathname)) return;
-
-  auditService.logAction({
-    ...buildMetadata(),
-    ...details,
+export const logAction = (
+  action: string,
+  opts: { element?: string; path?: string; text?: string; value?: string; request?: AuditRequest | null; response?: AuditResponse | null; traceId?: string },
+): void => {
+  if (shouldSkipAudit(opts.path)) return;
+  const log = createAuditLog({
     action,
-    path: details.path || window.location.pathname,
-    requestBody: sanitizeValue('requestBody', details.requestBody),
-    responseBody: sanitizeValue('responseBody', details.responseBody),
+    element: opts.element || 'Element',
+    path: opts.path || window.location.pathname,
+    text: opts.text,
+    value: opts.value,
+    user: getAuthUser(),
+    meta: (() => { const meta = buildMeta(); if (opts.traceId) meta.traceId = opts.traceId; return meta; })(),
+    request: opts.request ?? null,
+    response: opts.response ?? null,
+  });
+  void auditService.append(log).finally(() => auditWorker.enqueue(log));
+};
+
+const redactAuditValue = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(redactAuditValue);
+  if (!value || typeof value !== 'object') return value;
+  const output: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    output[key] = /(password|passwd|secret|token|authorization|cookie|credential)/i.test(key)
+      ? '[MASKED]'
+      : redactAuditValue(item);
+  }
+  return output;
+};
+
+const captureAxiosEvent = (event: Event) => {
+  const data = (event as CustomEvent<any>).detail;
+  if (!data || shouldSkipFetchAudit(new URL(data.url, data.baseURL || window.location.origin).toString())) return;
+  const url = new URL(data.url, data.baseURL || window.location.origin);
+  const safeRequestData = redactAuditValue(data.requestBody);
+  const safeResponse = redactAuditValue(data.body);
+  const responseJson = JSON.stringify(safeResponse);
+  const responseBody = responseJson && responseJson.length > 65_536
+    ? `${responseJson.slice(0, 65_536)}…[truncated]`
+    : safeResponse;
+  const requestJson = JSON.stringify(safeRequestData);
+  const safeRequest = requestJson && requestJson.length > 65_536
+    ? `${requestJson.slice(0, 65_536)}…[truncated]`
+    : safeRequestData;
+  const method = String(data.method || 'GET').toUpperCase();
+  logAction(`API_${method}${data.error ? '_ERROR' : ''}`, {
+    element: `HTTP ${data.status || 'ERROR'}`,
+    traceId: data.traceId,
+    request: new AuditRequest(method, url.toString(), url.pathname, AuditRawBody.from(safeRequest, typeof safeRequest === 'string' ? undefined : requestJson)),
+    response: new AuditResponse(data.status || 0, Math.max(0, Math.round(performance.now() - data.startedAt)), AuditRawBody.from(responseBody, typeof responseBody === 'string' ? undefined : responseJson), data.error),
   });
 };
 
-export const initAuditLogger = () => {
-  const handleClick = (event: MouseEvent) => {
-    if (shouldSkipAudit()) return;
+// ---------- skip rules ----------
 
-    const target = event.target as HTMLElement;
-    const closestButton = target.closest('button');
-    const closestLink = target.closest('a');
-    const closestInput = target.closest('input, textarea, select');
+const shouldSkipAudit = (path = window.location.pathname): boolean =>
+  path.startsWith(AUDIT_PAGE_PREFIX) || SKIP_ROUTE_PREFIXES.some(p => path.startsWith(p));
 
-    let element = target.tagName || 'Element';
-    let text = target.innerText?.trim().slice(0, 80);
-
-    if (closestButton) {
-      element = 'Button';
-      text = closestButton.innerText?.trim() || closestButton.getAttribute('aria-label') || closestButton.title || 'Icon Button';
-    } else if (closestLink) {
-      element = 'Link';
-      text = closestLink.innerText?.trim() || closestLink.getAttribute('href') || 'Link';
-    } else if (closestInput) {
-      element = closestInput.tagName;
-      text = closestInput.getAttribute('placeholder') || closestInput.getAttribute('name') || closestInput.id || 'Input';
-    }
-
-    logAction('UI_CLICK', { element, text });
-  };
-
-  const handleInput = (event: Event) => {
-    if (shouldSkipAudit() || event.type !== 'change') return;
-
-    const target = event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-    if (!target || !('value' in target)) return;
-
-    logAction('UI_CHANGE', {
-      element: target.tagName,
-      text: target.getAttribute('name') || target.getAttribute('placeholder') || target.id || 'Input',
-      value: maskInputValue(target),
-    });
-  };
-
-  originalFetchRef = typeof window !== 'undefined' ? window.fetch : null;
-  void loadClientContext();
-
-  if (originalFetchRef) {
-    const interceptedFetch = async function (...args: Parameters<typeof fetch>) {
-      const startTime = performance.now();
-      const input = args[0];
-      const init = args[1];
-      const request = input instanceof Request ? input : null;
-      const url = typeof input === 'string' ? input : request?.url || String(input);
-      const method = (init?.method || request?.method || 'GET').toUpperCase();
-      const requestBody = parseBody(init?.body || null);
-
-      if (shouldSkipFetchAudit(url)) {
-        return originalFetchRef!.apply(window, args);
-      }
-
-      try {
-        const response = await originalFetchRef!.apply(window, args);
-        const durationMs = Math.round(performance.now() - startTime);
-        let responseBody: any;
-
-        try {
-          responseBody = sanitizeValue('responseBody', await response.clone().json());
-        } catch {
-          responseBody = undefined;
-        }
-
-        logAction(`API_${method}`, {
-          element: `HTTP ${response.status}`,
-          text: `${method} ${url}`,
-          value: `Status: ${response.status} | Duration: ${durationMs}ms`,
-          method,
-          url,
-          status: response.status,
-          durationMs,
-          requestBody,
-          responseBody,
-        });
-
-        return response;
-      } catch (error: any) {
-        const durationMs = Math.round(performance.now() - startTime);
-        logAction(`API_${method}_ERROR`, {
-          element: 'HTTP ERROR',
-          text: `${method} ${url}`,
-          value: `Error: ${error?.message || 'Network Failed'} (${durationMs}ms)`,
-          method,
-          url,
-          status: 0,
-          durationMs,
-          requestBody,
-          responseBody: { error: error?.message || 'Network Failure' },
-        });
-        throw error;
-      }
-    };
-
-    window.fetch = interceptedFetch;
+const shouldSkipFetchAudit = (url: string): boolean => {
+  if (shouldSkipAudit()) return true;
+  try {
+    const u = new URL(url, window.location.origin);
+    return (
+      u.pathname.startsWith(INTERNAL_AUDIT_API)
+      || SKIP_FETCH_PATH_PREFIXES.some(p => u.pathname.startsWith(p))
+    );
+  } catch {
+    return url.includes(INTERNAL_AUDIT_API) || SKIP_FETCH_PATH_PREFIXES.some(p => url.includes(p));
   }
-
-  document.addEventListener('click', handleClick, true);
-  document.addEventListener('change', handleInput, true);
-
-  return () => {
-    if (originalFetchRef) window.fetch = originalFetchRef;
-    document.removeEventListener('click', handleClick, true);
-    document.removeEventListener('change', handleInput, true);
-  };
 };
 
-export const getAuditLogs = (): AuditLog[] => auditService.getLogs();
+const maskInputValue = (target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string => {
+  const inputType = target instanceof HTMLInputElement ? target.type : '';
+  const name = target.getAttribute('name') || target.getAttribute('id') || '';
+  if (inputType === 'password' || /(password|pass|token|secret)/i.test(name)) return '[MASKED]';
+  return String(target.value || '').slice(0, 200);
+};
+
+const inputLabel = (el: HTMLElement): string =>
+  el.getAttribute('name') || el.getAttribute('placeholder') || el.id || el.getAttribute('aria-label') || 'Input';
+
+// ---------- bootstrap ----------
+
+export const initAuditLogger = () => {
+  window.addEventListener('pos:audit-http', captureAxiosEvent);
+  // Nút bấm/links — "làm gì" ở tầng UI.
+  const handleClick = (event: MouseEvent) => {
+    if (shouldSkipAudit()) return;
+    const target = event.target as HTMLElement;
+    const btn = target.closest('button');
+    const link = target.closest('a');
+    if (btn) {
+      logAction('UI_CLICK', {
+        element: 'Button',
+        text: btn.innerText?.trim() || btn.getAttribute('aria-label') || btn.title || 'Icon Button',
+      });
+    } else if (link) {
+      logAction('UI_CLICK', { element: 'Link', text: link.innerText?.trim() || link.getAttribute('href') || 'Link' });
+    }
+  };
+
+  // Input đổi giá trị (sự kiện change = commit, không spam mỗi keystroke) —
+  // tách khỏi click để không ghi trùng 1 thao tác.
+  const handleChange = (event: Event) => {
+    if (shouldSkipAudit()) return;
+    const el = event.target as HTMLElement | null;
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) return;
+    logAction('UI_INPUT', { element: el.tagName.toLowerCase(), text: inputLabel(el), value: maskInputValue(el) });
+  };
+
+  // Đổi route (SPA): history API + popstate. react-router dùng pushState/replaceState.
+  let lastPath = window.location.pathname;
+  const logNavigate = (from: string, to: string) => {
+    if (to === from) return;
+    lastPath = to;
+    if (shouldSkipAudit(to)) return;
+    logAction('UI_NAVIGATE', { element: 'Route', path: to, text: `${from} -> ${to}` });
+  };
+  const patchHistory = (method: 'pushState' | 'replaceState') => {
+    const original = history[method].bind(history);
+    history[method] = function (this: History, ...args: Parameters<History['pushState']>) {
+      const from = lastPath;
+      const result = original(...args);
+      logNavigate(from, window.location.pathname);
+      return result;
+    } as History['pushState'];
+    return () => {
+      history[method] = original;
+    };
+  };
+  const restorePushState = patchHistory('pushState');
+  const restoreReplaceState = patchHistory('replaceState');
+  const handlePopState = () => logNavigate(lastPath, window.location.pathname);
+
+  // Đóng tab: gửi vội mọi log chưa push qua sendBeacon (handler đồng bộ, fire-and-forget).
+  const handlePagehide = () => {
+    if (document.visibilityState === 'hidden') return; // mobile Safari fire khi sang tab — để IDB giữ
+    void auditService.beaconPending();
+  };
+
+  document.addEventListener('click', handleClick, true);
+  document.addEventListener('change', handleChange, true);
+  window.addEventListener('popstate', handlePopState);
+  window.addEventListener('pagehide', handlePagehide);
+
+  // Detect DevTools by viewport only; devtools-detector's built-in checkers call
+  // console.clear() (and inject `debugger`), which destroys local debugging.
+  let isDevToolsOpen = false;
+  const checkDevTools = () => {
+    const threshold = 160;
+    const isOpen = window.outerWidth - window.innerWidth > threshold
+      || window.outerHeight - window.innerHeight > threshold;
+    if (isOpen !== isDevToolsOpen) {
+      isDevToolsOpen = isOpen;
+      if (isOpen) {
+        logAction('SECURITY_DEVTOOLS_OPEN', {
+          element: 'DevTools',
+          text: 'User opened Developer Tools',
+        });
+      } else {
+        logAction('SECURITY_DEVTOOLS_CLOSE', {
+          element: 'DevTools',
+          text: 'User closed Developer Tools',
+        });
+      }
+    }
+  };
+
+  const devToolsTimer = window.setInterval(checkDevTools, 1500);
+  checkDevTools();
+
+  return () => {
+    window.clearInterval(devToolsTimer);
+    document.removeEventListener('click', handleClick, true);
+    window.removeEventListener('pos:audit-http', captureAxiosEvent);
+    document.removeEventListener('change', handleChange, true);
+    window.removeEventListener('popstate', handlePopState);
+    window.removeEventListener('pagehide', handlePagehide);
+    restorePushState();
+    restoreReplaceState();
+  };
+};

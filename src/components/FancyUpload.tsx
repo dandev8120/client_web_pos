@@ -107,14 +107,14 @@ const FancyUpload: React.FC<FancyUploadProps> = ({
         title: file.name,
         width: 1000,
         centered: true,
-        maskClosable: true,
+        mask: { closable: true },
         footer: null,
         content: (
           <div style={{ textAlign: 'center', marginTop: 16 }}>
             {isImage ? (
               <img src={file.url} alt={file.name} style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} />
             ) : isPdf ? (
-              <iframe src={`${file.url}#toolbar=0`} style={{ width: '100%', height: '70vh', border: 'none' }} title={file.name} />
+                <iframe src={`${file.url}#toolbar=0`} sandbox="" style={{ width: '100%', height: '70vh', border: 'none' }} title={file.name} />
             ) : isOffice ? (
               <div style={{ padding: 40, background: '#f5f5f5', borderRadius: 8 }}>
                 <FileOutlined style={{ fontSize: 64, color: '#1677ff' }} />
@@ -122,7 +122,7 @@ const FancyUpload: React.FC<FancyUploadProps> = ({
                 <Text type="secondary">This is an Office document. Browsers cannot preview these directly without a dedicated viewer.</Text>
                 <div style={{ marginTop: 24 }}>
                    <Space>
-                    <Button type="primary" onClick={() => window.open(file.url)}>Download to View</Button>
+                    <Button type="primary" onClick={() => window.open(file.url, '_blank', 'noopener')}>Download to View</Button>
                     <Button onClick={() => window.open(`https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(file.url || '')}`)}>View via Office Online</Button>
                    </Space>
                 </div>
@@ -140,7 +140,7 @@ const FancyUpload: React.FC<FancyUploadProps> = ({
                 <Title level={4} style={{ marginTop: 16 }}>{file.name}</Title>
                 <Text type="secondary">Preview not available for this file type.</Text>
                 <div style={{ marginTop: 24 }}>
-                  <Button type="primary" onClick={() => window.open(file.url)}>Download File</Button>
+                  <Button type="primary" onClick={() => window.open(file.url, '_blank', 'noopener')}>Download File</Button>
                 </div>
               </div>
             )}

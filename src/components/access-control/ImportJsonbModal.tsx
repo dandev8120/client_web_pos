@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, Input, Button, Space, Alert, Typography, Radio } from 'antd';
 import { FileTextOutlined, ImportOutlined, CheckCircleOutlined } from '@ant-design/icons';
+import { useTranslation } from 'react-i18next';
 import { message } from '../../services/toastMessage';
 import { ImportJsonbPayload } from './accessControlTypes';
 
@@ -16,14 +17,13 @@ const sampleJsonbTemplate = JSON.stringify(
   {
     functionTree: [
       {
-        id: 1,
+        id: 'demo-module-id',
         functionCode: 'DEMO_MODULE',
-        functionNameKey: 'accessControl.demo',
         titleName: { vi: 'Module Mẫu', en: 'Demo Module' },
         type: 'MODULE',
         level: 1,
         parentId: null,
-        pathId: '/1/',
+        pathId: '/demo-module-id/',
         pathCode: '/DEMO_MODULE/',
         icon: 'appstore',
         url: '/demo',
@@ -41,6 +41,7 @@ const sampleJsonbTemplate = JSON.stringify(
 );
 
 export const ImportJsonbModal: React.FC<ImportJsonbModalProps> = ({ open, onClose, onImport }) => {
+  const { t } = useTranslation();
   const [jsonText, setJsonText] = useState<string>('');
   const [importMode, setImportMode] = useState<'overwrite' | 'merge'>('merge');
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -48,7 +49,7 @@ export const ImportJsonbModal: React.FC<ImportJsonbModalProps> = ({ open, onClos
   const handleApply = () => {
     setErrorMsg('');
     if (!jsonText.trim()) {
-      setErrorMsg('Vui lòng dán dữ liệu JSON / JSONB vào ô bên dưới!');
+      setErrorMsg(t('access_control_import_jsonb_empty_input'));
       return;
     }
 
@@ -63,7 +64,7 @@ export const ImportJsonbModal: React.FC<ImportJsonbModalProps> = ({ open, onClos
         } else if (parsed.length > 0 && parsed[0].code) {
           payload.roles = parsed;
         } else {
-          setErrorMsg('Cấu trúc mảng JSON không khớp với FunctionNodeDto[] hoặc RoleResponseDto[]!');
+          setErrorMsg(t('access_control_import_jsonb_invalid_array'));
           return;
         }
       } else if (typeof parsed === 'object' && parsed !== null) {
@@ -76,18 +77,18 @@ export const ImportJsonbModal: React.FC<ImportJsonbModalProps> = ({ open, onClos
       }
 
       onImport(payload, importMode);
-      message.success('Đã nhập và ánh xạ dữ liệu JSONB thành công!');
+      message.success(t('access_control_import_jsonb_success'));
       onClose();
       setJsonText('');
     } catch (e: any) {
-      setErrorMsg(`Cú pháp JSON không hợp lệ: ${e.message}`);
+      setErrorMsg(t('access_control_import_jsonb_invalid_json', { message: e.message }));
     }
   };
 
   const handleLoadSample = () => {
     setJsonText(sampleJsonbTemplate);
     setErrorMsg('');
-    message.info('Đã nạp mẫu JSONB cấu trúc phân quyền!');
+    message.info(t('access_control_import_jsonb_load_sample_success'));
   };
 
   return (
@@ -98,9 +99,9 @@ export const ImportJsonbModal: React.FC<ImportJsonbModalProps> = ({ open, onClos
             <ImportOutlined />
           </div>
           <div>
-            <div className="font-bold text-slate-800 text-sm sm:text-base">Nhập cấu hình JSON / JSONB (Backend API Mapping)</div>
+            <div className="font-bold text-slate-800 text-sm sm:text-base">{t('access_control_import_jsonb_modal_title')}</div>
             <div className="text-xs text-slate-500 font-normal">
-              Nạp dữ liệu cây chức năng hoặc ma trận vai trò trực tiếp từ Backend API/DB
+              {t('access_control_import_jsonb_modal_subtitle')}
             </div>
           </div>
         </div>
@@ -108,8 +109,8 @@ export const ImportJsonbModal: React.FC<ImportJsonbModalProps> = ({ open, onClos
       open={open}
       onCancel={onClose}
       onOk={handleApply}
-      okText="Xác nhận nhập dữ liệu"
-      cancelText="Hủy bỏ"
+      okText={t('access_control_import_jsonb_confirm_button')}
+      cancelText={t('access_control_common_cancel')}
       width={680}
       destroyOnHidden
     >
@@ -117,7 +118,7 @@ export const ImportJsonbModal: React.FC<ImportJsonbModalProps> = ({ open, onClos
         <Alert
           type="info"
           showIcon
-          message="Hỗ trợ nhập FunctionTree[], RoleFunctionCodes Map hoặc Payload đồng bộ từ máy chủ IdentityServer."
+          message={t('access_control_import_jsonb_alert')}
           className="text-xs"
         />
 
@@ -127,19 +128,19 @@ export const ImportJsonbModal: React.FC<ImportJsonbModalProps> = ({ open, onClos
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-700">Chế độ nhập:</span>
+            <span className="text-xs font-semibold text-slate-700">{t('access_control_import_jsonb_mode_label')}</span>
             <Radio.Group
               value={importMode}
               onChange={e => setImportMode(e.target.value)}
               size="small"
             >
-              <Radio.Button value="merge">Hòa nhập (Merge)</Radio.Button>
-              <Radio.Button value="overwrite">Ghi đè (Overwrite)</Radio.Button>
+              <Radio.Button value="merge">{t('access_control_import_jsonb_mode_merge')}</Radio.Button>
+              <Radio.Button value="overwrite">{t('access_control_import_jsonb_mode_overwrite')}</Radio.Button>
             </Radio.Group>
           </div>
 
           <Button size="small" icon={<FileTextOutlined />} onClick={handleLoadSample} className="text-xs">
-            Nạp mẫu JSONB
+            {t('access_control_import_jsonb_load_sample_button')}
           </Button>
         </div>
 
@@ -151,7 +152,7 @@ export const ImportJsonbModal: React.FC<ImportJsonbModalProps> = ({ open, onClos
               setJsonText(e.target.value);
               if (errorMsg) setErrorMsg('');
             }}
-            placeholder="Dán nội dung JSON / JSONB vào đây (vd: { functionTree: [...], roleFunctionCodes: {...} })..."
+            placeholder={t('access_control_import_jsonb_placeholder')}
             className="font-mono text-xs"
           />
         </div>

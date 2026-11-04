@@ -1,0 +1,96 @@
+[
+  {
+    "key": "sch-daily-receipt",
+    "name": "Báo cáo biên nhận hằng ngày",
+    "reportKind": "receipt",
+    "filters": {
+      "maSites": ["1101"],
+      "receiptReportType": 1,
+      "maLH": "",
+      "maVV": "",
+      "maHH": "",
+      "maBC": "",
+      "thucThuMin": null,
+      "thucThuMax": null
+    },
+    "recipients": ["ketoan@bitis.com.vn", "cuahang1101@bitis.com.vn"],
+    "frequency": "daily",
+    "time": "07:00",
+    "weekday": null,
+    "monthDay": null,
+    "cron": "0 7 * * *",
+    "active": true,
+    "lastRunAt": "2026-10-15T07:00:00",
+    "lastStatus": "SUCCESS",
+    "workflow": {
+      "nodes": [
+        { "id": "trigger", "type": "trigger", "position": { "x": 40, "y": 120 }, "data": { "kind": "trigger", "label": "Lịch hằng ngày 07:00", "detail": "Cron: 0 7 * * *" } },
+        { "id": "filter", "type": "filter", "position": { "x": 300, "y": 40 }, "data": { "kind": "filter", "label": "Lọc biên nhận", "detail": "Site 1101 · Loại Receipt" } },
+        { "id": "export", "type": "export", "position": { "x": 300, "y": 220 }, "data": { "kind": "export", "label": "Xuất Excel", "detail": "receipt-report-*.xlsx" } },
+        { "id": "email", "type": "email", "position": { "x": 560, "y": 120 }, "data": { "kind": "email", "label": "Gửi email", "detail": "2 người nhận" } }
+      ],
+      "edges": [
+        { "id": "e-trigger-filter", "source": "trigger", "target": "filter" },
+        { "id": "e-filter-export", "source": "filter", "target": "export" },
+        { "id": "e-export-email", "source": "export", "target": "email" }
+      ]
+    }
+  },
+  {
+    "key": "sch-weekly-invoice",
+    "name": "Báo cáo hóa đơn VAT hằng tuần",
+    "reportKind": "invoice",
+    "filters": {
+      "maSites": [],
+      "invoiceReportType": 1
+    },
+    "recipients": ["thue@bitis.com.vn"],
+    "frequency": "weekly",
+    "time": "08:30",
+    "weekday": 1,
+    "monthDay": null,
+    "cron": "30 8 * * 1",
+    "active": true,
+    "lastRunAt": "2026-10-12T08:30:00",
+    "lastStatus": "SUCCESS",
+    "workflow": {
+      "nodes": [
+        { "id": "trigger", "type": "trigger", "position": { "x": 40, "y": 120 }, "data": { "kind": "trigger", "label": "Lịch Thứ 2 08:30", "detail": "Cron: 30 8 * * 1" } },
+        { "id": "export", "type": "export", "position": { "x": 300, "y": 120 }, "data": { "kind": "export", "label": "Xuất Excel", "detail": "invoice-detail-report-*.xlsx" } },
+        { "id": "email", "type": "email", "position": { "x": 560, "y": 120 }, "data": { "kind": "email", "label": "Gửi email", "detail": "1 người nhận" } }
+      ],
+      "edges": [
+        { "id": "e-trigger-export", "source": "trigger", "target": "export" },
+        { "id": "e-export-email", "source": "export", "target": "email" }
+      ]
+    }
+  },
+  {
+    "key": "sch-monthly-payment",
+    "name": "Đối soát giao dịch cuối tháng",
+    "reportKind": "payment",
+    "filters": {
+      "maSites": []
+    },
+    "recipients": ["taichinh@bitis.com.vn", "kiemtoan@bitis.com.vn"],
+    "frequency": "monthly",
+    "time": "09:00",
+    "weekday": null,
+    "monthDay": 1,
+    "cron": "0 9 1 * *",
+    "active": false,
+    "lastRunAt": null,
+    "lastStatus": null,
+    "workflow": {
+      "nodes": [
+        { "id": "trigger", "type": "trigger", "position": { "x": 40, "y": 120 }, "data": { "kind": "trigger", "label": "Lịch mùng 1 09:00", "detail": "Cron: 0 9 1 * *" } },
+        { "id": "export", "type": "export", "position": { "x": 300, "y": 120 }, "data": { "kind": "export", "label": "Xuất Excel", "detail": "payment-report-*.xlsx" } },
+        { "id": "email", "type": "email", "position": { "x": 560, "y": 120 }, "data": { "kind": "email", "label": "Gửi email", "detail": "2 người nhận" } }
+      ],
+      "edges": [
+        { "id": "e-trigger-export", "source": "trigger", "target": "export" },
+        { "id": "e-export-email", "source": "export", "target": "email" }
+      ]
+    }
+  }
+]

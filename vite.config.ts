@@ -5,7 +5,7 @@ import fs from 'fs';
 import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
-  const envDir = __dirname;
+  const envDir = import.meta.dirname;
   const env = loadEnv(mode, envDir, '');
   const localEnvPath = path.resolve(envDir, '.env.local');
   const localEnv = fs.existsSync(localEnvPath)
@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => {
   Object.assign(env, localEnv);
   const hmrEnabled = env.VITE_DEV_HMR_ENABLED === 'true';
 
-  const metadataPath = path.resolve(__dirname, 'metadata.json');
+  const metadataPath = path.resolve(import.meta.dirname, 'metadata.json');
   let metadata: any = {};
   try {
     metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf-8'));
@@ -52,14 +52,33 @@ export default defineConfig(({ mode }) => {
   return {
     envDir,
     plugins: [react(), tailwindcss(), htmlPlugin()],
-    define: {
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
+    build: {
+      chunkSizeWarningLimit: 2000,
+      rollupOptions: {
+        // Entry riêng cho VAT public → bundle độc lập, không lẫn code quản trị
+        input: {
+          main: path.resolve(import.meta.dirname, 'index.html'),
+          vat: path.resolve(import.meta.dirname, 'vat.html'),
+        },
+        output: {
+          manualChunks(id) {
+            // Tách Ant Design core & icons
+            if (id.includes('node_modules/antd/') || id.includes('@ant-design/icons')) {
+              return 'vendor-antd';
+            }
+            // Tách React core & Router
+            if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/react-router-dom/')) {
+              return 'vendor-react';
+            }
+          },
+        },
+      },
     },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
-        react: path.resolve(__dirname, 'node_modules/react'),
-        'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
+        '@': path.resolve(import.meta.dirname, '.'),
+        react: path.resolve(import.meta.dirname, 'node_modules/react'),
+        'react-dom': path.resolve(import.meta.dirname, 'node_modules/react-dom'),
       },
       dedupe: ['react', 'react-dom'],
     },

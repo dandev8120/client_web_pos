@@ -92,6 +92,73 @@
   max-width: 100% !important;
 }
 
+/* Tree connectors for the sidebar's nested navigation. */
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu {
+  --tree-line-color: color-mix(in srgb, currentColor 18%, transparent);
+  --tree-item-height: 40px;
+  --tree-indent: 12px; /* khoảng cách từ đường dọc tới item */
+  --tree-radius: 10px; /* độ mềm của góc cong (tối đa 20px) */
+
+  position: relative;
+  margin-inline-start: 20px !important;
+  padding-inline-start: 0 !important;
+  border-inline-start: 0 !important;
+}
+
+/* Đường dọc: dừng ngay trên item cuối, phần còn lại do góc cong item cuối vẽ */
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: calc(100% - var(--tree-item-height));
+  background: var(--tree-line-color);
+  pointer-events: none;
+}
+
+/* Item con */
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item,
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu > .ant-menu-submenu-title {
+  position: relative;
+  overflow: visible !important; /* để nhánh ngang không bị cắt */
+  height: var(--tree-item-height) !important;
+  line-height: var(--tree-item-height) !important;
+  margin-block: 0 !important;
+  margin-inline: var(--tree-indent) 0 !important;
+  width: calc(100% - var(--tree-indent)) !important;
+  padding-inline-start: 16px !important;
+}
+
+/* Giữ ellipsis cho chữ sau khi bỏ overflow của item */
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item .ant-menu-title-content {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Góc cong mềm cho các item giữa: rẽ ra từ đường dọc, đường dọc vẫn đi tiếp */
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item::before,
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu > .ant-menu-submenu-title::before {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  top: calc(50% - var(--tree-radius));
+  left: calc(var(--tree-indent) * -1);
+  width: var(--tree-indent);
+  height: var(--tree-radius);
+  border-inline-start: 1px solid var(--tree-line-color);
+  border-block-end: 1px solid var(--tree-line-color);
+  border-end-start-radius: var(--tree-radius);
+  pointer-events: none;
+}
+
+/* Item cuối: góc cong ╰─ (giữ nguyên như bản bạn thích) */
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item:last-child::before,
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu:last-child > .ant-menu-submenu-title::before {
+  top: 0;
+  height: 50%;
+}
+
 /* Antd DatePicker / RangePicker Mobile Responsive Fixes */
 .ant-picker-range {
   max-width: 100% !important;
@@ -235,16 +302,23 @@
   transform-origin: left top;
 }
 
-/* Hide original placeholders so they don't overlap the resting label */
+/* Hide original placeholders so they don't overlap the resting label.
+   antd 6 đổi DOM Select: placeholder là .ant-select-placeholder,
+   input search là .ant-select-input (giữ selector cũ cho antd 5). */
 .floating-label-wrap .ant-input::placeholder,
+.floating-label-wrap .ant-select-placeholder,
 .floating-label-wrap .ant-select-selection-placeholder,
+.floating-label-wrap .ant-select-input::placeholder,
+.floating-label-wrap .ant-select-selection-search-input::placeholder,
 .floating-label-wrap .ant-picker-input > input::placeholder,
 .floating-label-wrap .ant-input-number-input::placeholder {
   color: transparent !important;
   opacity: 0 !important;
 }
 
-/* When focused or has value: float the label up */
+/* When focused or has value: float the label up.
+   antd 6: tags/multiple render .ant-select-selection-item,
+   select đơn render .ant-select-content-has-value. */
 .floating-label-wrap:has(
   .ant-input:focus,
   .ant-input-number-input:focus,
@@ -253,6 +327,7 @@
   .ant-input:not(:placeholder-shown),
   .ant-input-number-input:not(:placeholder-shown),
   .ant-select-selection-item,
+  .ant-select-content-has-value,
   .ant-picker-input > input:not(:placeholder-shown),
   .ant-picker-input > input:not([value=""])
 ) .ant-form-item-label {
@@ -268,6 +343,7 @@
   .ant-input:not(:placeholder-shown),
   .ant-input-number-input:not(:placeholder-shown),
   .ant-select-selection-item,
+  .ant-select-content-has-value,
   .ant-picker-input > input:not(:placeholder-shown),
   .ant-picker-input > input:not([value=""])
 ) .ant-form-item-label label > span {
@@ -283,6 +359,7 @@
   .ant-input:not(:placeholder-shown),
   .ant-input-number-input:not(:placeholder-shown),
   .ant-select-selection-item,
+  .ant-select-content-has-value,
   .ant-picker-input > input:not(:placeholder-shown),
   .ant-picker-input > input:not([value=""])
 )) .ant-form-item-label label > span {
@@ -300,4 +377,9 @@
 
 .floating-label-wrap .ant-form-item-control {
   width: 100%;
+}
+
+/* Ẩn dòng attribution/link góc canvas của @xyflow/react (không dùng gói Pro). */
+.react-flow__attribution {
+  display: none !important;
 }

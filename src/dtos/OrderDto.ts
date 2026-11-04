@@ -23,9 +23,13 @@ export interface OrderSearchPayloadDto {
   chietKhauMin?: number;
   chietKhauMax?: number;
   loaiCK?: string;
+  maLH?: string;
+  maVV?: string;
+  maNV?: string;
+  mst?: string;
   forceRefresh?: boolean;
-  paymentKeyword?: string;
-  invoiceKeyword?: string;
+  paymentKeyword?: string[];
+  invoiceKeyword?: string[];
 }
 
 export class OrderSearchPayloadRequest implements OrderSearchPayloadDto {
@@ -47,9 +51,13 @@ export class OrderSearchPayloadRequest implements OrderSearchPayloadDto {
   chietKhauMin?: number;
   chietKhauMax?: number;
   loaiCK?: string;
+  maLH?: string;
+  maVV?: string;
+  maNV?: string;
+  mst?: string;
   forceRefresh?: boolean;
-  paymentKeyword?: string;
-  invoiceKeyword?: string;
+  paymentKeyword?: string[];
+  invoiceKeyword?: string[];
 
   constructor(init?: Partial<OrderSearchPayloadDto>) {
     if (init) {

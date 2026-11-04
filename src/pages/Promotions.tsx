@@ -26,18 +26,19 @@ import {
 const { Title, Text, Paragraph } = Typography;
 
 import { SmartTable } from '../components/SmartTable';
-import { hasButtonPermission } from '../utils/accessControlPresets';
+import { useFunctionAccessSet } from '../components/FunctionGate';
+import { escapeHtml } from '../utils/escapeHtml';
 import { promotionService } from '../services/promotionService';
 import { productService } from '../services/productService';
 import { message } from '../services/toastMessage';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 
-// SẢN PHẨM LIÊN KẾT KHI CẤU HÌNH (Lấy động từ productService)
+// SẢN PHẨM LIÊN KẾT KHI CẤU HÌNH (Lấy động từ productService — StockItemDto)
 const DEFAULT_PRODUCTS = productService.getProducts().map(p => ({
-  id: p.id,
-  name: p.name,
-  category: p.category,
-  price: p.price
+  id: p.maHH,
+  name: p.tenHH,
+  category: p.tenNhom || p.maNhom,
+  price: p.donGia
 }));
 
 interface CheckboxMultiSelectProps {
@@ -195,7 +196,7 @@ function CheckboxMultiSelect({
       open={visible}
       onOpenChange={setVisible}
       placement="bottomLeft"
-      styles={{ body: { padding: '8px 4px' } }}
+      styles={{ content: { padding: '8px 4px' } }}
     >
       <div
         style={{
@@ -245,31 +246,16 @@ function CheckboxMultiSelect({
 export default function Promotions() {
   const { modal } = App.useApp();
 
-  // Active User session from localStorage for phân quyền checks
-  const loggedUser = useMemo(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.PORTAL_SESSION);
-    return saved ? JSON.parse(saved) : null;
-  }, []);
-
-  const userRoles = useMemo(() => {
-    return loggedUser?.roles || [loggedUser?.role || 'user'];
-  }, [loggedUser]);
-
-  const canCreate = useMemo(() => {
-    return hasButtonPermission(loggedUser?.buttonPermissions, 'sales.promotions.btn_create', userRoles);
-  }, [loggedUser, userRoles]);
-
-  const canEdit = useMemo(() => {
-    return hasButtonPermission(loggedUser?.buttonPermissions, 'sales.promotions.btn_edit', userRoles);
-  }, [loggedUser, userRoles]);
-
-  const canDelete = useMemo(() => {
-    return hasButtonPermission(loggedUser?.buttonPermissions, 'sales.promotions.btn_delete', userRoles);
-  }, [loggedUser, userRoles]);
-
-  const canExport = useMemo(() => {
-    return hasButtonPermission(loggedUser?.buttonPermissions, 'sales.promotions.btn_export', userRoles);
-  }, [loggedUser, userRoles]);
+  // Quyền resolve live từ USER_PERMISSION_LIST (tự re-sync khi config đổi).
+  const promoAccess = useFunctionAccessSet([
+    'SALES_PROMOTIONS_CREATE',
+    'SALES_PROMOTIONS_EDIT',
+    'SALES_PROMOTIONS_VIEW',
+  ]);
+  const canCreate = promoAccess['SALES_PROMOTIONS_CREATE'];
+  const canEdit = promoAccess['SALES_PROMOTIONS_EDIT'];
+  const canDelete = promoAccess['SALES_PROMOTIONS_VIEW'];
+  const canExport = promoAccess['SALES_PROMOTIONS_VIEW'];
   
   // State 1: Console Menus Tree
   const [consoleMenus, setConsoleMenus] = useState<any[]>(() => promotionService.getConsoleMenus());
@@ -1056,21 +1042,22 @@ export default function Promotions() {
                         <tbody>
                           \${listToExport.map(p => \`
                             <tr>
-                              <td><b>\${p.id}</b></td>
-                              <td>\${p.name}</td>
+                              <td><b>\${escapeHtml(p.id)}</b></td>
+                              <td>\${escapeHtml(p.name)}</td>
                               <td>\${p.scope === 'bill' ? 'Toàn Bill' : 'Dòng Món'}</td>
-                              <td>\${p.isRate ? (p.value * 100) + '%' : p.value.toLocaleString() + ' đ'}</td>
-                              <td>\${p.threshold ? p.threshold.toLocaleString() + ' đ' : '0 đ'}</td>
+                              <td>\${escapeHtml(p.isRate ? (p.value * 100) + '%' : p.value.toLocaleString() + ' đ')}</td>
+                              <td>\${escapeHtml(p.threshold ? p.threshold.toLocaleString() + ' đ' : '0 đ')}</td>
                               <td>\${p.itConfigured !== false ? 'Đã gán nút' : 'Chờ IT setup'}</td>
                             </tr>
                           \`).join('')}
                         </tbody>
                       </table>
-                      <script>window.onload = function() { window.print(); }</script>
                     </body>
                   </html>
                 `);
                 printWindow.document.close();
+                // In từ opener (không nhúng <script> vào document con).
+                setTimeout(() => { printWindow.focus(); printWindow.print(); }, 250);
               }
             }
           }, 400);
@@ -1110,7 +1097,7 @@ export default function Promotions() {
     printWindow.document.write(`
       <html>
         <head>
-          <title>Quyet_Dinh_Khuyen_Mai_${promo.id}</title>
+          <title>Quyet_Dinh_Khuyen_Mai_${escapeHtml(promo.id)}</title>
           <style>
             body {
               font-family: 'Times New Roman', Times, serif;
@@ -1176,9 +1163,9 @@ export default function Promotions() {
               padding: 8px 16px;
               border-radius: 8px;
               font-weight: bold;
-              border: ${isConfigured ? (promo.border || '1px solid #ddd') : '1px dashed #d9d9d9'};
-              background: ${isConfigured ? (promo.background || '#fafafa') : '#fafafa'};
-              color: ${isConfigured ? (promo.color || '#333') : '#8c8c8c'};
+              border: ${escapeHtml(isConfigured ? (promo.border || '1px solid #ddd') : '1px dashed #d9d9d9')};
+              background: ${escapeHtml(isConfigured ? (promo.background || '#fafafa') : '#fafafa')};
+              color: ${escapeHtml(isConfigured ? (promo.color || '#333') : '#8c8c8c')};
               font-size: 12px;
               margin-top: 8px;
               font-family: Arial, sans-serif;
@@ -1204,7 +1191,7 @@ export default function Promotions() {
                 <div class="text-center">
                   <strong>CÔNG TY CỔ PHẦN CÔNG NGHỆ POS PORTAL</strong><br/>
                   <strong>BỘ PHẬN PHÁT TRIỂN KINH DOANH</strong><br/>
-                  <span style="font-size: 11px;">Số: QD/KM-${promo.id.toUpperCase()}-2026</span>
+                  <span style="font-size: 11px;">Số: QD/KM-${escapeHtml(String(promo.id || '').toUpperCase())}-2026</span>
                   <div style="margin: 4px auto; width: 60px; border-bottom: 1px solid #000;"></div>
                 </div>
               </td>
@@ -1232,32 +1219,32 @@ export default function Promotions() {
 
           <div class="section-title">Điều 1. Phê duyệt chiến dịch Khuyến mãi nội bộ</div>
           <div class="content-block">
-            <strong>1.1. Tên chiến dịch:</strong> ${promo.name || promo.title}<br/>
-            <strong>1.2. Mã chương trình (ID):</strong> ${promo.id}<br/>
-            <strong>1.3. Mô tả chiến dịch:</strong> ${promo.description || 'Chương trình ưu đãi nội bộ hệ thống bán hàng.'}<br/>
+            <strong>1.1. Tên chiến dịch:</strong> ${escapeHtml(promo.name || promo.title)}<br/>
+            <strong>1.2. Mã chương trình (ID):</strong> ${escapeHtml(promo.id)}<br/>
+            <strong>1.3. Mô tả chiến dịch:</strong> ${escapeHtml(promo.description || 'Chương trình ưu đãi nội bộ hệ thống bán hàng.')}<br/>
             <strong>1.4. Trạng thái khởi tạo:</strong> Đã duyệt trực tuyến hệ thống.
           </div>
 
           <div class="section-title">Điều 2. Các quy định về Luật áp dụng và Định mức</div>
           <div class="content-block">
             <strong>2.1. Phạm vi chiết khấu:</strong> ${promo.scope === 'bill' ? 'TOÀN BỘ HÓA ĐƠN (BILL)' : 'DÒNG MÓN ĂN / SẢN PHẨM RIÊNG BIỆT'}<br/>
-            <strong>2.2. Trị giá ưu đãi:</strong> ${promo.isRate ? `Chiết khấu ${promo.value * 100}%` : `Giảm trừ trực tiếp -${promo.value.toLocaleString()} VND`}<br/>
-            <strong>2.3. Ngưỡng hóa đơn tối thiểu (Threshold):</strong> ${promo.threshold ? `${promo.threshold.toLocaleString()} VND` : 'Không yêu cầu (Áp dụng từ 0 đồng)'}<br/>
-            <strong>2.4. Đối tượng/Sản phẩm chỉ định:</strong> ${promo.targetId || 'Áp dụng chung tất cả mã hàng của hệ thống'}<br/>
-            <strong>2.5. Luật loại trừ chéo (Exclusions):</strong> ${promo.excludePromoKeys && promo.excludePromoKeys.length > 0 ? promo.excludePromoKeys.join(', ') : 'Không áp dụng loại trừ chéo (Cộng dồn tự do)'}
+            <strong>2.2. Trị giá ưu đãi:</strong> ${promo.isRate ? `Chiết khấu ${escapeHtml(promo.value * 100)}%` : `Giảm trừ trực tiếp -${escapeHtml(promo.value.toLocaleString())} VND`}<br/>
+            <strong>2.3. Ngưỡng hóa đơn tối thiểu (Threshold):</strong> ${promo.threshold ? `${escapeHtml(promo.threshold.toLocaleString())} VND` : 'Không yêu cầu (Áp dụng từ 0 đồng)'}<br/>
+            <strong>2.4. Đối tượng/Sản phẩm chỉ định:</strong> ${escapeHtml(promo.targetId || 'Áp dụng chung tất cả mã hàng của hệ thống')}<br/>
+            <strong>2.5. Luật loại trừ chéo (Exclusions):</strong> ${escapeHtml(promo.excludePromoKeys && promo.excludePromoKeys.length > 0 ? promo.excludePromoKeys.join(', ') : 'Không áp dụng loại trừ chéo (Cộng dồn tự do)')}
           </div>
 
           <div class="section-title">Điều 3. Quy chuẩn kỹ thuật bố trí phím bấm POS (Phòng IT thi hành)</div>
           <div class="content-block">
-            <strong>3.1. Thư mục hiển thị phím:</strong> Thư mục Folder ${folderLabel}<br/>
-            <strong>3.2. Cấu hình diện mạo phím bấm:</strong><br/>
-            <div class="pos-button-preview">
-              🎨 ${promo.name || 'Phím bấm POS'}
-            </div><br/>
-            - Màu phím: <code>${promo.background || '#ffffff'}</code><br/>
-            - Viền: <code>${promo.border || '1px solid #ddd'}</code><br/>
-            - Màu chữ: <code>${promo.color || '#333333'}</code><br/>
-            - Biểu tượng Icon: <code>${promo.icon || 'Gift'}</code>
+              <strong>3.1. Thư mục hiển thị phím:</strong> Thư mục Folder ${escapeHtml(folderLabel)}<br/>
+              <strong>3.2. Cấu hình diện mạo phím bấm:</strong><br/>
+              <div class="pos-button-preview">
+                🎨 ${escapeHtml(promo.name || 'Phím bấm POS')}
+              </div><br/>
+              - Màu phím: <code>${escapeHtml(promo.background || '#ffffff')}</code><br/>
+              - Viền: <code>${escapeHtml(promo.border || '1px solid #ddd')}</code><br/>
+              - Màu chữ: <code>${escapeHtml(promo.color || '#333333')}</code><br/>
+              - Biểu tượng Icon: <code>${escapeHtml(promo.icon || 'Gift')}</code>
           </div>
 
           <div class="section-title">Điều 4. Điều khoản thi hành</div>
@@ -1275,22 +1262,19 @@ export default function Promotions() {
               </td>
               <td>
                 <strong>ĐẠI DIỆN BAN GIÁM ĐỐC</strong><br/>
-                <span style="font-size: 11px; font-style: italic;">(Đã ký thông qua Token điện tử)</span>
+                <span style="font-size: 11px; font-style: italic;">(Đã ký điện tử)</span>
                 <div style="margin-top: 60px; font-weight: bold; color: red;">ĐÃ PHÊ DUYỆT</div>
                 <div style="font-size: 11px; color: #555;">Trần Quốc Bảo - CEO</div>
               </td>
             </tr>
           </table>
 
-          <script>
-            window.onload = function() {
-              window.print();
-            }
-          </script>
         </body>
       </html>
     `);
     printWindow.document.close();
+    // In từ opener (không nhúng <script> vào document con).
+    setTimeout(() => { printWindow.focus(); printWindow.print(); }, 250);
   };
 
   const handleTriggerFlowAnimation = () => {

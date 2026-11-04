@@ -1,8 +1,8 @@
-import React from 'react';
-import { Tag, Typography, Tooltip, Dropdown, MenuProps, Button, App } from 'antd';
+import React, { useState } from 'react';
+import { Dropdown, MenuProps, Button, App } from 'antd';
 import {
-  EyeOutlined, DeleteOutlined, DownloadOutlined, MoreOutlined,
-  CopyOutlined, SyncOutlined, FileExcelOutlined, QrcodeOutlined
+  EyeOutlined, DeleteOutlined,
+  CopyOutlined, SyncOutlined, FileExcelOutlined, QrcodeOutlined, MoreOutlined
 } from '@ant-design/icons';
 import { StockItemDto } from '../../dtos/ProductDto';
 import { message } from '../../services/toastMessage';
@@ -13,8 +13,6 @@ import {
   SALES_PRODUCTS_DELETE,
 } from '../../constants/accessControl';
 
-const { Text } = Typography;
-
 export const fmtMoney = (val: number) => `${(Number(val) || 0).toLocaleString('vi-VN')} ₫`;
 export const fmtQty = (val: number | null | undefined) => (val === null || val === undefined ? '—' : Number(val).toLocaleString('vi-VN'));
 
@@ -24,15 +22,103 @@ export interface UseProductColumnsProps {
   handleExportRowCsv: (record: StockItemDto) => void;
   setItems: React.Dispatch<React.SetStateAction<StockItemDto[]>>;
   setTotalCount: React.Dispatch<React.SetStateAction<number>>;
+  modal: ReturnType<typeof App.useApp>['modal'];
   i18n: any;
 }
 
+interface ProductActionCellProps {
+  record: StockItemDto;
+  productsUiAccess: Record<string, boolean>;
+  openDetail: (record: StockItemDto) => void;
+  handleExportRowCsv: (record: StockItemDto) => void;
+  setItems: React.Dispatch<React.SetStateAction<StockItemDto[]>>;
+  setTotalCount: React.Dispatch<React.SetStateAction<number>>;
+  modal: ReturnType<typeof App.useApp>['modal'];
+  i18n: any;
+}
+
+const ProductActionCell: React.FC<ProductActionCellProps> = React.memo(({
+  record,
+  productsUiAccess,
+  openDetail,
+  handleExportRowCsv,
+  setItems,
+  setTotalCount,
+  modal,
+  i18n,
+}) => {
+  const [open, setOpen] = useState(false);
+
+  const handleMenuClick = ({ key }: { key: string }) => {
+    setOpen(false);
+    if (key === 'view') {
+      openDetail(record);
+    } else if (key === 'sync_sap') {
+      message.success(i18n.t('sp_sync_sent', { id: record.maHH }));
+    } else if (key === 'copy_row') {
+      navigator.clipboard.writeText(JSON.stringify(record, null, 2));
+      message.success(i18n.t('sp_row_copied', { id: record.maHH }));
+    } else if (key === 'export_excel') {
+      handleExportRowCsv(record);
+    } else if (key === 'delete') {
+      modal.confirm({
+        title: i18n.t('sp_delete_title', { id: record.maHH }),
+        content: i18n.t('sp_delete_content'),
+        okText: getFunctionTitleByCode(SALES_PRODUCTS_DELETE, i18n.t('delete'), i18n.language),
+        okType: 'danger',
+        cancelText: i18n.t('cancel'),
+        onOk() {
+          setItems(prev => prev.filter(p => p.key !== record.key));
+          setTotalCount(prev => Math.max(0, prev - 1));
+          message.success(i18n.t('sp_deleted', { id: record.maHH }));
+        }
+      });
+    }
+  };
+
+  if (!open) {
+    return (
+      <Button
+        type="text"
+        shape="circle"
+        icon={<MoreOutlined className="text-slate-600" />}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(true);
+        }}
+      />
+    );
+  }
+
+  const menuItems: MenuProps['items'] = [
+    productsUiAccess[SALES_PRODUCTS_DETAIL] && { key: 'view', label: getFunctionTitleByCode(SALES_PRODUCTS_DETAIL, i18n.t('otm_menu_view'), i18n.language), icon: <EyeOutlined className="text-blue-600" /> },
+    productsUiAccess[SALES_PRODUCTS_SYNC_SAP] && { key: 'sync_sap', label: getFunctionTitleByCode(SALES_PRODUCTS_SYNC_SAP, i18n.t('otm_menu_sync_sap'), i18n.language), icon: <SyncOutlined className="text-emerald-600" /> },
+    productsUiAccess[SALES_PRODUCTS_TABLE_COPY] && { key: 'copy_row', label: getFunctionTitleByCode(SALES_PRODUCTS_TABLE_COPY, i18n.t('otm_menu_copy'), i18n.language), icon: <CopyOutlined className="text-emerald-600" /> },
+    productsUiAccess[SALES_PRODUCTS_TABLE_EXPORT] && { key: 'export_excel', label: getFunctionTitleByCode(SALES_PRODUCTS_TABLE_EXPORT, i18n.t('sp_menu_export'), i18n.language), icon: <FileExcelOutlined className="text-emerald-700" /> },
+    { type: 'divider' },
+    productsUiAccess[SALES_PRODUCTS_DELETE] && { key: 'delete', label: getFunctionTitleByCode(SALES_PRODUCTS_DELETE, i18n.t('delete'), i18n.language), icon: <DeleteOutlined />, danger: true },
+  ].filter(Boolean) as MenuProps['items'];
+
+  return (
+    <Dropdown
+      open={open}
+      onOpenChange={setOpen}
+      menu={{ items: menuItems, onClick: handleMenuClick }}
+      trigger={['click']}
+      placement="bottomRight"
+      getPopupContainer={() => document.body}
+      classNames={{ root: "smart-table-action-dropdown" }}
+      styles={{ root: { zIndex: 1200, maxHeight: 'min(280px, calc(100vh - 24px))', overflowY: 'auto' } }}
+    >
+      <Button type="text" shape="circle" icon={<MoreOutlined className="text-slate-600" />} />
+    </Dropdown>
+  );
+});
+
 export const useProductColumns = ({
   productsUiAccess, openDetail, handleExportRowCsv,
-  setItems, setTotalCount, i18n
+  setItems, setTotalCount, modal, i18n
 }: UseProductColumnsProps) => {
-  const { modal } = App.useApp();
-
   return [
     {
       title: i18n.t('sp_col_site'),
@@ -65,8 +151,8 @@ export const useProductColumns = ({
               {text}
             </a>
             {productsUiAccess[SALES_PRODUCTS_TABLE_COPY] && (
-            <Tooltip title={i18n.t('sp_copy_sku_tip')}>
               <CopyOutlined
+                title={i18n.t('sp_copy_sku_tip')}
                 className="cursor-pointer text-slate-400 hover:text-blue-600 text-[10px] shrink-0"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -74,15 +160,14 @@ export const useProductColumns = ({
                   message.success(i18n.t('sp_copied_sku', { code: record.maHH }));
                 }}
               />
-            </Tooltip>
             )}
           </div>
           <div className="flex items-center justify-center gap-1 text-[11px] font-mono text-slate-500">
             <QrcodeOutlined className="text-slate-400" />
             <span className="truncate">{record.maBC}</span>
             {productsUiAccess[SALES_PRODUCTS_TABLE_COPY] && (
-            <Tooltip title={i18n.t('sp_copy_bc_tip')}>
               <CopyOutlined
+                title={i18n.t('sp_copy_bc_tip')}
                 className="cursor-pointer text-slate-400 hover:text-blue-600 text-[10px]"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -90,7 +175,6 @@ export const useProductColumns = ({
                   message.success(i18n.t('sp_copied_bc', { code: record.maBC }));
                 }}
               />
-            </Tooltip>
             )}
           </div>
         </div>
@@ -123,7 +207,11 @@ export const useProductColumns = ({
       render: (val: number, record: StockItemDto) => (
         <div className="space-y-1 text-center">
           <div className="font-mono font-bold text-xs text-slate-800">{fmtQty(val)} {record.tenDVT}</div>
-          {(val ?? 0) < 2 && <Tag color="warning" className="m-0 text-[10px]">{i18n.t('sp_low_stock')}</Tag>}
+          {(val ?? 0) < 2 && (
+            <span className="inline-block px-1.5 py-0.2 rounded text-[10px] bg-amber-50 text-amber-700 border border-amber-200 font-medium leading-none">
+              {i18n.t('sp_low_stock')}
+            </span>
+          )}
         </div>
       )
     },
@@ -146,7 +234,7 @@ export const useProductColumns = ({
       align: 'center' as const,
       sorter: (a: StockItemDto, b: StockItemDto) => a.donGia - b.donGia,
       render: (val: number) => (
-        <Text strong className="text-blue-600 text-xs font-mono">{fmtMoney(val)}</Text>
+        <span className="font-bold text-blue-600 text-xs font-mono">{fmtMoney(val)}</span>
       )
     },
     {
@@ -155,55 +243,18 @@ export const useProductColumns = ({
       width: 90,
       align: 'center' as const,
       fixed: 'right' as const,
-      render: (_: any, record: StockItemDto) => {
-        const handleMenuClick = ({ key }: { key: string }) => {
-          if (key === 'view') {
-            openDetail(record);
-          } else if (key === 'sync_sap') {
-            message.success(i18n.t('sp_sync_sent', { id: record.maHH }));
-          } else if (key === 'copy_row') {
-            navigator.clipboard.writeText(JSON.stringify(record, null, 2));
-            message.success(i18n.t('sp_row_copied', { id: record.maHH }));
-          } else if (key === 'export_excel') {
-            handleExportRowCsv(record);
-          } else if (key === 'delete') {
-            modal.confirm({
-              title: i18n.t('sp_delete_title', { id: record.maHH }),
-              content: i18n.t('sp_delete_content'),
-              okText: getFunctionTitleByCode(SALES_PRODUCTS_DELETE, i18n.t('delete'), i18n.language),
-              okType: 'danger',
-              cancelText: i18n.t('cancel'),
-              onOk() {
-                setItems(prev => prev.filter(p => p.key !== record.key));
-                setTotalCount(prev => Math.max(0, prev - 1));
-                message.success(i18n.t('sp_deleted', { id: record.maHH }));
-              }
-            });
-          }
-        };
-
-        const menuItems: MenuProps['items'] = [
-          productsUiAccess[SALES_PRODUCTS_DETAIL] && { key: 'view', label: getFunctionTitleByCode(SALES_PRODUCTS_DETAIL, i18n.t('otm_menu_view'), i18n.language), icon: <EyeOutlined className="text-blue-600" /> },
-          productsUiAccess[SALES_PRODUCTS_SYNC_SAP] && { key: 'sync_sap', label: getFunctionTitleByCode(SALES_PRODUCTS_SYNC_SAP, i18n.t('otm_menu_sync_sap'), i18n.language), icon: <SyncOutlined className="text-emerald-600" /> },
-          productsUiAccess[SALES_PRODUCTS_TABLE_COPY] && { key: 'copy_row', label: getFunctionTitleByCode(SALES_PRODUCTS_TABLE_COPY, i18n.t('otm_menu_copy'), i18n.language), icon: <CopyOutlined className="text-emerald-600" /> },
-          productsUiAccess[SALES_PRODUCTS_TABLE_EXPORT] && { key: 'export_excel', label: getFunctionTitleByCode(SALES_PRODUCTS_TABLE_EXPORT, i18n.t('sp_menu_export'), i18n.language), icon: <FileExcelOutlined className="text-emerald-700" /> },
-          { type: 'divider' },
-          productsUiAccess[SALES_PRODUCTS_DELETE] && { key: 'delete', label: getFunctionTitleByCode(SALES_PRODUCTS_DELETE, i18n.t('delete'), i18n.language), icon: <DeleteOutlined />, danger: true },
-        ].filter(Boolean) as MenuProps['items'];
-
-        return (
-          <Dropdown
-            menu={{ items: menuItems, onClick: handleMenuClick }}
-            trigger={['click']}
-            placement="bottomRight"
-            getPopupContainer={() => document.body}
-            classNames={{ root: "smart-table-action-dropdown" }}
-            styles={{ root: { zIndex: 1200, maxHeight: 'min(280px, calc(100vh - 24px))', overflowY: 'auto' } }}
-          >
-            <Button type="text" shape="circle" icon={<MoreOutlined className="text-slate-600" />} />
-          </Dropdown>
-        );
-      }
+      render: (_: any, record: StockItemDto) => (
+        <ProductActionCell
+          record={record}
+          productsUiAccess={productsUiAccess}
+          openDetail={openDetail}
+          handleExportRowCsv={handleExportRowCsv}
+          setItems={setItems}
+          setTotalCount={setTotalCount}
+          modal={modal}
+          i18n={i18n}
+        />
+      )
     }
   ];
 };

@@ -22,11 +22,11 @@ import type { MenuProps } from 'antd';
 const { Title, Text } = Typography;
 
 import { SmartTable } from '../components/SmartTable';
-import { hasButtonPermission } from '../utils/accessControlPresets';
+import { getFunctionTitleByCode } from '../utils/accessControlPresets';
+import { useFunctionAccess } from '../components/FunctionGate';
 import { customerService } from '../services/customerService';
 import { CustomerResponseDto, CustomerRequestDto, CustomerMapper } from '../dtos/CustomerDto';
 import { message } from '../services/toastMessage';
-import { STORAGE_KEYS } from '../constants/storageKeys';
 
 export type CustomerRecord = CustomerResponseDto;
 
@@ -36,19 +36,7 @@ const Customers: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [form] = Form.useForm();
 
-  // Active User session from localStorage for phân quyền checks
-  const loggedUser = useMemo(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.PORTAL_SESSION);
-    return saved ? JSON.parse(saved) : null;
-  }, []);
-
-  const userRoles = useMemo(() => {
-    return loggedUser?.roles || [loggedUser?.role || 'user'];
-  }, [loggedUser]);
-
-  const canCreate = useMemo(() => {
-    return hasButtonPermission(loggedUser?.buttonPermissions, 'sales.customers.btn_create', userRoles);
-  }, [loggedUser, userRoles]);
+  const canCreate = useFunctionAccess('SALES_CUSTOMERS_CREATE');
   
   const [page, setPage] = useState(Number(searchParams.get('page')) || 1);
   const [pageSize, setPageSize] = useState(Number(searchParams.get('pageSize')) || 10);
@@ -263,7 +251,7 @@ const Customers: React.FC = () => {
       <Col xs={24} sm={12} md={8}>
         <motion.div whileHover={{ y: -5 }} transition={{ type: 'spring', stiffness: 300 }}>
           <Card variant="borderless" style={{ background: '#fff', borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-            <Space direction="vertical" size={0}>
+            <Space orientation="vertical" size={0}>
               <Text type="secondary">{t('total_customers')}</Text>
               <Title level={3} style={{ margin: '4px 0' }}>8,432</Title>
               <Text type="success">+12% from last month</Text>
@@ -274,7 +262,7 @@ const Customers: React.FC = () => {
       <Col xs={24} sm={12} md={8}>
         <motion.div whileHover={{ y: -5 }} transition={{ type: 'spring', stiffness: 300 }}>
           <Card variant="borderless" style={{ background: '#fff', borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-            <Space direction="vertical" size={0}>
+            <Space orientation="vertical" size={0}>
               <Text type="secondary">{t('active_users')}</Text>
               <Title level={3} style={{ margin: '4px 0' }}>5,210</Title>
               <Text type="warning">62% active rate</Text>
@@ -285,7 +273,7 @@ const Customers: React.FC = () => {
       <Col xs={24} sm={12} md={8}>
         <motion.div whileHover={{ y: -5 }} transition={{ type: 'spring', stiffness: 300 }}>
           <Card variant="borderless" style={{ background: '#fff', borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-            <Space direction="vertical" size={0}>
+            <Space orientation="vertical" size={0}>
               <Text type="secondary">New Customers (30d)</Text>
               <Title level={3} style={{ margin: '4px 0' }}>420</Title>
               <Text type="success">Average growth</Text>
@@ -331,7 +319,7 @@ const Customers: React.FC = () => {
                    message.success('Đang mở form Thêm khách hàng mới');
                  }}
                >
-                 {t('add_customer')}
+                 {getFunctionTitleByCode('SALES_CUSTOMERS_CREATE', t('add_customer'), i18n.language)}
                </Button>
              </Tooltip>
           </Space>
@@ -341,7 +329,7 @@ const Customers: React.FC = () => {
         onChange={handleTableChange}
         scroll={{ x: 1000, y: 600 }}
         pagination={{
-          position: ['bottomRight'],
+          placement: ['bottomEnd'],
           current: page,
           pageSize: pageSize,
           total: data.length,

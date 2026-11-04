@@ -40,7 +40,7 @@ interface SmartHeaderCellProps extends React.HTMLAttributes<any> {
     resizable?: boolean;
 }
   
-const SmartHeaderCell = (props: SmartHeaderCellProps) => {
+const InnerSortableHeaderCell = (props: SmartHeaderCellProps) => {
   const { onResize, width, id, resizable = true, children, ...restProps } = props;
 
   const {
@@ -100,6 +100,14 @@ const SmartHeaderCell = (props: SmartHeaderCellProps) => {
   );
 };
 
+const SmartHeaderCell = (props: SmartHeaderCellProps) => {
+  if (!props.id) {
+    const { onResize, width, id, resizable, ...rest } = props;
+    return <th {...rest} />;
+  }
+  return <InnerSortableHeaderCell {...props} />;
+};
+
 interface SortableRowProps extends React.HTMLAttributes<HTMLTableRowElement> {
   'data-row-key': string;
   children?: React.ReactNode;
@@ -131,7 +139,7 @@ const SortableRow = ({ children, ...props }: SortableRowProps) => {
   );
 };
 
-type SmartTableColumn<T> = ColumnType<T> & {
+export type SmartTableColumn<T> = ColumnType<T> & {
   searchable?: boolean;
   resizable?: boolean;
   searchFields?: ColumnType<T>['dataIndex'][];
@@ -182,7 +190,7 @@ export interface SmartTableProps<T> extends TableProps<T> {
   onBatchExport?: (keys: React.Key[], format: 'csv' | 'excel' | 'pdf') => void;
 }
 
-export function SmartTable<T extends { key?: React.Key }>(props: SmartTableProps<T>) {
+export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props: SmartTableProps<T>) {
   const { 
     columns: initialColumns, 
     extraActions, 
@@ -269,7 +277,7 @@ export function SmartTable<T extends { key?: React.Key }>(props: SmartTableProps
             <Badge count={selectedRowKeys.length} style={{ backgroundColor: '#1677ff' }} />
             <Typography.Text type="secondary" style={{ fontSize: 13 }}>{t('items_selected')}</Typography.Text>
           </Space>
-          <Divider type="vertical" />
+          <Divider orientation="vertical" />
           <Button 
             danger 
             icon={<DeleteOutlined />} 
@@ -478,24 +486,17 @@ export function SmartTable<T extends { key?: React.Key }>(props: SmartTableProps
       }
     : restProps.expandable;
 
-  const components = {
+  const isVirtual = Boolean(restProps.virtual);
+  const effectiveSticky = isVirtual ? false : restProps.sticky;
+  const effectiveExpandable = isVirtual ? undefined : tableExpandable;
+
+  const tableComponents = useMemo(() => ({
     header: {
-      cell: (cellProps: any) => {
-        const { id, onResize, width, children, ...rest } = cellProps;
-        if (!id) return <th {...cellProps} />;
-        return (
-          <SmartHeaderCell 
-            id={id} 
-            width={width} 
-            onResize={onResize} 
-            {...rest}
-          >
-            {children}
-          </SmartHeaderCell>
-        );
-      }
-    }
-  };
+      cell: SmartHeaderCell,
+    },
+    ...restProps.components,
+    body: !isVirtual && rowDraggable ? { row: SortableRow } : restProps.components?.body,
+  }), [isVirtual, rowDraggable, restProps.components]);
 
   const columnSelector = (
     <Popover
@@ -551,17 +552,15 @@ export function SmartTable<T extends { key?: React.Key }>(props: SmartTableProps
         >
           <Table
             {...restProps}
+            sticky={effectiveSticky}
+            expandable={effectiveExpandable}
             bordered
-            expandable={tableExpandable}
             locale={{
               emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có dữ liệu" />,
               ...restProps.locale,
             }}
-            components={{
-              ...components,
-              body: rowDraggable ? { row: SortableRow } : restProps.components?.body
-            }}
-            onRow={rowDraggable ? (record: any) => ({
+            components={tableComponents}
+            onRow={!isVirtual && rowDraggable ? (record: any) => ({
               'data-row-key': record.key,
             } as any) : restProps.onRow}
             columns={mergedColumns as any}

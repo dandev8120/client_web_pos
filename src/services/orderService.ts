@@ -1,13 +1,18 @@
-import { API_CONFIG } from '../api/config';
-import { getAxiosErrorMessage, httpClient } from '../api/httpClient';
+import { getAxiosErrorMessage } from '../api/httpClient';
 import { OrderRequestDto, OrderResponseDto, OrderMapper, OrderSearchPayloadRequest, OrderSearchPayloadDto } from '../dtos/OrderDto';
 import { DataType } from '../components/orders/orderTypes';
 import { OrderMapper as OrderHelperMapper, cleanSiteCode } from '../components/orders/orderHelpers';
 import { cleanPayload } from '../utils/cleanPayload';
 import seedOrderDetailsJson from '../seed/seedOrderDetails.json';
-import { ApiResponseError, createApiErrorResponse, extractErrorMessage, toApiResponseError } from '../api/response';
-
-export const API_BASE_URL = API_CONFIG.posHost;
+import { InvoiceRepresentationRequestDto } from '../dtos/InvoiceDto';
+import { extractErrorMessage, toApiResponseError } from '../api/response';
+import { receiptEndpoints, invoiceEndpoints } from '../api/endpoints';
+import { accessControlService } from './accessControlService';
+import {
+  SALES_ORDERS_LIST,
+  SALES_ORDERS_DETAIL,
+  SALES_ORDERS_TABLE_DOWNLOAD_VAT,
+} from '../constants/accessControl';
 
 export interface ReceiptSearchResponse {
   items: DataType[];
@@ -20,63 +25,27 @@ export class OrderService {
    * Flow 1: POST /api/receipts-center/summary-search
    */
   public async searchReceipts(payloadDto: OrderSearchPayloadDto): Promise<ReceiptSearchResponse> {
+    accessControlService.requireAccess(SALES_ORDERS_LIST);
     const cleanedPayload = cleanPayload(payloadDto as Record<string, unknown>);
-    const url = `/api/receipts-center/summary-search`;
 
-    let json: any = null;
-    try {
-      const response = await httpClient.post(url, cleanedPayload);
-      json = response.data;
-    } catch (err) {
-      const error = getAxiosErrorMessage(err, 'Lỗi phản hồi từ máy chủ API');
-      const message = extractErrorMessage(error.data) ?? error.message;
-      throw toApiResponseError({...error, message,});
-      //throw new Error(getAxiosErrorMessage(err, 'Lỗi phản hồi từ máy chủ API').message);
-    }
+    const result = await receiptEndpoints.search(cleanedPayload);
+    const json: any = result.data;
 
-    if (json && (json.success === false || json.isSuccess === false)) {
-      throw new Error(json.error || json.message || json.code || 'Tìm kiếm chứng từ thất bại từ máy chủ API');
+    if (!result.success || (json && (json.success === false || json.isSuccess === false))) {
+      const message = extractErrorMessage(json) ?? result.message ?? 'Tìm kiếm chứng từ thất bại từ máy chủ';
+      throw toApiResponseError({ ...result, success: false, data: json, message });
     }
 
     let rawItems: any[] = [];
     let totalCount = 0;
-
-    const extractTotal = (obj: any): number | null => {
-      if (!obj || typeof obj !== 'object') return null;
-      if (obj.totalItems !== undefined && obj.totalItems !== null) return Number(obj.totalItems);
-      if (obj.totalCount !== undefined && obj.totalCount !== null) return Number(obj.totalCount);
-      if (obj.total !== undefined && obj.total !== null) return Number(obj.total);
-      if (obj.count !== undefined && obj.count !== null) return Number(obj.count);
-      return null;
-    };
-
-    if (json) {
-      if (Array.isArray(json)) {
-        rawItems = json;
-        totalCount = json.length;
-      } else if (Array.isArray(json.data)) {
-        rawItems = json.data;
-        totalCount = extractTotal(json) ?? extractTotal(json.data) ?? json.data.length;
-      } else if (json.data && Array.isArray(json.data.items)) {
-        rawItems = json.data.items;
-        totalCount = extractTotal(json.data) ?? extractTotal(json) ?? json.data.items.length;
-      } else if (Array.isArray(json.items)) {
-        rawItems = json.items;
-        totalCount = extractTotal(json) ?? extractTotal(json.data) ?? json.items.length;
-      } else if (json.data && typeof json.data === 'object') {
-        rawItems = [json.data];
-        totalCount = extractTotal(json) ?? extractTotal(json.data) ?? 1;
-      } else if (typeof json === 'object') {
-        rawItems = [json];
-        totalCount = extractTotal(json) ?? 1;
-      }
-    }
+    rawItems = json.data;
+    totalCount = json.totalItems;
 
     const items: DataType[] = rawItems.map((item, idx) => OrderHelperMapper.fromBackendJsonb(item, String(idx + 1)));
 
     return {
       items,
-      total: Number(totalCount || items.length),
+      total: totalCount,
       rawResponse: json,
     };
   }
@@ -124,6 +93,7 @@ export class OrderService {
    * Flow 2: GET /api/receipts-center/detail/{soCTu}/{maSite}?forceRefresh={forceRefresh}
    */
   public async getReceiptDetail(site: string, receipt: string, forceRefresh: boolean = false): Promise<DataType> {
+    accessControlService.requireAccess(SALES_ORDERS_DETAIL);
     const safeDecode = (val: string): string => {
       if (!val) return '';
       try {
@@ -144,27 +114,11 @@ export class OrderService {
     }
 
     const promise = (async () => {
-      const cleanSite = encodeURIComponent(normalizedSite);
       const cleanReceipt = encodeURIComponent(normalizedReceipt);
-      const query = `forceRefresh=${Boolean(forceRefresh)}`;
 
-      const primaryUrl = `/api/receipts-center/detail/${cleanSite}/${cleanReceipt}?${query}`;
-
-      let json: any = null;
-      let httpError: string | null = null;
-
-      try {
-        const response = await httpClient.get(primaryUrl);
-        json = response.data;
-      } catch (err: any) {
-        const errorResponse = getAxiosErrorMessage(err, 'Lỗi kết nối');
-        httpError = errorResponse.message;
-        json = err.response?.data || null;
-      }
-
-      if (json && (json.success === false || json.isSuccess === false)) {
-        httpError = json.message || json.error || json.code || httpError || 'API detail returned unsuccessful response';
-      }
+      const result = await receiptEndpoints.getDetail(normalizedSite, normalizedReceipt, forceRefresh);
+      const json: any = result.data ?? null;
+      const httpError: string | null = result.success ? null : result.message;
 
       const rawDetail = this.extractReceiptDetailPayload(json, normalizedReceipt);
       if (rawDetail) {
@@ -183,7 +137,7 @@ export class OrderService {
         return OrderHelperMapper.fromBackendJsonb(seedMatch, `detail-${cleanReceipt}`);
       }
 
-      const errReason = json?.message || json?.error || json?.code || httpError || `Không tìm thấy Biên Nhận ${normalizedReceipt}`;
+      const errReason = json?.message || json?.error || json?.code || httpError || `Không tìm thấy biên nhận ${normalizedReceipt}`;
       throw new Error(String(errReason));
     })();
 
@@ -214,6 +168,30 @@ export class OrderService {
     };
   }
 
+  public createOrder(requestDto: OrderRequestDto): OrderResponseDto {
+    return OrderMapper.fromRequestDto(requestDto);
+  }
+
+  /**
+   * Flow: POST {sfHost}/api/v2/invoice/getinvoicerepresentationtofile
+   * Response: File (PDF binary) with Content-Disposition header
+   */
+  public async downLoadVAT(siteNo: string, receiptNo: string): Promise<{ blob: Blob; fileName: string }> {
+    accessControlService.requireAccess(SALES_ORDERS_TABLE_DOWNLOAD_VAT);
+    const payload: InvoiceRepresentationRequestDto = { siteNo, receiptNo };
+    try {
+      const result = await invoiceEndpoints.getRepresentationFile(payload);
+      if (!result.success || !result.data) {
+        throw new Error(result.message || 'Không tải được hóa đơn VAT');
+      }
+      const fileName = `invoice_${siteNo}_${receiptNo}.pdf`; // ponytail: original had broken single-quote template literal; fixed to real template
+      return { blob: result.data as Blob, fileName };
+    } catch (err: any) {
+      const axiosError = getAxiosErrorMessage(err, 'Lỗi kết nối API lấy hóa đơn VAT');
+      throw new Error(axiosError.message || 'Tải hóa đơn VAT thất bại');
+    }
+  }
+
   public getOrders(): OrderResponseDto[] {
     return [];
   }
@@ -222,10 +200,6 @@ export class OrderService {
 
   public getOrderByReceiptNo(receiptNo: string): OrderResponseDto | undefined {
     return undefined;
-  }
-
-  public createOrder(requestDto: OrderRequestDto): OrderResponseDto {
-    return OrderMapper.fromRequestDto(requestDto);
   }
 
   public deleteOrder(receiptNo: string): boolean {

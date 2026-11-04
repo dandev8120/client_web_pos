@@ -1,11 +1,14 @@
 import axios, { AxiosError, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
 import { APP_VERSION } from '../generated/version';
+import type { AppConfigDto } from '../dtos/AppConfigDto';
+import { STORAGE_KEYS } from '../constants/storageKeys';
 import { TOKEN_STORAGE_KEY } from '../services/authStorage';
 import { API_CONFIG } from './config';
 import { ApiResponse } from './response';
 
-export const CLIENT_APP_NAME = 'POS-CENTER-BITIS';
-export const CSRF_COOKIE_NAME = 'POS_PORTAL_CSRF_TOKEN';
+export const CLIENT_APP_NAME = 'POS-CLIENT-APP';
+const AUDIT_EVENT = 'pos:audit-http';
+export const CSRF_COOKIE_NAME = 'csrf_token';
 export const CSRF_HEADER_NAME = 'X-CSRF-Token';
 
 const UNSAFE_METHODS = new Set(['post', 'put', 'patch', 'delete']);
@@ -13,6 +16,14 @@ const UNSAFE_METHODS = new Set(['post', 'put', 'patch', 'delete']);
 function getStoredToken() {
   if (typeof window === 'undefined') return '';
   return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+}
+
+function getIssuedDeviceId() {
+  if (typeof window === 'undefined') return '';
+  try {
+    const config = JSON.parse(localStorage.getItem(STORAGE_KEYS.APP_CONFIG) || 'null') as AppConfigDto | null;
+    return typeof config?.deviceId === 'string' ? config.deviceId.trim() : '';
+  } catch { return ''; }
 }
 
 function setHeader(config: InternalAxiosRequestConfig, key: string, value: string) {
@@ -95,13 +106,14 @@ export function getDefaultHeaders() {
     'Content-Type': 'application/json',
     'X-Requested-With': 'XMLHttpRequest',
     'X-Client-App': CLIENT_APP_NAME,
-    'X-Client-Version': APP_VERSION.fullDisplay || APP_VERSION.display,
-    'ngrok-skip-browser-warning': 'true',
+    'X-Client-Version': APP_VERSION.display,
   };
 
   const token = getStoredToken();
   if (token) {
     headers.Authorization = `Bearer ${token}`;
+    const deviceId = getIssuedDeviceId();
+    if (deviceId) headers['X-Device-Id'] = deviceId;
   }
 
   return headers;
@@ -122,11 +134,55 @@ export function createHttpClient(config: AxiosRequestConfig = {}) {
 
   client.interceptors.request.use(async (requestConfig) => {
     Object.entries(getDefaultHeaders()).forEach(([key, value]) => {
+      // FormData phải để browser tự sinh Content-Type kèm boundary của
+      // multipart; ép application/json sẽ khiến BE không đọc được file.
+      if (key === 'Content-Type' && typeof FormData !== 'undefined' && requestConfig.data instanceof FormData) {
+        return;
+      }
       setHeader(requestConfig, key, value);
     });
     await attachCsrfHeader(requestConfig);
+    const traceId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `trace-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    (requestConfig as any).__auditTraceId = traceId;
+    (requestConfig as any).__auditStartedAt = performance.now();
+    setHeader(requestConfig, 'X-Request-Id', traceId);
     return requestConfig;
   });
+
+  client.interceptors.response.use(
+    response => {
+      window.dispatchEvent(new CustomEvent(AUDIT_EVENT, { detail: {
+        traceId: (response.config as any).__auditTraceId,
+        startedAt: (response.config as any).__auditStartedAt,
+        method: response.config.method || 'get',
+        url: response.config.url || '',
+        baseURL: response.config.baseURL,
+        requestBody: response.config.data,
+        status: response.status,
+        body: response.data,
+      } }));
+      return response;
+    },
+    error => {
+      const requestConfig = error?.config;
+      if (requestConfig && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(AUDIT_EVENT, { detail: {
+          traceId: requestConfig.__auditTraceId,
+          startedAt: requestConfig.__auditStartedAt,
+          method: requestConfig.method || 'get',
+          url: requestConfig.url || '',
+          baseURL: requestConfig.baseURL,
+          requestBody: requestConfig.data,
+          status: error.response?.status || 0,
+          body: error.response?.data,
+          error: error.message || 'Network Failure',
+        } }));
+      }
+      return Promise.reject(error);
+    }
+  );
 
   return client;
 }

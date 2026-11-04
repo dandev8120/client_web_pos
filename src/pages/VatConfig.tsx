@@ -1,53 +1,124 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Typography, Switch, Table, Input, Checkbox, Button, App, Row, Col, Tabs, Space, Divider, Alert, Tooltip, Badge, Modal, Form, Select } from 'antd';
-import { SaveOutlined, ReloadOutlined, EyeOutlined, InfoCircleOutlined, SafetyCertificateOutlined, BuildOutlined, UserOutlined, SettingOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
+import { useSearchParams, Navigate } from 'react-router-dom';
+import { Card, Typography, Switch, Table, Input, Checkbox, Button, App, Row, Col, Tabs, Space, Divider, Alert, Tooltip, Badge, Modal, Form, Select, Dropdown } from 'antd';
+import { SaveOutlined, ReloadOutlined, EyeOutlined, InfoCircleOutlined, SafetyCertificateOutlined, BuildOutlined, UserOutlined, SettingOutlined, PlusOutlined, DeleteOutlined, CodeOutlined, CopyOutlined, UpOutlined, DownOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, ShopOutlined, HomeOutlined, FileTextOutlined } from '@ant-design/icons';
 import { motion } from 'motion/react';
+import { useTranslation } from 'react-i18next';
 import PageContainer from '../components/PageContainer';
-import seedVatJson from '../seed/seedVat.json';
-import { VatFormConfigDto, VatFormFieldDto, VatTypeConfigDto, VatInvoiceMapper } from '../dtos/VatDto';
+import { errorPath } from './error/ErrorPages';
+import { VatFormConfigDto, VatFormFieldDto, VatTypeConfigDto } from '../dtos/VatDto';
 import { vatService } from '../services/vatService';
+import { vatRegistrationService } from '../services/vatRegistrationService';
 import { message } from '../services/toastMessage';
-import { DataSectionSkeleton } from '../components/DataSectionSkeleton';
-import { useDelayedLoading } from '../hooks/useDelayedLoading';
+import { useFunctionAccessSet } from '../components/FunctionGate';
+import {
+  SYSTEM_VAT_CONFIG_VIEW,
+  SYSTEM_VAT_CONFIG_SAVE,
+  SYSTEM_VAT_CONFIG_CREATE,
+  SYSTEM_VAT_CONFIG_EDIT,
+  SYSTEM_VAT_CONFIG_DELETE,
+  SYSTEM_VAT_CONFIG_TAB_ENTERPRISE,
+  SYSTEM_VAT_CONFIG_TAB_PERSONAL,
+  SYSTEM_VAT_CONFIG_PREVIEW,
+} from '../constants/accessControl';
 
 const { Title, Text, Paragraph } = Typography;
 
 type FieldConfig = VatFormFieldDto;
 
-const defaultState: VatFormConfigDto = VatInvoiceMapper.toFormConfigDto(seedVatJson.vatFormConfig);
+// Slug loại đối tượng: chữ thường, số, gạch ngang, tối đa 50 ký tự (khớp BE).
+const TYPE_KEY_RE = /^[a-z0-9-]{1,50}$/;
+const normalizeTypeKey = (v: string) => (v || '').trim().toLowerCase();
+
+const emptyState: VatFormConfigDto = { types: [] };
+
+const typeIcon = (key: string) => {
+  if (key === 'enterprise') return <BuildOutlined />;
+  if (key === 'individual') return <UserOutlined />;
+  if (key === 'household') return <HomeOutlined />;
+  return <FileTextOutlined />;
+};
 
 export default function VatConfig() {
+  const { t } = useTranslation();
   const { modal } = App.useApp();
   const [loading, setLoading] = useState<boolean>(true);
-  const showConfigSkeleton = useDelayedLoading(loading, 400);
   const [saving, setSaving] = useState<boolean>(false);
-  const [config, setConfig] = useState<VatFormConfigDto>(defaultState);
+  const [config, setConfig] = useState<VatFormConfigDto>(emptyState);
   const [activeTab, setActiveTab] = useState<string>('enterprise');
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Chọn tab + đồng bộ ?tab= lên URL (BE vatformtypes.type tự mapping qua key).
+  const selectTab = (key: string) => {
+    setActiveTab(key);
+    setSearchParams({ tab: key }, { replace: true });
+  };
   const [previewMode, setPreviewMode] = useState<'ui' | 'json'>('ui');
+  const [isJsonbOpen, setIsJsonbOpen] = useState(true);
+  // Ngôn ngữ xem trước mock UI — render đúng 1:1 như trang public (?lang=en)
+  const [previewLang, setPreviewLang] = useState<'vi' | 'en'>('vi');
+  const pvLabel = (v: string, en?: string) => (previewLang === 'en' ? (en || v) : v);
+  const formatPreviewTitle = (title?: string, titleEn?: string): string => {
+    const prefix = previewLang === 'en' ? t('vat_config_form_title_prefix_en') : t('vat_config_form_title_prefix_vi');
+    const name = ((previewLang === 'en' ? (titleEn || title) : title) || '').trim();
+    if (!name) return prefix;
+    const low = name.toLowerCase();
+    if (low === prefix.toLowerCase() || low.startsWith(prefix.toLowerCase() + ' ')) return name;
+    return `${prefix} ${name}`;
+  };
 
-  // Modal import JSONB state
-  const [isImportJsonModalOpen, setIsImportJsonModalOpen] = useState(false);
-  const [rawJsonInput, setRawJsonInput] = useState('');
+  // Số dòng thêm 1 lần ở footer bảng (trống = 1 dòng, tối đa 10) — theo mẫu Cấu hình máy in.
+  const [addCount, setAddCount] = useState('');
 
-  // Modal states for adding fields
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [addTargetType, setAddTargetType] = useState<'individual' | 'enterprise'>('enterprise');
-  const [addForm] = Form.useForm();
+  // Modal thêm loại đối tượng mới (Hộ kinh doanh, ...)
+  const [isAddTypeOpen, setIsAddTypeOpen] = useState(false);
+  const [addTypeForm] = Form.useForm();
 
-  // Modal states for configuring select options
-  const [isOptionsModalOpen, setIsOptionsModalOpen] = useState(false);
-  const [optionsTargetType, setOptionsTargetType] = useState<'individual' | 'enterprise'>('enterprise');
-  const [editingFieldKey, setEditingFieldKey] = useState<string>('');
-  const [optionsForm] = Form.useForm();
+
+  const vatAccess = useFunctionAccessSet([
+    SYSTEM_VAT_CONFIG_VIEW,
+    SYSTEM_VAT_CONFIG_SAVE,
+    SYSTEM_VAT_CONFIG_CREATE,
+    SYSTEM_VAT_CONFIG_EDIT,
+    SYSTEM_VAT_CONFIG_DELETE,
+    SYSTEM_VAT_CONFIG_TAB_ENTERPRISE,
+    SYSTEM_VAT_CONFIG_TAB_PERSONAL,
+    SYSTEM_VAT_CONFIG_PREVIEW,
+  ]);
+  const canSave = vatAccess[SYSTEM_VAT_CONFIG_SAVE];
+  const canAddField = vatAccess[SYSTEM_VAT_CONFIG_CREATE];
+  const canEditField = vatAccess[SYSTEM_VAT_CONFIG_EDIT];
+  const canDeleteField = vatAccess[SYSTEM_VAT_CONFIG_DELETE];
+  const canTabEnterprise = vatAccess[SYSTEM_VAT_CONFIG_TAB_ENTERPRISE];
+  const canTabPersonal = vatAccess[SYSTEM_VAT_CONFIG_TAB_PERSONAL];
+  const canPreview = vatAccess[SYSTEM_VAT_CONFIG_PREVIEW];
+  const canView = vatAccess[SYSTEM_VAT_CONFIG_VIEW];
+
+  // Quyền xem từng tab: 2 loại legacy giữ gate cũ; loại mới chỉ cần quyền VIEW trang.
+  const canViewType = (typeKey: string) =>
+    typeKey === 'enterprise' ? canTabEnterprise
+    : typeKey === 'individual' ? canTabPersonal
+    : canView;
+
+  const getType = (typeKey: string): VatTypeConfigDto | undefined =>
+    (config.types || []).find(t => t.type === typeKey);
+  const typeDisplayName = (t?: VatTypeConfigDto) => t?.title?.trim() || t?.type || '?';
+  const viewableTypes = (config.types || []).filter(t => canViewType(t.type));
+  const enabledTypes = (config.types || []).filter(t => t.enabled);
 
   // Load configuration on mount
   const loadConfig = async () => {
     setLoading(true);
     try {
-      setConfig(vatService.getConfig());
+      const next = await vatService.getConfig();
+      setConfig(next);
+      const keys = (next.types || []).map(t => t.type);
+      const qpTab = searchParams.get('tab');
+      const pick = (qpTab && keys.includes(qpTab)) ? qpTab : (keys[0] || '');
+      setActiveTab(pick);
+      if (pick) setSearchParams({ tab: pick }, { replace: true });
     } catch (err: any) {
-      console.error("Error loading VAT config:", err);
-      message.error("Không thể tải cấu hình hóa đơn VAT.");
+      console.error(t('vat_config_error_loading'), err);
+      message.error(err?.message || err?.response?.data?.message || t('vat_config_error_loading_fallback'));
     } finally {
       setLoading(false);
     }
@@ -57,313 +128,518 @@ export default function VatConfig() {
     loadConfig();
   }, []);
 
-  // Save config back to the backend
+  // Active tab đang trỏ tới type đã bị xóa/không có quyền → chuyển về tab đầu xem được.
+  useEffect(() => {
+    if (loading) return;
+    if (!viewableTypes.some(t => t.type === activeTab) && viewableTypes.length > 0) {
+      setActiveTab(viewableTypes[0].type);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, config.types?.length, activeTab]);
+
+  // Save config back to the backend.
+  // Mọi thông tin cấu hình bắt buộc song ngữ Việt/Anh — thiếu thì chặn lưu.
+  const validateBilingual = (): string[] => {
+    const issues: string[] = [];
+    (config.types || []).forEach(cfg => {
+      if (!cfg.enabled) return;
+      const typeName = typeDisplayName(cfg);
+      if (!cfg.title?.trim()) issues.push(t('vat_config_validation_missing_title_vi', { typeName }));
+      if (!cfg.titleEn?.trim()) issues.push(t('vat_config_validation_missing_title_en', { typeName }));
+      const seenKeys = new Set<string>();
+      (cfg.fields || []).forEach((f, idx) => {
+        const at = `#${idx + 1}`;
+        if (!f.key?.trim()) {
+          issues.push(t('vat_config_validation_missing_key', { typeName, at }));
+        } else if (seenKeys.has(f.key.trim())) {
+          issues.push(t('vat_config_validation_duplicate_key', { typeName, key: f.key }));
+        } else {
+          seenKeys.add(f.key.trim());
+        }
+        if (!f.enabled) return;
+        if (!f.label?.trim()) issues.push(t('vat_config_validation_missing_label_vi', { typeName, key: f.key || '?' }));
+        if (!f.labelEn?.trim()) issues.push(t('vat_config_validation_missing_label_en', { typeName, key: f.key || '?' }));
+      });
+    });
+    if (enabledTypes.length === 0) issues.push(t('vat_config_validation_no_enabled_type'));
+    return issues;
+  };
+
   const saveConfig = async () => {
+    const issues = validateBilingual();
+    if (issues.length > 0) {
+      modal.error({
+        title: t('vat_config_modal_incomplete_bilingual_title'),
+        content: (
+          <div className="max-h-[40vh] overflow-auto">
+            <p className="text-xs text-slate-500">{t('vat_config_modal_incomplete_bilingual_desc')}</p>
+            <ul className="text-xs text-slate-700 list-disc pl-5 space-y-1">
+              {issues.map((msg, i) => <li key={i}>{msg}</li>)}
+            </ul>
+          </div>
+        ),
+        width: 520,
+      });
+      return;
+    }
     setSaving(true);
     try {
-      const savedConfig = vatService.updateConfig(config);
+      const payload: VatFormConfigDto = {
+        types: (config.types || []).map((t, i) => ({ ...t, sortOrder: i + 1 })),
+      };
+      const savedConfig = await vatService.saveConfig(payload);
       setConfig(savedConfig);
+      const keys = (savedConfig.types || []).map(t => t.type);
+      selectTab(keys.includes(activeTab) ? activeTab : (keys[0] || ''));
       if (savedConfig) {
         const jsonbSize = (JSON.stringify(savedConfig).length / 1024).toFixed(2);
         message.success({
-          title: "Lưu Cấu Hình JSONB Thành Công!",
-          description: `Toàn bộ khối dữ liệu cấu hình (${jsonbSize} KB) đã được cập nhật qua VatService.`,
+          title: t('vat_config_save_success_title'),
+          description: t('vat_config_save_success_desc', { jsonbSize }),
           duration: 4.5
         });
       }
     } catch (err: any) {
-      console.error("Error saving VAT config:", err);
-      message.error("Không thể lưu cấu hình VAT.");
+      console.error(t('vat_config_error_saving'), err);
+      message.error(err?.message || t('vat_config_error_saving_fallback'));
     } finally {
       setSaving(false);
     }
   };
 
-  // Helper to import JSONB
-  const handleImportJson = () => {
-    try {
-      const parsed = JSON.parse(rawJsonInput);
-      if (parsed && typeof parsed === 'object' && (parsed.individual || parsed.enterprise)) {
-        setConfig(parsed);
-        setIsImportJsonModalOpen(false);
-        setRawJsonInput('');
-        message.success('Đã nhập dữ liệu JSONB thành công! Nhấn "Lưu Cấu Hình" để lưu vào Database.');
-      } else {
-        message.error('Cấu trúc JSONB không đúng định dạng. Cần chứa đối tượng "individual" hoặc "enterprise".');
-      }
-    } catch (err) {
-      message.error('Cú pháp JSON không hợp lệ! Vui lòng kiểm tra lại dấu ngoặc và phẩy.');
+
+  // Cập nhật 1 loại đối tượng (header: enabled/title/titleEn...)
+  const patchType = (typeKey: string, patch: Partial<VatTypeConfigDto>) => {
+    setConfig(prev => ({
+      ...prev,
+      types: (prev.types || []).map(t => (t.type === typeKey ? { ...t, ...patch } : t)),
+    }));
+  };
+
+  // Đổi vị trí tab (thứ tự hiển thị ngoài public = thứ tự mảng, sortOrder gán lúc lưu)
+  const handleMoveType = (typeKey: string, dir: -1 | 1) => {
+    const arr = [...(config.types || [])];
+    const i = arr.findIndex(t => t.type === typeKey);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    setConfig({ ...config, types: arr });
+  };
+
+  // Xóa loại đối tượng (soft-delete ở BE khi lưu; cần bấm Lưu cấu hình)
+  const confirmDeleteType = (typeKey: string) => {
+    if (!canDeleteField) {
+      message.warning(t('vat_config_no_permission_delete_type'));
+      return;
     }
+    if ((config.types || []).length <= 1) {
+      message.warning(t('vat_config_must_keep_one_type'));
+      return;
+    }
+    const target = getType(typeKey);
+    modal.confirm({
+      title: t('vat_config_confirm_delete_type_title'),
+      content: t('vat_config_confirm_delete_type_content', { name: typeDisplayName(target), typeKey }),
+      okText: t('vat_config_delete'),
+      cancelText: t('vat_config_cancel'),
+      okButtonProps: { danger: true },
+      onOk: () => {
+        const rest = (config.types || []).filter(t => t.type !== typeKey);
+        setConfig({ ...config, types: rest });
+        if (activeTab === typeKey) selectTab(rest[0]?.type || '');
+        message.success(t('vat_config_type_removed', { name: typeDisplayName(target) }));
+      }
+    });
   };
 
-  // Helper to update specific fields list
-  const handleFieldChange = (type: 'individual' | 'enterprise', key: string, param: keyof FieldConfig, value: any) => {
-    const updatedFields = config[type].fields.map(field => {
-      if (field.key === key) {
-        return { ...field, [param]: value };
-      }
-      return field;
-    });
-
-    setConfig({
-      ...config,
-      [type]: {
-        ...config[type],
-        fields: updatedFields
-      }
-    });
+  // Thêm loại đối tượng mới (VD: household — Hộ kinh doanh)
+  const handleAddTypeSubmit = (values: any) => {
+    const key = normalizeTypeKey(values.key);
+    if (!TYPE_KEY_RE.test(key)) {
+      message.error(t('vat_config_type_key_invalid'));
+      return;
+    }
+    if ((config.types || []).some(t => t.type === key)) {
+      message.error(t('vat_config_type_key_exists', { key }));
+      return;
+    }
+    const cloneFrom: string | undefined = values.cloneFrom || undefined;
+    const source = cloneFrom ? getType(cloneFrom) : undefined;
+    const newType: VatTypeConfigDto = {
+      type: key,
+      sortOrder: (config.types || []).length + 1,
+      enabled: values.enabled !== false,
+      title: values.title,
+      titleEn: values.titleEn,
+      fields: (source?.fields || []).map(f => ({ ...f, options: f.options?.map(o => ({ ...o })) })),
+    };
+    setConfig({ ...config, types: [...(config.types || []), newType] });
+    setIsAddTypeOpen(false);
+    selectTab(key);
+    message.success(t('vat_config_type_added', { name: values.title }));
   };
 
-  // Helper to update structural header details
-  const handleHeaderChange = (type: 'individual' | 'enterprise', param: keyof VatTypeConfigDto, value: any) => {
-    setConfig({
-      ...config,
-      [type]: {
-        ...config[type],
-        [param]: value
-      }
-    });
+
+  // Sửa field theo INDEX dòng (Mã trường sửa trực tiếp inline nên không match theo key được).
+  const handleFieldChange = (typeKey: string, index: number, param: keyof FieldConfig, value: any) => {
+    setConfig(prev => ({
+      ...prev,
+      types: (prev.types || []).map(t => (t.type === typeKey
+        ? { ...t, fields: (t.fields || []).map((f, i) => (i === index ? { ...f, [param]: value } : f)) }
+        : t)),
+    }));
+  };
+
+  // Thêm N dòng trống cuối bảng (ô trống = 1 dòng, tối đa 10) — không toast, chỉ báo khi Lưu.
+  const handleAddFields = (typeKey: string) => {
+    const n = Math.min(10, Math.max(1, parseInt(addCount, 10) || 1));
+    const blanks: FieldConfig[] = Array.from({ length: n }, () => ({
+      key: '',
+      label: '',
+      labelEn: '',
+      type: 'text',
+      required: false,
+      enabled: true,
+      placeholder: '',
+      placeholderEn: '',
+      defaultValue: '',
+      validation: undefined,
+    }));
+    setConfig(prev => ({
+      ...prev,
+      types: (prev.types || []).map(t => (t.type === typeKey
+        ? { ...t, fields: [...(t.fields || []), ...blanks] }
+        : t)),
+    }));
+    setAddCount('');
+  };
+
+  // Move field handler (sắp xếp vị trí sort)
+  const handleMoveField = (typeKey: string, index: number, dir: -1 | 1) => {
+    const type = getType(typeKey);
+    if (!type) return;
+    const fields = [...(type.fields || [])];
+    const j = index + dir;
+    if (index < 0 || j < 0 || j >= fields.length) return;
+    [fields[index], fields[j]] = [fields[j], fields[index]];
+    patchType(typeKey, { fields });
   };
 
   // Delete field handler
-  const handleDeleteField = (type: 'individual' | 'enterprise', key: string) => {
+  const handleDeleteField = (typeKey: string, index: number) => {
+    const key = getType(typeKey)?.fields?.[index]?.key || `#${index + 1}`;
     modal.confirm({
-      title: 'Xác nhận xóa trường',
-      content: `Bạn có chắc chắn muốn xóa trường "${key}" khỏi biểu mẫu? Thao tác này sẽ cập nhật giao diện ngay sau khi lưu cấu hình.`,
-      okText: 'Xóa',
-      cancelText: 'Hủy',
+      title: t('vat_config_confirm_delete_field_title'),
+      content: t('vat_config_confirm_delete_field_content', { key }),
+      okText: t('vat_config_delete'),
+      cancelText: t('vat_config_cancel'),
       okButtonProps: { danger: true },
       onOk: () => {
-        const updatedFields = config[type].fields.filter(field => field.key !== key);
-        setConfig({
-          ...config,
-          [type]: {
-            ...config[type],
-            fields: updatedFields
-          }
-        });
-        message.success(`Đã loại bỏ trường "${key}". Bấm "Lưu cấu hình" để lưu lại thay đổi.`);
+        const type = getType(typeKey);
+        patchType(typeKey, { fields: (type?.fields || []).filter((_, i) => i !== index) });
+        message.success(t('vat_config_field_removed', { key }));
       }
     });
   };
 
-  // Open add field modal
-  const openAddFieldModal = (type: 'individual' | 'enterprise') => {
-    setAddTargetType(type);
-    setIsAddModalOpen(true);
-    setTimeout(() => {
-      addForm.resetFields();
-    }, 0);
-  };
 
-  // Handle Add Field Submit
-  const handleAddFieldSubmit = (values: any) => {
-    // Check if key already exists in either individual or enterprise
-    const keyExists = config[addTargetType].fields.some(f => f.key === values.key);
-    if (keyExists) {
-      message.error(`Mã trường "${values.key}" đã tồn tại! Vui lòng nhập mã khác.`);
-      return;
-    }
 
-    const newField: FieldConfig = {
-      key: values.key,
-      label: values.label,
-      type: values.type,
-      required: values.required || false,
-      enabled: values.enabled !== false,
-      placeholder: values.placeholder || '',
-      defaultValue: values.defaultValue || '',
-      options: values.type === 'select' ? parseOptionsRaw(values.optionsRaw) : undefined
-    };
-
-    setConfig({
-      ...config,
-      [addTargetType]: {
-        ...config[addTargetType],
-        fields: [...config[addTargetType].fields, newField]
-      }
-    });
-
-    setIsAddModalOpen(false);
-    message.success(`Đã thêm trường "${values.label}" thành công! Bấm "Lưu cấu hình" để lưu lại.`);
-  };
-
-  // Open options modal
-  const openOptionsModal = (type: 'individual' | 'enterprise', field: FieldConfig) => {
-    setOptionsTargetType(type);
-    setEditingFieldKey(field.key);
-
-    // Format options back to raw text key: label
-    const rawText = (field.options || [])
-      .map(o => `${o.value}: ${o.text}`)
-      .join('\n');
-
-    setIsOptionsModalOpen(true);
-    setTimeout(() => {
-      optionsForm.setFieldsValue({ optionsRaw: rawText });
-    }, 0);
-  };
-
-  // Handle Save Options
-  const handleSaveOptions = (values: any) => {
-    const parsedOpts = parseOptionsRaw(values.optionsRaw);
-
-    const updatedFields = config[optionsTargetType].fields.map(field => {
-      if (field.key === editingFieldKey) {
-        return { ...field, options: parsedOpts };
-      }
-      return field;
-    });
-
-    setConfig({
-      ...config,
-      [optionsTargetType]: {
-        ...config[optionsTargetType],
-        fields: updatedFields
-      }
-    });
-
-    setIsOptionsModalOpen(false);
-    message.success(`Đã cập nhật các tùy chọn của trường "${editingFieldKey}" thành công! Bấm "Lưu cấu hình" để lưu lại.`);
-  };
-
-  // Helper to parse key:label raw text
-  const parseOptionsRaw = (text: string) => {
-    if (!text) return [];
-    return text.split('\n')
-      .map(line => {
-        const parts = line.split(':');
-        if (parts.length >= 2) {
-          return { value: parts[0].trim(), text: parts.slice(1).join(':').trim() };
-        }
-        const val = line.trim();
-        return val ? { value: val, text: val } : null;
-      })
-      .filter(Boolean) as { value: string; text: string }[];
-  };
-
-  const tableColumns = (type: 'individual' | 'enterprise') => [
+  const tableColumns = (typeKey: string) => [
     {
-      title: 'Mã trường (Key)',
+      title: t('vat_config_col_key'),
       dataIndex: 'key',
       key: 'key',
-      width: '12%',
-      render: (text: string) => <code className="text-xs bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded font-mono">{text}</code>
-    },
-    {
-      title: 'Nhãn hiển thị (Label)',
-      dataIndex: 'label',
-      key: 'label',
-      width: '20%',
-      render: (text: string, record: FieldConfig) => (
+      width: '11%',
+      render: (text: string, _r: FieldConfig, index: number) => (
         <Input
-          value={text}
-          onChange={(e) => handleFieldChange(type, record.key, 'label', e.target.value)}
+          value={text || ''}
+          onChange={(e) => handleFieldChange(typeKey, index, 'key', e.target.value)}
           size="small"
-          className="rounded"
+          className="rounded font-mono text-xs"
+          placeholder={t('vat_config_placeholder_key')}
+          disabled={!canEditField}
+          status={!text?.trim() ? 'error' : undefined}
         />
       )
     },
     {
-      title: 'Loại trường',
+      title: t('vat_config_col_label'),
+      dataIndex: 'label',
+      key: 'label',
+      width: '13%',
+      render: (text: string, record: FieldConfig, index: number) => (
+        <Input
+          value={text}
+          onChange={(e) => handleFieldChange(typeKey, index, 'label', e.target.value)}
+          size="small"
+          className="rounded"
+          disabled={!canEditField}
+        />
+      )
+    },
+    {
+      title: t('vat_config_col_label_en'),
+      dataIndex: 'labelEn',
+      key: 'labelEn',
+      width: '13%',
+      render: (text: string, record: FieldConfig, index: number) => (
+        <Input
+          value={text || ''}
+          onChange={(e) => handleFieldChange(typeKey, index, 'labelEn', e.target.value)}
+          size="small"
+          className="rounded"
+          placeholder={t('vat_config_placeholder_label_en')}
+          disabled={!canEditField}
+        />
+      )
+    },
+    {
+      title: t('vat_config_col_type'),
       dataIndex: 'type',
       key: 'type',
-      width: '16%',
-      render: (text: string, record: FieldConfig) => (
+      width: '11%',
+      render: (text: string, record: FieldConfig, index: number) => (
         <Select
           value={text}
-          onChange={(val) => handleFieldChange(type, record.key, 'type', val)}
+          onChange={(val) => handleFieldChange(typeKey, index, 'type', val)}
           size="small"
           className="w-full rounded"
+          disabled={!canEditField}
           options={[
-            { value: 'text', label: 'Hộp chữ (text)' },
-            { value: 'email', label: 'Địa chỉ Email' },
-            { value: 'textarea', label: 'Văn bản dài (textarea)' },
-            { value: 'checkbox', label: 'Hộp kiểm (checkbox)' },
-            { value: 'select', label: 'Hộp chọn (select)' },
+            { value: 'text', label: t('vat_config_field_type_text') },
+            { value: 'email', label: t('vat_config_field_type_email') },
+            { value: 'textarea', label: t('vat_config_field_type_textarea') },
+            { value: 'checkbox', label: t('vat_config_field_type_checkbox') },
+            { value: 'select', label: t('vat_config_field_type_select') },
           ]}
         />
       )
     },
     {
-      title: 'Hiển thị',
+      title: t('vat_config_col_enabled'),
       dataIndex: 'enabled',
       key: 'enabled',
       width: '8%',
       align: 'center' as const,
-      render: (checked: boolean, record: FieldConfig) => (
+      render: (checked: boolean, _r: FieldConfig, index: number) => (
         <Checkbox
           checked={checked}
-          onChange={(e) => handleFieldChange(type, record.key, 'enabled', e.target.checked)}
+          onChange={(e) => handleFieldChange(typeKey, index, 'enabled', e.target.checked)}
+          disabled={!canEditField}
         />
       )
     },
     {
-      title: 'Bắt buộc',
+      title: t('vat_config_col_required'),
       dataIndex: 'required',
       key: 'required',
       width: '8%',
       align: 'center' as const,
-      render: (checked: boolean, record: FieldConfig) => (
+      render: (checked: boolean, record: FieldConfig, index: number) => (
         <Checkbox
           checked={checked}
-          disabled={!record.enabled}
-          onChange={(e) => handleFieldChange(type, record.key, 'required', e.target.checked)}
+          disabled={!record.enabled || !canEditField}
+          onChange={(e) => handleFieldChange(typeKey, index, 'required', e.target.checked)}
         />
       )
     },
     {
-      title: 'Placeholder / Hướng dẫn',
+      title: t('vat_config_col_placeholder'),
       dataIndex: 'placeholder',
       key: 'placeholder',
-      width: '26%',
-      render: (text: string, record: FieldConfig) => (
+      width: '12%',
+      render: (text: string, record: FieldConfig, index: number) => (
         <Input
           value={text}
-          disabled={!record.enabled}
-          onChange={(e) => handleFieldChange(type, record.key, 'placeholder', e.target.value)}
+          disabled={!record.enabled || !canEditField}
+          onChange={(e) => handleFieldChange(typeKey, index, 'placeholder', e.target.value)}
           size="small"
-          placeholder="Nhập placeholder..."
+          placeholder={t('vat_config_placeholder_placeholder')}
           className="rounded text-xs"
         />
       )
     },
     {
-      title: 'Thao tác',
+      title: t('vat_config_col_placeholder_en'),
+      dataIndex: 'placeholderEn',
+      key: 'placeholderEn',
+      width: '12%',
+      render: (text: string, record: FieldConfig, index: number) => (
+        <Input
+          value={text || ''}
+          disabled={!record.enabled || !canEditField}
+          onChange={(e) => handleFieldChange(typeKey, index, 'placeholderEn', e.target.value)}
+          size="small"
+          placeholder={t('vat_config_placeholder_placeholder_en')}
+          className="rounded text-xs"
+        />
+      )
+    },
+    {
+      title: t('vat_config_col_regex'),
+      dataIndex: 'validation',
+      key: 'validation',
+      width: '11%',
+      render: (text: string, record: FieldConfig, index: number) => (
+        <Input
+          value={text || ''}
+          disabled={!record.enabled || !canEditField}
+          onChange={(e) => handleFieldChange(typeKey, index, 'validation', e.target.value)}
+          size="small"
+          placeholder={t('vat_config_placeholder_regex')}
+          className="rounded text-xs font-mono"
+        />
+      )
+    },
+    {
+      title: t('vat_config_col_actions'),
       key: 'actions',
-      width: '10%',
+      width: '9%',
       align: 'center' as const,
-      render: (_: any, record: FieldConfig) => (
-        <Space size="small">
-          {record.type === 'select' && (
-            <Tooltip title="Cấu hình tùy chọn (options)">
+      render: (_: any, record: FieldConfig, index: number) => {
+        const fields = getType(typeKey)?.fields || [];
+        return (
+        <Space size={2}>
+          <Tooltip title={t('vat_config_move_up')}>
+            <Button
+              size="small" type="text"
+              icon={<ArrowUpOutlined />}
+              disabled={!canEditField || index === 0}
+              onClick={() => handleMoveField(typeKey, index, -1)}
+            />
+          </Tooltip>
+          <Tooltip title={t('vat_config_move_down')}>
+            <Button
+              size="small" type="text"
+              icon={<ArrowDownOutlined />}
+              disabled={!canEditField || index === fields.length - 1}
+              onClick={() => handleMoveField(typeKey, index, 1)}
+            />
+          </Tooltip>
+          {canDeleteField && (
+            <Tooltip title={t('vat_config_delete_field')}>
               <Button
                 size="small"
                 type="text"
-                icon={<SettingOutlined className="text-blue-500" />}
-                onClick={() => openOptionsModal(type, record)}
+                danger
+                icon={<DeleteOutlined />}
+                onClick={() => handleDeleteField(typeKey, index)}
               />
             </Tooltip>
           )}
-          <Tooltip title="Xóa trường">
-            <Button
-              size="small"
-              type="text"
-              danger
-              icon={<DeleteOutlined />}
-              onClick={() => handleDeleteField(type, record.key)}
-            />
-          </Tooltip>
         </Space>
-      )
+        );
+      }
     }
   ];
 
+  const renderTypePanel = (typeKey: string) => {
+    const typeConfig = getType(typeKey);
+    if (!typeConfig) return <Alert type="warning" showIcon message={t('vat_config_type_not_found')} />;
+    if (!canViewType(typeKey)) {
+      return <Alert type="info" showIcon message={t('vat_config_no_permission_view_type', { typeKey })} className="rounded-lg text-xs" />;
+    }
+    const typeIndex = (config.types || []).findIndex(x => x.type === typeKey);
+    const activeLabel = typeDisplayName(typeConfig);
+    return (
+      <div className="pt-2">
+        <div className="bg-slate-50 p-4 rounded-xl mb-4 border border-slate-100 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <Text strong className="block mb-1">
+              {t('vat_config_activate_type', { name: activeLabel })} <code className="text-xs bg-slate-200 px-1.5 py-0.5 rounded font-mono">{typeConfig.type}</code>
+            </Text>
+            <Text type="secondary" className="text-xs">{t('vat_config_type_toggle_desc')}</Text>
+          </div>
+          <Space>
+            <Tooltip title={t('vat_config_tab_left')}>
+              <Button size="small" type="text" icon={<ArrowUpOutlined />} disabled={!canEditField || typeIndex <= 0} onClick={() => handleMoveType(typeKey, -1)} />
+            </Tooltip>
+            <Tooltip title={t('vat_config_tab_right')}>
+              <Button size="small" type="text" icon={<ArrowDownOutlined />} disabled={!canEditField || typeIndex < 0 || typeIndex >= (config.types || []).length - 1} onClick={() => handleMoveType(typeKey, 1)} />
+            </Tooltip>
+            <Switch
+              checked={typeConfig.enabled}
+              onChange={(checked) => patchType(typeKey, { enabled: checked })}
+              disabled={!canEditField}
+            />
+          </Space>
+        </div>
+
+        {typeConfig.enabled && (
+          <div className="space-y-4">
+            <div className="flex flex-col gap-1">
+              <Text strong className="text-xs text-slate-500 uppercase tracking-wider">{t('vat_config_form_title')}</Text>
+              <Input
+                value={typeConfig.title}
+                onChange={(e) => patchType(typeKey, { title: e.target.value })}
+                placeholder={t('vat_config_form_title_placeholder')}
+                className="rounded-lg h-9"
+                disabled={!canEditField}
+              />
+              <Input
+                value={typeConfig.titleEn || ''}
+                onChange={(e) => patchType(typeKey, { titleEn: e.target.value })}
+                placeholder={t('vat_config_form_title_en_placeholder')}
+                className="rounded-lg h-9"
+                disabled={!canEditField}
+              />
+            </div>
+
+            <Divider className="my-4" />
+
+            <div>
+              <div className="flex justify-between items-center mb-3">
+                <Text strong className="text-sm text-slate-800">{t('vat_config_field_list_title', { name: activeLabel })}</Text>
+                <Badge count={t('vat_config_field_count', { count: (typeConfig.fields || []).filter(f => f.enabled).length })} color="blue" />
+              </div>
+              <Table
+                dataSource={typeConfig.fields}
+                columns={tableColumns(typeKey)}
+                pagination={false}
+                loading={false}
+                rowKey={(r: FieldConfig) => `${typeKey}-${r.key}`}
+                size="small"
+                bordered
+                className="shadow-sm rounded-lg overflow-hidden"
+                locale={{ emptyText: t('vat_config_no_fields') }}
+              />
+              {canAddField && (
+                <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 mt-3">
+                  <div>
+                    <div className="font-bold text-slate-800 text-xs">{t('vat_config_add_row')}</div>
+                    <div className="text-[10px] text-slate-500">{t('vat_config_add_row_desc')}</div>
+                  </div>
+                  <Space size={4}>
+                    <Input
+                      size="small"
+                      className="w-14"
+                      inputMode="numeric"
+                      value={addCount}
+                      onChange={e => setAddCount(e.target.value.replace(/[^\d]/g, '').slice(0, 2))}
+                      placeholder={t('vat_config_placeholder_add_count')}
+                      disabled={!canEditField}
+                    />
+                    <Button size="small" type="primary" shape="circle" icon={<PlusOutlined />} onClick={() => handleAddFields(typeKey)} disabled={!canEditField} />
+                  </Space>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // Không có quyền VIEW → điều hướng 403 (đổi URL, giữ returnUrl).
+  if (!canView) {
+    return <Navigate to={errorPath(403)} replace />;
+  }
+
+  const activeType = getType(activeTab);
+  const previewTypes = enabledTypes;
+
   return (
-    <PageContainer
-      title="Cấu hình Biểu mẫu VAT"
-      subtitle="Quản lý và tùy biến các trường thông tin đăng ký VAT phía khách hàng"
-    >
+    <PageContainer noCard={true}>
       <Row gutter={[24, 24]}>
         {/* Settings Column */}
         <Col xs={24} lg={15}>
@@ -371,247 +647,203 @@ export default function VatConfig() {
             title={
               <div className="flex items-center gap-2 py-1">
                 <SettingOutlined className="text-blue-600" />
-                <span>Cấu hình chi tiết form nhập liệu</span>
+                <span>{t('vat_config_settings_title')}</span>
               </div>
             }
             variant="borderless"
             className="shadow-sm rounded-xl overflow-hidden"
             extra={
               <Space>
-                <Button icon={<ReloadOutlined />} onClick={loadConfig} loading={loading}>
-                  Làm mới
+                <Button icon={<ReloadOutlined />} onClick={loadConfig} loading={loading} disabled={!canSave}>
+                  {t('vat_config_refresh')}
                 </Button>
-                <Button type="primary" icon={<SaveOutlined />} onClick={saveConfig} loading={saving} className="bg-blue-600">
-                  Lưu Cấu Kinh
+                <Button type="primary" icon={<SaveOutlined />} onClick={saveConfig} loading={saving} className="bg-blue-600" disabled={!canSave}>
+                  {t('vat_config_save')}
                 </Button>
               </Space>
             }
           >
             <Tabs
+              type="editable-card"
               activeKey={activeTab}
-              onChange={setActiveTab}
-              items={[
-                {
-                  key: 'enterprise',
-                  label: (
-                    <div className="flex items-center gap-2 px-1">
-                      <BuildOutlined />
-                      <span>Hóa đơn Doanh nghiệp</span>
-                    </div>
-                  ),
-                  children: (
-                    <div className="pt-2">
-                      {showConfigSkeleton ? (
-                        <DataSectionSkeleton rows={6} titleKey="vat_config_loading_title" />
-                      ) : (
-                        <>
-                          <div className="bg-slate-50 p-4 rounded-xl mb-4 border border-slate-100 flex items-center justify-between">
-                            <div>
-                              <Text strong className="block mb-1">Kích hoạt hóa đơn Doanh nghiệp</Text>
-                              <Text type="secondary" className="text-xs">Cho phép khách hàng lựa chọn xuất VAT cho đơn vị công ty</Text>
-                            </div>
-                            <Switch
-                              checked={config.enterprise.enabled}
-                              onChange={(checked) => handleHeaderChange('enterprise', 'enabled', checked)}
-                            />
-                          </div>
-
-                          {config.enterprise.enabled && (
-                            <div className="space-y-4">
-                              <div className="flex flex-col gap-1">
-                                <Text strong className="text-xs text-slate-500 uppercase tracking-wider">Tiêu đề biểu mẫu</Text>
-                                <Input
-                                  value={config.enterprise.title}
-                                  onChange={(e) => handleHeaderChange('enterprise', 'title', e.target.value)}
-                                  placeholder="Nhập tiêu đề hiển thị"
-                                  className="rounded-lg h-9"
-                                />
-                              </div>
-
-                              <Divider className="my-4" />
-
-                              <div>
-                                <div className="flex justify-between items-center mb-3">
-                                  <Text strong className="text-sm text-slate-800">Danh sách trường nhập liệu (Doanh nghiệp)</Text>
-                                  <Space>
-                                    <Badge count={`${config.enterprise.fields?.filter(f => f.enabled).length || 0} trường kích hoạt`} color="blue" />
-                                    <Button
-                                      type="primary"
-                                      size="small"
-                                      icon={<PlusOutlined />}
-                                      onClick={() => openAddFieldModal('enterprise')}
-                                      className="bg-blue-600 border-none text-xs"
-                                    >
-                                      Thêm trường
-                                    </Button>
-                                  </Space>
-                                </div>
-                                <Table
-                                  dataSource={config.enterprise.fields}
-                                  columns={tableColumns('enterprise')}
-                                  pagination={false}
-                                  loading={false}
-                                  rowKey="key"
-                                  size="small"
-                                  bordered
-                                  className="shadow-sm rounded-lg overflow-hidden"
-                                />
-                              </div>
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )
-                },
-                {
-                  key: 'individual',
-                  label: (
-                    <div className="flex items-center gap-2 px-1">
-                      <UserOutlined />
-                      <span>Hóa đơn Cá nhân</span>
-                    </div>
-                  ),
-                  children: (
-                    <div className="pt-2">
-                      {showConfigSkeleton ? (
-                        <DataSectionSkeleton rows={6} titleKey="vat_config_loading_title" />
-                      ) : (
-                        <>
-                          <div className="bg-slate-50 p-4 rounded-xl mb-4 border border-slate-100 flex items-center justify-between">
-                            <div>
-                              <Text strong className="block mb-1">Kích hoạt hóa đơn Cá nhân</Text>
-                              <Text type="secondary" className="text-xs">Cho phép khách hàng lựa chọn xuất hóa đơn cho cá nhân người mua lẻ</Text>
-                            </div>
-                            <Switch
-                              checked={config.individual.enabled}
-                              onChange={(checked) => handleHeaderChange('individual', 'enabled', checked)}
-                            />
-                          </div>
-
-                          {config.individual.enabled && (
-                            <div className="space-y-4">
-                              <div className="flex flex-col gap-1">
-                                <Text strong className="text-xs text-slate-500 uppercase tracking-wider">Tiêu đề biểu mẫu</Text>
-                                <Input
-                                  value={config.individual.title}
-                                  onChange={(e) => handleHeaderChange('individual', 'title', e.target.value)}
-                                  placeholder="Nhập tiêu đề hiển thị"
-                                  className="rounded-lg h-9"
-                                />
-                              </div>
-
-                              <Divider className="my-4" />
-
-                              <div>
-                                <div className="flex justify-between items-center mb-3">
-                                  <Text strong className="text-sm text-slate-800">Danh sách trường nhập liệu (Cá nhân)</Text>
-                                  <Space>
-                                    <Badge count={`${config.individual.fields?.filter(f => f.enabled).length || 0} trường kích hoạt`} color="orange" />
-                                    <Button
-                                      type="primary"
-                                      size="small"
-                                      icon={<PlusOutlined />}
-                                      onClick={() => openAddFieldModal('individual')}
-                                      className="bg-orange-500 hover:bg-orange-600 border-none text-xs"
-                                    >
-                                      Thêm trường
-                                    </Button>
-                                  </Space>
-                                </div>
-                                <Table
-                                  dataSource={config.individual.fields}
-                                  columns={tableColumns('individual')}
-                                  pagination={false}
-                                  loading={false}
-                                  rowKey="key"
-                                  size="small"
-                                  bordered
-                                  className="shadow-sm rounded-lg overflow-hidden"
-                                />
-                              </div>
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )
+              onChange={selectTab}
+              hideAdd={!canAddField}
+              onEdit={(targetKey, action) => {
+                if (action === 'add') {
+                  addTypeForm.resetFields();
+                  setIsAddTypeOpen(true);
+                } else if (action === 'remove' && typeof targetKey === 'string') {
+                  confirmDeleteType(targetKey);
                 }
-              ]}
+              }}
+              items={viewableTypes.map(typeItem => ({
+                key: typeItem.type,
+                label: (
+                  <div className="flex items-center gap-2 px-1">
+                    {typeIcon(typeItem.type)}
+                    <span>{typeDisplayName(typeItem)}</span>
+                    <span
+                      className={`inline-block w-2 h-2 rounded-full ${typeItem.enabled ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                      title={typeItem.enabled ? t('vat_config_enabled') : t('vat_config_disabled')}
+                    />
+                  </div>
+                ),
+                children: renderTypePanel(typeItem.type),
+              }))}
             />
+            {viewableTypes.length === 0 && (
+              <Alert type="info" showIcon title={t('vat_config_no_viewable_types')} className="rounded-lg text-xs mt-2" />
+            )}
           </Card>
         </Col>
 
         {/* Real-time Dynamic UI Preview Column */}
         <Col xs={24} lg={9}>
           <div className="sticky top-6">
+            {canPreview ? (
             <Card
               title={
                 <div className="flex items-center gap-2 py-1">
                   <EyeOutlined className="text-emerald-600" />
-                  <span>Xem trước kết quả (Live Output)</span>
+                  <span>{t('vat_config_preview_title')}</span>
                 </div>
               }
               variant="borderless"
               className="shadow-md rounded-xl border border-slate-100 overflow-hidden"
               extra={
+                <div className="flex items-center gap-2">
+                <Button
+                  size="small"
+                  icon={<GlobalOutlined />}
+                  onClick={async () => {
+                    try {
+                      const url = await vatRegistrationService.buildRegistrationUrl({
+                        site: '1198',
+                        receipt: '0001K7PX1230926',
+                        amount: '100000',
+                      });
+                      // Chỉ mở link nội bộ do BE cấp (chặn javascript:/URL lạ).
+                      if (typeof url !== 'string' || !url.startsWith('/')) {
+                        throw new Error(t('vat_config_link_invalid'));
+                      }
+                      window.open(url, '_blank', 'noopener');
+                    } catch (err: any) {
+                      message.error(err instanceof Error ? err.message : t('vat_config_link_error'));
+                    }
+                  }}
+                >
+                  {t('vat_config_public_page')}
+                </Button>
+                <Button
+                  size="small"
+                  icon={<CopyOutlined />}
+                  onClick={async () => {
+                    try {
+                      const url = await vatRegistrationService.buildRegistrationUrl({
+                        site: '1101',
+                        receipt: '0001K7PX1230926',
+                        amount: '100000',
+                      });
+                      await navigator.clipboard.writeText(window.location.origin + url);
+                      message.success(t('vat_config_link_copied'));
+                    } catch (err: any) {
+                      message.error(err instanceof Error ? err.message : t('vat_config_link_error'));
+                    }
+                  }}
+                >
+                  {t('vat_config_copy_link')}
+                </Button>
+                <Dropdown
+                  menu={{
+                    items: [
+                      { key: 'vi', label: <Space><img src="https://flagcdn.com/w20/vn.png" alt="VN" style={{ width: 18 }} /> {t('vat_config_lang_vi')}</Space>, onClick: () => setPreviewLang('vi') },
+                      { key: 'en', label: <Space><img src="https://flagcdn.com/w20/us.png" alt="US" style={{ width: 18 }} /> {t('vat_config_lang_en')}</Space>, onClick: () => setPreviewLang('en') },
+                    ],
+                  }}
+                  placement="bottomRight"
+                  trigger={['click']}
+                >
+                  <Button size="small" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <img
+                      src={previewLang === 'vi' ? 'https://flagcdn.com/w20/vn.png' : 'https://flagcdn.com/w20/us.png'}
+                      alt={previewLang}
+                      style={{ width: 18, height: 'auto', borderRadius: 2 }}
+                    />
+                    {previewLang === 'vi' ? 'VI' : 'EN'}
+                  </Button>
+                </Dropdown>
                 <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold">
                   <button
                     onClick={() => setPreviewMode('ui')}
                     className={`px-3 py-1 rounded-md transition-all ${previewMode === 'ui' ? 'bg-white shadow-sm text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-800'}`}
                   >
-                    Giao diện (UI)
+                    {t('vat_config_preview_ui')}
                   </button>
                   <button
                     onClick={() => setPreviewMode('json')}
                     className={`px-3 py-1 rounded-md transition-all ${previewMode === 'json' ? 'bg-white shadow-sm text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-800'}`}
                   >
-                    JSONB Database
+                    {t('vat_config_preview_jsonb')}
                   </button>
+                </div>
                 </div>
               }
             >
               {previewMode === 'json' ? (
-                <div>
-                  <div className="bg-slate-50 p-3 rounded-lg text-xs text-slate-600 mb-4 flex gap-2 items-start border border-slate-100">
-                    <InfoCircleOutlined className="text-indigo-500 mt-0.5" />
-                    <span>
-                      Đây là cấu trúc <strong>JSONB</strong> đầy đủ sẽ được lưu trực tiếp vào cơ sở dữ liệu khi nhấn <strong>Lưu Cấu Hình</strong>. Bạn có thể lưu nguyên trường JSONB này ở backend.
-                    </span>
-                  </div>
-
-                  <div className="relative group">
-                    <div className="absolute top-2 right-2 flex gap-2 z-10">
-                      <button
-                        onClick={() => {
-                          setRawJsonInput(JSON.stringify(config, null, 2));
-                          setIsImportJsonModalOpen(true);
-                        }}
-                        className="px-3 py-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold shadow transition-all duration-200 active:scale-95"
-                      >
-                        Nhập JSONB Raw
-                      </button>
-                      <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(JSON.stringify(config, null, 2));
-                          message.success("Đã sao chép cấu trúc JSONB thành công!");
-                        }}
-                        className="px-3 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg font-semibold shadow transition-all duration-200 active:scale-95"
-                      >
-                        Sao chép JSONB
-                      </button>
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div
+                    className="flex justify-between items-center px-4 py-3 bg-slate-900 cursor-pointer select-none"
+                    onClick={() => setIsJsonbOpen(v => !v)}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-1.5 mr-1">
+                        <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                      </div>
+                      <CodeOutlined className="text-emerald-400 text-base" />
+                      <span className="font-bold text-slate-100 text-xs uppercase tracking-wider font-mono">{t('vat_config_jsonb_data')}</span>
                     </div>
-                    <pre className="p-4 bg-slate-950 text-emerald-400 font-mono text-xs rounded-2xl overflow-auto max-h-[500px] shadow-inner leading-relaxed border border-slate-800">
-                      {JSON.stringify(config, null, 2)}
-                    </pre>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="small"
+                        type="text"
+                        icon={<CopyOutlined className="text-slate-300 text-xs" />}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigator.clipboard.writeText(JSON.stringify(config, null, 2));
+                          message.success(t('vat_config_jsonb_copied'));
+                        }}
+                        className="text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-mono border border-slate-700/80 rounded px-2"
+                      >
+                        {t('vat_config_copy')}
+                      </Button>
+                      <Button
+                        type="text"
+                        size="small"
+                        icon={isJsonbOpen ? <UpOutlined className="text-slate-300" /> : <DownOutlined className="text-slate-300" />}
+                        onClick={(e) => { e.stopPropagation(); setIsJsonbOpen(v => !v); }}
+                      />
+                    </div>
                   </div>
+                  {isJsonbOpen && (
+                  <div className="bg-[#0D1117] p-4">
+                    <div className="relative group">
+                      <pre className="p-4 bg-slate-950 text-emerald-400 font-mono text-xs rounded-2xl overflow-auto max-h-[500px] shadow-inner leading-relaxed border border-slate-800 whitespace-pre">
+                        {JSON.stringify(config, null, 2)}
+                      </pre>
+                    </div>
+                  </div>
+                  )}
                 </div>
               ) : (
                 <>
                   <div className="bg-slate-50 p-3 rounded-lg text-xs text-slate-500 mb-6 flex gap-2 items-start border border-slate-100">
                     <InfoCircleOutlined className="text-blue-500 mt-0.5" />
                     <span>
-                      Đây là giao diện tương tác trực quan hiển thị chính xác những gì khách hàng sẽ nhìn thấy khi truy cập liên kết đăng ký VAT của họ.
+                      {previewLang === 'en'
+                        ? t('vat_config_preview_desc_en')
+                        : t('vat_config_preview_desc_vi')}
                     </span>
                   </div>
 
@@ -621,53 +853,46 @@ export default function VatConfig() {
 
                     {/* Simulated Header */}
                     <div className="text-center mt-3 mb-5">
-                      <div className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-blue-100 text-blue-600 mb-1.5">
-                        <SafetyCertificateOutlined style={{ fontSize: 16 }} />
-                      </div>
                       <h4 className="text-sm font-bold text-slate-800 m-0">
-                        {config[activeTab as 'individual' | 'enterprise']?.title || "Thông tin xuất hóa đơn VAT"}
+                        {formatPreviewTitle(activeType?.title, activeType?.titleEn)}
                       </h4>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Cổng Thông Tin Đăng Ký Tự Động</p>
                     </div>
 
-                    {/* Tab select preview if both enabled */}
-                    {config.enterprise.enabled && config.individual.enabled && (
+                    {/* Tab select preview if multiple enabled */}
+                    {previewTypes.length > 1 && (
                       <div className="flex bg-slate-100 p-0.5 rounded-lg mb-4 text-xs">
-                        <button
-                          className={`flex-1 py-1 rounded-md text-center transition-all font-medium ${activeTab === 'enterprise' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}
-                          onClick={() => setActiveTab('enterprise')}
-                        >
-                          Doanh nghiệp
-                        </button>
-                        <button
-                          className={`flex-1 py-1 rounded-md text-center transition-all font-medium ${activeTab === 'individual' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}
-                          onClick={() => setActiveTab('individual')}
-                        >
-                          Cá nhân
-                        </button>
+                        {previewTypes.map(t => (
+                          <button
+                            key={t.type}
+                            className={`flex-1 py-1 rounded-md text-center transition-all font-medium ${activeTab === t.type ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}
+                            onClick={() => selectTab(t.type)}
+                          >
+                            {pvLabel(t.title, t.titleEn)}
+                          </button>
+                        ))}
                       </div>
                     )}
 
                     {/* Render Fields Preview */}
                     <div className="space-y-3">
-                      {(!config[activeTab as 'individual' | 'enterprise']?.enabled) ? (
+                      {(!activeType?.enabled) ? (
                         <Alert
                           type="warning"
-                          message="Tính năng đang tắt"
-                          description="Hãy bật cấu hình này ở cột bên trái để hiển thị biểu mẫu."
+                          message={previewLang === 'en' ? t('vat_config_preview_disabled') : t('vat_config_preview_disabled')}
+                          description={previewLang === 'en' ? t('vat_config_preview_disabled_desc_en') : t('vat_config_preview_disabled_desc_vi')}
                           className="rounded-lg text-xs"
                         />
                       ) : (
-                        (config[activeTab as 'individual' | 'enterprise']?.fields || [])
+                        (activeType?.fields || [])
                           .filter(f => f.enabled)
                           .map(field => (
                             <div key={field.key} className="flex flex-col gap-1">
                               {field.type !== 'checkbox' && (
                                 <div className="flex justify-between">
                                   <label className="text-[11px] font-semibold text-slate-600">
-                                    {field.label}
+                                    {pvLabel(field.label, field.labelEn)}
                                   </label>
-                                  {field.required && <span className="text-rose-500 text-[10px]">* Bắt buộc</span>}
+                                  {field.required && <span className="text-rose-500 text-[10px]">* {previewLang === 'en' ? t('vat_config_required_en') : t('vat_config_required')}</span>}
                                 </div>
                               )}
                               {field.type === 'checkbox' ? (
@@ -680,29 +905,29 @@ export default function VatConfig() {
                                   />
                                   <div className="flex flex-col">
                                     <label className="text-[11px] font-semibold text-slate-600">
-                                      {field.label} {field.required && <span className="text-rose-500 text-[10px]">* Bắt buộc</span>}
+                                      {pvLabel(field.label, field.labelEn)} {field.required && <span className="text-rose-500 text-[10px]">* {previewLang === 'en' ? t('vat_config_required_en') : t('vat_config_required')}</span>}
                                     </label>
-                                    {field.placeholder && (
-                                      <span className="text-[10px] text-slate-400">{field.placeholder}</span>
+                                    {pvLabel(field.placeholder, field.placeholderEn) && (
+                                      <span className="text-[10px] text-slate-400">{pvLabel(field.placeholder, field.placeholderEn)}</span>
                                     )}
                                   </div>
                                 </div>
                               ) : field.type === 'select' ? (
                                 <select className="h-8 text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 text-slate-700 outline-none w-full" disabled>
-                                  <option>{field.placeholder || "Chọn một tỉnh/thành..."}</option>
-                                  {field.options?.map(o => <option key={o.value}>{o.text}</option>)}
+                                  <option>{pvLabel(field.placeholder, field.placeholderEn) || t('vat_config_select_placeholder_vi')}</option>
+                                  {field.options?.map(o => <option key={o.value}>{previewLang === 'en' ? (o.textEn || o.text) : o.text}</option>)}
                                 </select>
                               ) : field.type === 'textarea' ? (
                                 <textarea
                                   className="text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 py-1.5 text-slate-700 outline-none w-full resize-none"
                                   rows={2}
-                                  placeholder={field.placeholder}
+                                  placeholder={pvLabel(field.placeholder, field.placeholderEn)}
                                   disabled
                                 />
                               ) : (
                                 <input
                                   className="h-8 text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 text-slate-700 outline-none w-full"
-                                  placeholder={field.placeholder}
+                                  placeholder={pvLabel(field.placeholder, field.placeholderEn)}
                                   disabled
                                 />
                               )}
@@ -710,9 +935,9 @@ export default function VatConfig() {
                           ))
                       )}
 
-                      {config[activeTab as 'individual' | 'enterprise']?.enabled && (
+                      {activeType?.enabled && (
                         <button className="w-full bg-blue-600 text-white rounded-lg h-9 font-medium text-xs mt-3 opacity-90 cursor-not-allowed flex items-center justify-center gap-1">
-                          <SaveOutlined /> Đăng ký hóa đơn VAT
+                          <SaveOutlined /> {previewLang === 'en' ? t('vat_config_submit_en') : t('vat_config_submit_vi')}
                         </button>
                       )}
                     </div>
@@ -720,213 +945,86 @@ export default function VatConfig() {
                 </>
               )}
             </Card>
+            ) : (
+              <Alert type="info" showIcon message={t('vat_config_no_permission_preview')} className="sticky top-6 rounded-xl" />
+            )}
           </div>
         </Col>
       </Row>
 
-      {/* Modal: Thêm trường mới */}
+      {/* Modal: Thêm loại đối tượng mới (VD: Hộ kinh doanh) */}
       <Modal
         title={
           <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-            <PlusOutlined className="text-blue-500" />
-            <span>Thêm trường nhập liệu mới ({addTargetType === 'enterprise' ? 'Doanh nghiệp' : 'Cá nhân'})</span>
+            <ShopOutlined className="text-blue-500" />
+            <span>{t('vat_config_add_type_modal_title')}</span>
           </div>
         }
-        open={isAddModalOpen}
-        onCancel={() => setIsAddModalOpen(false)}
+        open={isAddTypeOpen}
+        onCancel={() => setIsAddTypeOpen(false)}
         footer={null}
-        width={500}
+        width={520}
         destroyOnHidden
       >
         <Form
-          form={addForm}
+          form={addTypeForm}
           layout="vertical"
-          initialValues={{ type: 'text', required: false, enabled: true }}
-          onFinish={handleAddFieldSubmit}
+          initialValues={{ enabled: true }}
+          onFinish={handleAddTypeSubmit}
           className="pt-4"
         >
           <Form.Item
             name="key"
-            label={<span className="font-semibold text-slate-700">Mã trường (Key ID)</span>}
+            label={<span className="font-semibold text-slate-700">{t('vat_config_add_type_key_label')}</span>}
             rules={[
-              { required: true, message: 'Vui lòng nhập mã trường' },
-              { pattern: /^[a-zA-Z0-9_]+$/, message: 'Mã trường chỉ chứa chữ cái, số và dấu gạch dưới' }
+              { required: true, message: t('vat_config_add_type_key_required') },
+              { pattern: /^[a-z0-9-]+$/, message: t('vat_config_add_type_key_pattern') },
+              { max: 50, message: t('vat_config_add_type_key_max') },
             ]}
-            extra="Ví dụ: company_phone, billing_address. Không chứa khoảng trắng hoặc ký tự đặc biệt."
+            extra={t('vat_config_add_type_key_extra')}
           >
-            <Input placeholder="Nhập mã trường (ví dụ: fax_number)..." className="rounded-lg h-9" />
+            <Input placeholder={t('vat_config_add_type_key_placeholder')} className="rounded-lg h-9 font-mono" />
           </Form.Item>
-
           <Form.Item
-            name="label"
-            label={<span className="font-semibold text-slate-700">Nhãn hiển thị (Label)</span>}
-            rules={[{ required: true, message: 'Vui lòng nhập nhãn hiển thị' }]}
+            name="title"
+            label={<span className="font-semibold text-slate-700">{t('vat_config_add_type_title_vi_label')}</span>}
+            rules={[{ required: true, message: t('vat_config_add_type_title_vi_required') }]}
           >
-            <Input placeholder="Ví dụ: Số điện thoại công ty, Địa chỉ phụ..." className="rounded-lg h-9" />
+            <Input placeholder={t('vat_config_add_type_title_vi_placeholder')} className="rounded-lg h-9" />
           </Form.Item>
-
           <Form.Item
-            name="type"
-            label={<span className="font-semibold text-slate-700">Loại trường (Input Type)</span>}
-            rules={[{ required: true }]}
+            name="titleEn"
+            label={<span className="font-semibold text-slate-700">{t('vat_config_add_type_title_en_label')}</span>}
+            rules={[{ required: true, message: t('vat_config_add_type_title_en_required') }]}
+          >
+            <Input placeholder={t('vat_config_add_type_title_en_placeholder')} className="rounded-lg h-9" />
+          </Form.Item>
+          <Form.Item
+            name="cloneFrom"
+            label={<span className="font-semibold text-slate-700">{t('vat_config_add_type_clone_label')}</span>}
+            extra={t('vat_config_add_type_clone_extra')}
           >
             <Select
-              className="w-full h-9 rounded-lg"
-              options={[
-                { value: 'text', label: 'Hộp chữ (text)' },
-                { value: 'email', label: 'Địa chỉ Email' },
-                { value: 'textarea', label: 'Văn bản nhiều dòng (textarea)' },
-                { value: 'checkbox', label: 'Hộp kiểm (checkbox)' },
-                { value: 'select', label: 'Hộp chọn danh sách (select)' },
-              ]}
+              allowClear
+              placeholder={t('vat_config_add_type_clone_placeholder')}
+              className="w-full h-9"
+              options={(config.types || []).map(t => ({ value: t.type, label: `${typeDisplayName(t)} (${t.type})` }))}
             />
           </Form.Item>
-
-          {/* Conditional field for options list (if type === 'select') */}
-          <Form.Item noStyle shouldUpdate={(prevValues, currentValues) => prevValues.type !== currentValues.type}>
-            {({ getFieldValue }) => {
-              const type = getFieldValue('type');
-              if (type === 'select') {
-                return (
-                  <Form.Item
-                    name="optionsRaw"
-                    label={<span className="font-semibold text-slate-700">Cấu hình các tùy chọn (Options)</span>}
-                    rules={[{ required: true, message: 'Vui lòng nhập ít nhất một tùy chọn' }]}
-                    extra="Định dạng: 'mã: tên', mỗi dòng một tùy chọn. Ví dụ: 'HN: Hà Nội' hoặc 'HCM: TP.HCM'"
-                  >
-                    <Input.TextArea
-                      rows={4}
-                      placeholder="HN: Hà Nội&#10;HCM: TP. Hồ Chí Minh&#10;DN: Đà Nẵng"
-                      className="rounded-lg font-mono text-xs"
-                    />
-                  </Form.Item>
-                );
-              }
-              return null;
-            }}
+          <Form.Item name="enabled" valuePropName="checked" initialValue={true}>
+            <Checkbox className="font-medium text-slate-700">{t('vat_config_add_type_enabled_label')}</Checkbox>
           </Form.Item>
-
-          <Form.Item
-            name="placeholder"
-            label={<span className="font-semibold text-slate-700">Placeholder hoặc Hướng dẫn</span>}
-          >
-            <Input placeholder="Nhập hướng dẫn hiển thị mờ trong trường..." className="rounded-lg h-9" />
-          </Form.Item>
-
-          <Form.Item
-            name="defaultValue"
-            label={<span className="font-semibold text-slate-700">Giá trị mặc định (Default Value)</span>}
-          >
-            <Input placeholder="Nhập giá trị mặc định của trường..." className="rounded-lg h-9" />
-          </Form.Item>
-
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item name="required" valuePropName="checked">
-                <Checkbox className="font-medium text-slate-700">Trường bắt buộc nhập</Checkbox>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="enabled" valuePropName="checked">
-                <Checkbox className="font-medium text-slate-700">Kích hoạt hiển thị</Checkbox>
-              </Form.Item>
-            </Col>
-          </Row>
-
           <div className="flex gap-2 justify-end border-t border-slate-100 pt-4 mt-6">
-            <Button onClick={() => setIsAddModalOpen(false)} className="rounded-lg h-9">
-              Hủy
+            <Button onClick={() => setIsAddTypeOpen(false)} className="rounded-lg h-9">
+              {t('vat_config_cancel')}
             </Button>
             <Button type="primary" htmlType="submit" className="rounded-lg h-9 bg-blue-600 border-none text-white">
-              Thêm trường
+              {t('vat_config_add_type')}
             </Button>
           </div>
         </Form>
       </Modal>
 
-      {/* Modal: Cấu hình Select Options */}
-      <Modal
-        title={
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-            <SettingOutlined className="text-blue-500" />
-            <span>Cấu hình tùy chọn danh sách cho trường "{editingFieldKey}"</span>
-          </div>
-        }
-        open={isOptionsModalOpen}
-        onCancel={() => setIsOptionsModalOpen(false)}
-        footer={null}
-        width={450}
-        destroyOnHidden
-      >
-        <Form
-          form={optionsForm}
-          layout="vertical"
-          onFinish={handleSaveOptions}
-          className="pt-4"
-        >
-          <Form.Item
-            name="optionsRaw"
-            label={<span className="font-semibold text-slate-700">Danh sách các tùy chọn</span>}
-            rules={[{ required: true, message: 'Vui lòng cung cấp danh sách tùy chọn' }]}
-            extra="Nhập định dạng 'mã: nhãn', mỗi dòng một tùy chọn. Ví dụ: '79: Thành phố Hồ Chí Minh'"
-          >
-            <Input.TextArea
-              rows={8}
-              placeholder="79: Thành phố Hồ Chí Minh&#10;01: Thành phố Hà Nội"
-              className="rounded-lg font-mono text-xs"
-            />
-          </Form.Item>
-
-          <div className="flex gap-2 justify-end border-t border-slate-100 pt-4 mt-4">
-            <Button onClick={() => setIsOptionsModalOpen(false)} className="rounded-lg h-9">
-              Hủy
-            </Button>
-            <Button type="primary" htmlType="submit" className="rounded-lg h-9 bg-blue-600 border-none text-white">
-              Lưu tùy chọn
-            </Button>
-          </div>
-        </Form>
-      </Modal>
-
-      {/* Modal: Nhập JSONB Raw */}
-      <Modal
-        title={
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-            <SettingOutlined className="text-indigo-600" />
-            <span>Nhập chuỗi JSONB trực tiếp (Backend Dev Tools)</span>
-          </div>
-        }
-        open={isImportJsonModalOpen}
-        onCancel={() => setIsImportJsonModalOpen(false)}
-        footer={null}
-        width={650}
-        destroyOnHidden
-      >
-        <div className="pt-2 space-y-4">
-          <p className="text-xs text-slate-500 m-0">
-            Dán chuỗi cấu trúc <strong>JSONB</strong> vào ô bên dưới. Dữ liệu sẽ được tải trực tiếp vào giao diện chỉnh sửa để bạn xem trước và lưu vào Database backend.
-          </p>
-          <Input.TextArea
-            rows={14}
-            value={rawJsonInput}
-            onChange={(e) => setRawJsonInput(e.target.value)}
-            placeholder="Dán JSONB vào đây..."
-            className="font-mono text-xs p-3 bg-slate-900 text-emerald-400 rounded-xl"
-          />
-          <div className="flex gap-2 justify-end border-t border-slate-100 pt-3">
-            <Button onClick={() => setIsImportJsonModalOpen(false)} className="rounded-lg h-9">
-              Hủy
-            </Button>
-            <Button
-              type="primary"
-              onClick={handleImportJson}
-              className="rounded-lg h-9 bg-indigo-600 border-none text-white font-semibold"
-            >
-              Áp dụng JSONB
-            </Button>
-          </div>
-        </div>
-      </Modal>
     </PageContainer>
   );
 }

@@ -1,8 +1,9 @@
 import React, { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Modal, Tabs, Input, Button, Space, Typography, Tooltip } from 'antd';
 import { DownloadOutlined, CopyOutlined, FileTextOutlined, ExportOutlined, CheckOutlined } from '@ant-design/icons';
 import { message } from '../../services/toastMessage';
-import { FunctionNodeDto, RoleResponseDto } from '../../dtos/AuthorizationDto';
+import { FunctionNodeDto, RoleResponseDto } from '../../dtos/AccessControlDto';
 
 const { Text } = Typography;
 
@@ -21,6 +22,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   roleFunctionCodes,
   onClose,
 }) => {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<string>('all');
   const [copied, setCopied] = useState<boolean>(false);
 
@@ -55,7 +57,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     const content = getCurrentContent();
     navigator.clipboard.writeText(content);
     setCopied(true);
-    message.success('Đã sao chép nội dung JSON vào Clipboard!');
+    message.success(t('access_control_export_copy_success'));
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -75,7 +77,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     link.download = filename;
     link.click();
     URL.revokeObjectURL(url);
-    message.success(`Đã tải xuống file ${filename}!`);
+    message.success(t('access_control_export_download_success', { filename }));
   };
 
   return (
@@ -86,9 +88,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <ExportOutlined />
           </div>
           <div>
-            <div className="font-bold text-slate-800 text-sm sm:text-base">Xuất cấu hình Phân quyền & Vai trò</div>
+            <div className="font-bold text-slate-800 text-sm sm:text-base">{t('access_control_export_modal_title')}</div>
             <div className="text-xs text-slate-500 font-normal">
-              Trích xuất dữ liệu JSON / JSONB để đồng bộ với Backend API hoặc Database
+              {t('access_control_export_modal_subtitle')}
             </div>
           </div>
         </div>
@@ -97,13 +99,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       onCancel={onClose}
       footer={[
         <Button key="close" onClick={onClose}>
-          Đóng
+          {t('access_control_common_close')}
         </Button>,
         <Button key="copy" icon={copied ? <CheckOutlined /> : <CopyOutlined />} onClick={handleCopy}>
-          Sao chép JSON
+          {t('access_control_export_copy_button')}
         </Button>,
         <Button key="download" type="primary" icon={<DownloadOutlined />} onClick={handleDownload} className="bg-blue-600">
-          Tải file JSON
+          {t('access_control_export_download_button')}
         </Button>,
       ]}
       width={720}
@@ -116,7 +118,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           items={[
             {
               key: 'all',
-              label: 'Toàn bộ JSONB Payload',
+              label: t('access_control_export_tab_all'),
               children: (
                 <div className="pt-2">
                   <Input.TextArea
@@ -130,7 +132,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             },
             {
               key: 'tree',
-              label: 'functionTree.json',
+              label: t('access_control_export_tab_tree'),
               children: (
                 <div className="pt-2">
                   <Input.TextArea
@@ -144,7 +146,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             },
             {
               key: 'roles',
-              label: 'roleFunctionCodes.json',
+              label: t('access_control_export_tab_roles'),
               children: (
                 <div className="pt-2">
                   <Input.TextArea

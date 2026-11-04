@@ -1,5 +1,7 @@
 import dotenv from "dotenv";
+import dns from "dns";
 import express from "express";
+import compression from "compression";
 import crypto from "crypto";
 import fs from "fs";
 import http from "http";
@@ -13,10 +15,13 @@ const envRoot = process.cwd();
 dotenv.config({ path: path.join(envRoot, `.env.${appEnv}`) });
 dotenv.config({ path: path.join(envRoot, ".env.local"), override: true });
 
+// CSP tính 1 lần SAU khi dotenv load (production mới có, dev bỏ qua để HMR sống).
+const cspHeader = buildContentSecurityPolicy();
+
 const jsonBodyParser = express.json({ limit: "10mb" });
 const formBodyParser = express.urlencoded({ extended: true, limit: "10mb" });
-const sessionCookieName = process.env.APP_SESSION_COOKIE_NAME || "POS_PORTAL_SESSION_ID";
-const csrfCookieName = process.env.APP_CSRF_COOKIE_NAME || "POS_PORTAL_CSRF_TOKEN";
+const sessionCookieName = process.env.APP_SESSION_COOKIE_NAME || "session_id";
+const csrfCookieName = process.env.APP_CSRF_COOKIE_NAME || "csrf_token";
 const csrfHeaderName = "x-csrf-token";
 const sessionMaxAgeSeconds = Number(process.env.APP_SESSION_MAX_AGE_SECONDS || 12 * 60 * 60);
 const appSessions = new Map<string, AppSession>();
@@ -163,11 +168,59 @@ function setCorsHeaders(res: express.Response) {
   res.setHeader("Access-Control-Allow-Headers", "X-Requested-With, Content-Type, Authorization, X-CSRF-Token");
 }
 
-function setSecurityHeaders(_req: express.Request, res: express.Response, next: express.NextFunction) {
+function originOf(raw: string | undefined) {
+  if (!raw) return "";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "";
+  }
+}
+
+// CSP chỉ bật ở production: HTML prod không inline script nên lock được;
+// dev HMR (react-refresh/@vite/client inline) sẽ vỡ nếu bật.
+function buildContentSecurityPolicy() {
+  if (appEnv === "production") {
+    const connectOrigins = [
+      "'self'",
+      "https://flagcdn.com",
+      originOf(process.env.VITE_POS_CENTER_API_URL || process.env.POS_CENTER_API_URL),
+      originOf(process.env.VITE_SF_API_URL),
+      originOf(process.env.VITE_AUTH_SERVICE_API_URL),
+      originOf(process.env.VITE_CATALOG_SERVICE_API_URL),
+      originOf(process.env.VITE_SAP_GATEWAY_API_URL),
+      originOf(process.env.VITE_OIDC_AUTHORITY || process.env.IDENTITY_SERVER_BASE_URL),
+    ].filter(Boolean).join(" ");
+    return [
+      "default-src 'self'",
+      "script-src 'self'",
+      // antd/goey-toast inject <style> runtime → bắt buộc unsafe-inline cho style.
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: https://flagcdn.com",
+      "font-src 'self' data:",
+      `connect-src ${connectOrigins}`,
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "object-src 'none'",
+      "upgrade-insecure-requests",
+    ].join("; ");
+  }
+  return "";
+}
+
+function setSecurityHeaders(req: express.Request, res: express.Response, next: express.NextFunction) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  if (cspHeader) res.setHeader("Content-Security-Policy", cspHeader);
+  // HSTS chỉ khi production + đang HTTPS (kể cả sau proxy TLS, qua x-forwarded-proto).
+  // Không bật ở dev để tránh kẹt localhost.
+  const isHttps = req.secure || String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase() === "https";
+  if (appEnv === "production" && isHttps) {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
   next();
 }
 
@@ -217,7 +270,7 @@ function verifyCsrfToken(req: express.Request, res: express.Response, next: expr
   return res.status(403).json({
     success: false,
     code: 403,
-    message: "CSRF token không hợp lệ hoặc đã hết hạn.",
+    message: "Token không hợp lệ hoặc đã hết hạn.",
   });
 }
 
@@ -264,6 +317,33 @@ function buildEscPosPayload(content: string, autoCut: boolean, asciiOnly = true)
   return Buffer.from(`${init}${codePage}${normalizedContent}${feed}${cut}`, "utf8");
 }
 
+/**
+ * ESC/POS raster (GS v 0 m=0) từ ảnh 1-bit đã pack phía client.
+ * Client render preview đúng số dot đầu in (576/384) -> máy in dot 1:1, nét 203dpi.
+ * Chunk 255 dòng/lệnh — an toàn cho máy in RAM nhỏ, tương thích rộng.
+ */
+function buildEscPosRasterPayload(
+  raster: { width: number; height: number; bytes: Buffer },
+  autoCut: boolean,
+) {
+  const chunks: Buffer[] = [Buffer.from("\x1b@", "utf8")]; // init, align trái
+  const bytesPerRow = Math.ceil(raster.width / 8);
+  const ROWS_PER_CHUNK = 255;
+
+  for (let top = 0; top < raster.height; top += ROWS_PER_CHUNK) {
+    const rows = Math.min(ROWS_PER_CHUNK, raster.height - top);
+    const header = Buffer.alloc(8);
+    header.write("\x1d\x76\x30\x00", 0, 4, "utf8"); // GS v 0 m=0 (raster nx dots)
+    header.writeUInt16LE(bytesPerRow, 4);           // xL xH
+    header.writeUInt16LE(rows, 6);                  // yL yH
+    chunks.push(header, raster.bytes.subarray(top * bytesPerRow, (top + rows) * bytesPerRow));
+  }
+
+  chunks.push(Buffer.from("\n\n\n", "utf8")); // feed xé
+  if (autoCut) chunks.push(Buffer.from("\x1dV\x42\x00", "utf8"));
+  return Buffer.concat(chunks);
+}
+
 function sendToNetworkPrinter(host: string, port: number, payload: Buffer, timeoutMs = 5000) {
   return new Promise<{ bytesWritten: number }>((resolve, reject) => {
     const socket = new net.Socket();
@@ -295,7 +375,91 @@ function sendToNetworkPrinter(host: string, port: number, payload: Buffer, timeo
   });
 }
 
-function getPrinterRequest(req: express.Request) {
+/**
+ * Hỏi thông tin máy in (model/serial) qua lệnh ESC/POS GS I — KHÔNG in gì ra giấy.
+ * Máy nào không hỗ trợ thì không trả lời, client sẽ cho đặt tên tay.
+ */
+function queryPrinterInfo(host: string, port: number, timeoutMs = 3000) {
+  return new Promise<{ bytes: Buffer }>((resolve, reject) => {
+    const socket = new net.Socket();
+    const chunks: Buffer[] = [];
+    let settled = false;
+
+    const finish = (err?: Error) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      if (err) reject(err);
+      else resolve({ bytes: Buffer.concat(chunks) });
+    };
+
+    // ESC @ (reset) + GS I 1/2/3 (xin model/type/version).
+    const probe = Buffer.from([0x1b, 0x40, 0x1d, 0x49, 0x01, 0x1d, 0x49, 0x02, 0x1d, 0x49, 0x03]);
+    socket.setTimeout(timeoutMs);
+    socket.once("timeout", () => finish());
+    socket.once("error", finish);
+    socket.on("data", data => chunks.push(Buffer.from(data)));
+    socket.connect(port, host, () => {
+      socket.write(probe, err => {
+        if (err) finish(err);
+      });
+    });
+    socket.once("close", hadError => {
+      if (!hadError) finish();
+    });
+  });
+}
+
+// Máy in phải nằm trong mạng nội bộ — chống SSRF qua /api/printer/*
+// (quét mạng nội bộ, gọi metadata cloud 169.254.169.254, loopback lạ...).
+function isPrivateIPv4(ip: string): boolean {
+  const parts = ip.split(".").map(Number);
+  if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  const [a, b] = parts;
+  return a === 10
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168)
+    || a === 127; // loopback = cùng máy, an toàn
+}
+
+function isPermittedPrinterIp(ip: string): boolean {
+  const h = ip.trim().toLowerCase();
+  if (h === "localhost" || h === "::1") return true;
+  if (!net.isIP(h)) return false;
+  if (net.isIPv4(h)) return isPrivateIPv4(h);
+  // IPv6: chỉ dải ULA nội bộ (fc00::/7), chặn link-local/multicast/công cộng.
+  return h.startsWith("fc") || h.startsWith("fd");
+}
+
+async function isAllowedPrinterHost(host: string): Promise<boolean> {
+  const h = (host || "").trim();
+  if (!h || h.length > 255 || h === "0.0.0.0") return false;
+  if (h.toLowerCase() === "localhost") return true;
+  if (net.isIP(h)) return isPermittedPrinterIp(h);
+  // Hostname: resolve rồi kiểm tra TỪNG địa chỉ (chống DNS rebinding cơ bản).
+  try {
+    const addrs = await dns.promises.lookup(h, { all: true });
+    if (!addrs || addrs.length === 0) return false;
+    return addrs.every(a => isPermittedPrinterIp(a.address));
+  } catch {
+    return false;
+  }
+}
+
+// API máy in yêu cầu đã đăng nhập (có app session) — không cho ẩn danh gọi.
+function requirePrinterSession(req: express.Request, res: express.Response): boolean {
+  if (!getAppSession(req)) {
+    res.status(401).json({
+      success: false,
+      code: 401,
+      message: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.",
+    });
+    return false;
+  }
+  return true;
+}
+
+async function getPrinterRequest(req: express.Request) {
   const host = String(req.body?.host || req.body?.printerIp || "").trim();
   const port = Number(req.body?.port || req.body?.printerPort || 9100);
   const autoCut = req.body?.autoCut !== false;
@@ -313,11 +477,32 @@ function getPrinterRequest(req: express.Request) {
   if (!host) {
     throw new Error("Missing printer host.");
   }
+  if (!(await isAllowedPrinterHost(host))) {
+    throw new Error("Máy in phải nằm trong mạng nội bộ (LAN).");
+  }
   if (!Number.isFinite(port) || port <= 0 || port > 65535) {
     throw new Error("Invalid printer port.");
   }
 
-  return { host, port, autoCut, copies, content };
+  // raster (tùy chọn): { width, height, data(base64 packed 1bpp) } — client render
+  // đúng số dot đầu in theo khổ giấy cấu hình (k80=576/k57=384). Vượt bề rộng đầu
+  // in là máy in tràn dòng -> in ra rác, nên chặn cứng ở đây.
+  let raster: { width: number; height: number; bytes: Buffer } | undefined;
+  if (req.body?.raster?.data) {
+    const width = Number(req.body.raster.width);
+    const height = Number(req.body.raster.height);
+    const bytes = Buffer.from(String(req.body.raster.data), "base64");
+    const maxDots = paperWidth === "K57" ? 384 : 576;
+    if (!Number.isInteger(width) || width <= 0 || width > maxDots || !Number.isInteger(height) || height <= 0 || height > 8192) {
+      throw new Error(`Invalid raster size (max ${maxDots} dots wide for ${paperWidth}).`);
+    }
+    if (bytes.length !== Math.ceil(width / 8) * height) {
+      throw new Error("Invalid raster data length.");
+    }
+    raster = { width, height, bytes };
+  }
+
+  return { host, port, autoCut, copies, content, raster };
 }
 
 class ProxyService {
@@ -389,6 +574,10 @@ class ProxyService {
         Accept: String(req.headers.accept || "application/json"),
         ...extraHeaders,
       };
+      const requestId = req.headers["x-request-id"];
+      if (typeof requestId === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(requestId)) {
+        headers["X-Request-Id"] = requestId;
+      }
 
       if (hasRequestBody(req.method)) {
         headers["Content-Type"] = contentType.includes("application/x-www-form-urlencoded")
@@ -425,6 +614,8 @@ class ProxyService {
 
 async function startServer() {
   const app = express();
+  // Không lộ stack công nghệ qua header.
+  app.disable("x-powered-by");
   const proxyService = new ProxyService();
   const port = Number(process.env.PORT || "44374");
   const identityServerBaseUrl = (
@@ -457,10 +648,15 @@ async function startServer() {
   }
 
   app.use(setSecurityHeaders);
+  app.use(
+    compression({
+      threshold: 1024,
+    })
+  );
   app.use(jsonBodyParser);
   app.use(formBodyParser);
 
-  app.options("*", (_req, res) => {
+  app.options(/.*/, (_req, res) => {
     setCorsHeaders(res);
     res.sendStatus(204);
   });
@@ -582,9 +778,47 @@ async function startServer() {
     return res.json({ success: true });
   });
 
+  app.post("/api/printer/info", async (req, res) => {
+    try {
+      if (!requirePrinterSession(req, res)) return;
+      const host = String(req.body?.host || "").trim();
+      const port = Number(req.body?.port || 9100);
+      if (!host) {
+        throw new Error("Missing printer host.");
+      }
+      if (!(await isAllowedPrinterHost(host))) {
+        throw new Error("Máy in phải nằm trong mạng nội bộ (LAN).");
+      }
+      if (!Number.isFinite(port) || port <= 0 || port > 65535) {
+        throw new Error("Invalid printer port.");
+      }
+      const { bytes } = await queryPrinterInfo(host, port);
+      const model = bytes
+        .toString("utf8")
+        .replace(/[^\x20-\x7E\xC0-\u024F\u1E00-\u1EFF ]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 64);
+      return res.json({
+        success: true,
+        reachable: true,
+        model: model || null,
+        hex: bytes.toString("hex").slice(0, 256),
+        bytes: bytes.length,
+        printer: { host, port },
+      });
+    } catch (err: any) {
+      return res.status(502).json({
+        success: false,
+        message: err.message || "Printer info failed.",
+      });
+    }
+  });
+
   app.post("/api/printer/test", async (req, res) => {
     try {
-      const printer = getPrinterRequest(req);
+      if (!requirePrinterSession(req, res)) return;
+      const printer = await getPrinterRequest(req);
       const payload = buildEscPosPayload(printer.content, printer.autoCut, true);
       const result = await sendToNetworkPrinter(printer.host, printer.port, payload);
       return res.json({
@@ -603,13 +837,15 @@ async function startServer() {
 
   app.post("/api/printer/print", async (req, res) => {
     try {
-      const printer = getPrinterRequest(req);
+      if (!requirePrinterSession(req, res)) return;
+      const printer = await getPrinterRequest(req);
       let bytesWritten = 0;
 
       for (let index = 0; index < printer.copies; index += 1) {
-        const copyHeader = printer.copies > 1 ? `COPY ${index + 1}/${printer.copies}\n` : "";
-        const payload = buildEscPosPayload(`${copyHeader}${printer.content}`, printer.autoCut, true);
-        const result = await sendToNetworkPrinter(printer.host, printer.port, payload);
+        const payload = printer.raster
+          ? buildEscPosRasterPayload(printer.raster, printer.autoCut)
+          : buildEscPosPayload(`${printer.copies > 1 ? `COPY ${index + 1}/${printer.copies}\n` : ""}${printer.content}`, printer.autoCut, true);
+        const result = await sendToNetworkPrinter(printer.host, printer.port, payload, printer.raster ? 15000 : 5000);
         bytesWritten += result.bytesWritten;
       }
 
@@ -644,7 +880,6 @@ async function startServer() {
     app.use("/api/receipts-center", (req, res) => {
       proxyService.forward(req, res, posCenterBaseUrl, `/api/receipts-center${req.url}`, {
         "X-Client-App": "POS-CENTER-BITIS",
-        "ngrok-skip-browser-warning": "true",
       });
     });
   }
@@ -702,10 +937,19 @@ export function createHotContext() {
       appType: "custom",
     });
     app.use(vite.middlewares);
-    app.use("*", async (req, res, next) => {
+    // Trang public /vat PHẢI trả vat.html (entry src/vat-public/main.tsx),
+    // KHÔNG trả index.html — nếu trả index.html thì browser sẽ boot cả
+    // App admin (auditLogger/accessControl/auditWorker/...) gây rò rỉ bundle.
+    const isVatPublicPath = (requestPath: string) =>
+      requestPath === '/vat' || requestPath === '/vat/' || requestPath === '/vat.html';
+    app.use("/", async (req, res, next) => {
       try {
-        const indexPath = path.resolve(process.cwd(), "index.html");
-        let html = fs.readFileSync(indexPath, "utf-8");
+        // LƯU Ý: app.use("*") strip mount-point khỏi req.url/req.path
+        // (probe thực tế: req.path luôn là "/") nên PHẢI đọc từ originalUrl.
+        const pathname = (req.originalUrl || req.url || '').split('?')[0];
+        const useVat = isVatPublicPath(pathname);
+        const htmlPath = path.resolve(process.cwd(), useVat ? 'vat.html' : 'index.html');
+        let html = fs.readFileSync(htmlPath, "utf-8");
         html = await vite.transformIndexHtml(req.originalUrl, html);
 
         if (!hmrEnabled) {
@@ -721,7 +965,12 @@ export function createHotContext() {
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
-    app.get("*", (_req, res) => {
+    // /vat và /vat.html → bundle public độc lập (dist/vat.html),
+    // mọi route còn lại mới fallback về index.html (admin).
+    app.get(["/vat", "/vat/", "/vat.html"], (_req, res) => {
+      res.sendFile(path.join(distPath, "vat.html"));
+    });
+    app.get(/.*/, (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }

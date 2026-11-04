@@ -24,6 +24,10 @@ export interface AppEnvConfig {
       baseUrl: string;
       timeout: number;
     };
+    sfService?: {
+      baseUrl: string;
+      timeout: number;
+    };
   };
 }
 
@@ -37,7 +41,7 @@ export const envConfig: AppEnvConfig = {
   isProd: import.meta.env.PROD ?? (import.meta.env.MODE === 'production'),
   services: {
     posCenter: {
-      baseUrl: getEnvVar('VITE_POS_CENTER_API_URL') || getEnvVar('VITE_API_POS_HOST') || getEnvVar('VITE_API_BASE_URL') || 'https://46f2-115-79-139-93.ngrok-free.app',
+      baseUrl: getEnvVar('VITE_POS_CENTER_API_URL') || getEnvVar('VITE_API_POS_HOST') || getEnvVar('VITE_API_BASE_URL') || '',
       timeout: Number(getEnvVar('VITE_POS_CENTER_TIMEOUT', '30000')),
     },
     authService: {
@@ -52,13 +56,18 @@ export const envConfig: AppEnvConfig = {
       baseUrl: getEnvVar('VITE_SAP_GATEWAY_API_URL', ''),
       timeout: 20000,
     },
+    sfService: {
+      baseUrl: getEnvVar('VITE_SF_API_URL', ''),
+      timeout: 30000,
+    },
   },
 };
 
 export const API_CONFIG = {
   posHost: envConfig.services.posCenter.baseUrl,
   timeout: envConfig.services.posCenter.timeout,
+  sfHost: envConfig.services.sfService?.baseUrl ?? '',
+  sfTimeout: envConfig.services.sfService?.timeout ?? 30000,
 };
 
 export default envConfig;
-

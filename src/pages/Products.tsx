@@ -122,7 +122,7 @@ export const Products: React.FC = () => {
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
-  const showStockSkeleton = useDelayedLoading(isLoading, 400);
+  const showStockSkeleton = isLoading && !hasSearched;
 
   // Detail drawer
   const [detailKey, setDetailKey] = useState<string | null>(null);
@@ -152,6 +152,20 @@ export const Products: React.FC = () => {
   const page = parseInt(searchParams.get('page') || '1', 10);
   const pageSize = parseInt(searchParams.get('pageSize') || '10', 10);
   const quickSearch = searchParams.get('q') || '';
+  const [quickSearchDraft, setQuickSearchDraft] = useState(quickSearch);
+  useEffect(() => setQuickSearchDraft(quickSearch), [quickSearch]);
+  useEffect(() => {
+    if (quickSearchDraft === quickSearch) return;
+    const timer = window.setTimeout(() => {
+      setSearchParams(prev => {
+        const next = new URLSearchParams(prev);
+        if (quickSearchDraft) next.set('q', quickSearchDraft); else next.delete('q');
+        next.set('page', '1');
+        return next;
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [quickSearchDraft, quickSearch, setSearchParams]);
   const currentSearchSignature = useMemo(() => searchParams.toString(), [searchParams]);
 
   const splitList = (key: string): string[] | undefined => {
@@ -343,14 +357,15 @@ export const Products: React.FC = () => {
     });
   };
 
-  const columns = useProductColumns({
+  const columns = useMemo(() => useProductColumns({
     productsUiAccess,
     openDetail,
     handleExportRowCsv,
     setItems,
     setTotalCount,
+    modal,
     i18n,
-  });
+  }), [productsUiAccess, openDetail, handleExportRowCsv, setItems, setTotalCount, modal, i18n]);
 
 
   const detailView = (() => {
@@ -513,15 +528,8 @@ export const Products: React.FC = () => {
               <Input
                 placeholder={t('search_placeholder')}
                 prefix={<SearchOutlined />}
-                value={quickSearch}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setSearchParams(prev => {
-                    const next = new URLSearchParams(prev);
-                    if (val) next.set('q', val); else next.delete('q');
-                    return next;
-                  });
-                }}
+                value={quickSearchDraft}
+                onChange={(e) => setQuickSearchDraft(e.target.value)}
                 allowClear
                 className="rounded-lg w-40 sm:w-60"
                 onPressEnter={(e: any) => handleSearch({ ...form.getFieldsValue(), q: e.target.value })}
@@ -559,7 +567,7 @@ export const Products: React.FC = () => {
                 scroll={items.length ? { x: 1400, y: 550 } : undefined}
                 sticky
                 tableLayout="fixed"
-                virtual={items.length > 200}
+                virtual={items.length > 50}
                 pagination={{
                   placement: ['bottomEnd'],
                   current: page,
@@ -622,7 +630,7 @@ export const Products: React.FC = () => {
         }
         open={detailKey !== null}
         onClose={() => { setDetailKey(null); setDetailItem(null); setDetailError(null); }}
-        size={520 as any}
+        size={520}
       >
         {detailView}
       </Drawer>

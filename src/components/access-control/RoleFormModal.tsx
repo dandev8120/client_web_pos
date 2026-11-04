@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Modal, Form, Input, Select, Radio, Alert } from 'antd';
 import { TeamOutlined, CopyOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
-import { RoleResponseDto } from '../../dtos/AuthorizationDto';
+import { useTranslation } from 'react-i18next';
+import { RoleResponseDto } from '../../dtos/AccessControlDto';
 import { RoleFormData } from './accessControlTypes';
 
 interface RoleFormModalProps {
@@ -21,27 +22,12 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const { t } = useTranslation();
   const [form] = Form.useForm();
   const isEditing = !!editingRole;
 
-  useEffect(() => {
-    if (open) {
-      if (editingRole) {
-        form.setFieldsValue({
-          code: editingRole.code,
-          name: editingRole.name,
-          description: editingRole.description,
-          status: editingRole.status || 'active',
-        });
-      } else {
-        form.resetFields();
-        form.setFieldsValue({
-          status: 'active',
-          cloneFromRoleCode: cloneFromRoleCode || undefined,
-        });
-      }
-    }
-  }, [open, editingRole, cloneFromRoleCode, form]);
+  // Form population handled exclusively by afterOpenChange for reliability
+  // with Modal + Form combinations
 
   const handleAfterOpenChange = (isOpen: boolean) => {
     if (isOpen) {
@@ -82,10 +68,10 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
           </div>
           <div>
             <div className="font-bold text-slate-800 text-sm sm:text-base">
-              {isEditing ? `Chỉnh sửa vai trò: ${editingRole?.code}` : 'Thêm vai trò mới'}
+              {isEditing ? t('access_control_role_edit_modal_title', { code: editingRole?.code }) : t('access_control_role_add_modal_title')}
             </div>
             <div className="text-xs text-slate-500 font-normal">
-              {isEditing ? 'Cập nhật thông tin vai trò người dùng' : 'Khởi tạo vai trò và phân quyền trong hệ thống'}
+              {isEditing ? t('access_control_role_edit_modal_subtitle') : t('access_control_role_add_modal_subtitle')}
             </div>
           </div>
         </div>
@@ -94,8 +80,8 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
       onCancel={onClose}
       onOk={handleOk}
       afterOpenChange={handleAfterOpenChange}
-      okText={isEditing ? 'Lưu thay đổi' : 'Tạo vai trò'}
-      cancelText="Hủy bỏ"
+      okText={isEditing ? t('access_control_role_edit_ok') : t('access_control_role_add_ok')}
+      cancelText={t('access_control_common_cancel')}
       width={540}
       destroyOnHidden
     >
@@ -104,7 +90,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
           <Alert
             type="warning"
             showIcon
-            message="Đây là Vai trò Quản trị Hệ thống (System Owner). Mã vai trò không thể thay đổi."
+            message={t('access_control_role_system_warning')}
             className="mb-4 text-xs"
           />
         )}
@@ -126,18 +112,18 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
         >
           <Form.Item
             name="code"
-            label={<span className="font-semibold text-slate-700 text-xs">Mã vai trò (Role Code)</span>}
+            label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_role_code_label')}</span>}
             rules={[
-              { required: true, message: 'Vui lòng nhập mã vai trò!' },
+              { required: true, message: t('access_control_role_code_required') },
               {
                 pattern: /^[A-Za-z0-9_]+$/,
-                message: 'Mã vai trò chỉ chứa chữ cái, số và dấu gạch dưới!',
+                message: t('access_control_role_code_pattern'),
               },
             ]}
           >
             <Input
-              placeholder="VD: STORE_MANAGER, CASHIER, AUDITOR..."
-              disabled={isEditing && editingRole?.isSystemRole}
+              placeholder={t('access_control_role_code_placeholder')}
+              disabled={isEditing}
               onChange={e => form.setFieldsValue({ code: e.target.value.toUpperCase() })}
               className="font-mono uppercase"
             />
@@ -145,19 +131,19 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
 
           <Form.Item
             name="name"
-            label={<span className="font-semibold text-slate-700 text-xs">Tên hiển thị vai trò</span>}
-            rules={[{ required: true, message: 'Vui lòng nhận tên hiển thị vai trò!' }]}
+            label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_role_name_label')}</span>}
+            rules={[{ required: true, message: t('access_control_role_name_required') }]}
           >
-            <Input placeholder="VD: Cửa hàng trưởng, Nhân viên Thu ngân..." />
+            <Input placeholder={t('access_control_role_name_placeholder')} />
           </Form.Item>
 
           <Form.Item
             name="description"
-            label={<span className="font-semibold text-slate-700 text-xs">Mô tả quyền hạn / Ghi chú</span>}
+            label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_role_description_label')}</span>}
           >
             <Input.TextArea
               rows={3}
-              placeholder="Mô tả phạm vi quyền hạn và trách nhiệm của vai trò này..."
+              placeholder={t('access_control_role_description_placeholder')}
             />
           </Form.Item>
 
@@ -167,12 +153,12 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
               label={
                 <span className="font-semibold text-slate-700 text-xs flex items-center gap-1">
                   <CopyOutlined className="text-purple-500" />
-                  Sao chép quyền từ vai trò sẵn có (Tùy chọn)
+                  {t('access_control_role_clone_label')}
                 </span>
               }
             >
               <Select
-                placeholder="Chọn vai trò mẫu để sao chép quyền hạn..."
+                placeholder={t('access_control_role_clone_placeholder')}
                 allowClear
                 options={roles.map(r => ({
                   value: r.code,
@@ -184,15 +170,15 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
 
           <Form.Item
             name="status"
-            label={<span className="font-semibold text-slate-700 text-xs">Trạng thái hoạt động</span>}
+            label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_role_status_label')}</span>}
             rules={[{ required: true }]}
           >
             <Radio.Group>
               <Radio value="active">
-                <span className="text-xs text-emerald-700 font-medium">Hoạt động (Active)</span>
+                <span className="text-xs text-emerald-700 font-medium">{t('access_control_role_status_active')}</span>
               </Radio>
               <Radio value="inactive">
-                <span className="text-xs text-slate-500 font-medium">Tạm khóa (Inactive)</span>
+                <span className="text-xs text-slate-500 font-medium">{t('access_control_role_status_inactive')}</span>
               </Radio>
             </Radio.Group>
           </Form.Item>

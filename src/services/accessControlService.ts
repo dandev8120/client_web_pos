@@ -1,416 +1,723 @@
-import functionTreeSeed from '../seed/access-control/functionTree.json';
-import roleFunctionCodesSeed from '../seed/access-control/roleFunctionCodes.json';
-import legacyButtonFunctionCodeMapSeed from '../seed/access-control/legacyButtonFunctionCodeMap.json';
-import legacyPermissionAliasesSeed from '../seed/access-control/legacyPermissionAliases.json';
 import {
-  AuthorizationMapper,
+  AccessControlMapper,
   FunctionNodeDto,
   MeAuthorizationResponseDto,
+  OidcIdentity,
   PermissionNodeDto,
   RoleResponseDto,
-} from '../dtos/AuthorizationDto';
-import { STORAGE_KEYS } from '../constants/storageKeys';
+  RoleSearchPayload,
+  UserGrantSearchPayload,
+  SearchPage,
+  UserGrantRowDto,
+} from '../dtos/AccessControlDto';
+import { STORAGE_KEYS, STORAGE_KEY_PREFIXES } from '../constants/storageKeys';
+import { FUNCTION_STATUS } from '../constants/accessControl';
+import {
+  SYSTEM_ACCESS_CONTROL_VIEW,
+  SYSTEM_ACCESS_CONTROL_CREATE_ROLE,
+  SYSTEM_ACCESS_CONTROL_EDIT_ROLE,
+  SYSTEM_ACCESS_CONTROL_DELETE_ROLE,
+  SYSTEM_ACCESS_CONTROL_SAVE,
+  SYSTEM_ACCESS_CONTROL_EDIT_TREE,
+  SYSTEM_ACCESS_CONTROL_DELETE_TREE,
+  SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE,
+  SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE,
+  SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE,
+  SYSTEM_ACCESS_CONTROL_EXPORT,
+} from '../constants/accessControl';
 import { accessControlEndpoints } from '../api/endpoints';
-
-const TREE_STORAGE_KEY = STORAGE_KEYS.ACCESS_CONTROL_TREE;
-const FUNCTION_TREE_STORAGE_KEY = STORAGE_KEYS.ACCESS_CONTROL_FUNCTION_TREE;
-const ROLES_STORAGE_KEY = STORAGE_KEYS.ACCESS_CONTROL_ROLES;
-const ME_AUTHORIZATION_STORAGE_KEY = STORAGE_KEYS.ACCESS_CONTROL_ME;
-const ACCESS_CONTROL_API_ENABLED = String(import.meta.env.VITE_ACCESS_CONTROL_API_ENABLED || '').toLowerCase() === 'true';
-
-const defaultFunctionTree = functionTreeSeed as FunctionNodeDto[];
-const defaultRoleFunctionCodes = roleFunctionCodesSeed as Record<string, string[]>;
-const legacyButtonFunctionCodeMap = legacyButtonFunctionCodeMapSeed as Record<string, string>;
-const legacyPermissionAliases = legacyPermissionAliasesSeed as Record<string, string[]>;
-
-const titleKeyFallbacks: Record<string, string> = {
-  dashboard: 'Tổng quan',
-  sales: 'Bán hàng',
-  orders: 'Đơn hàng',
-  products: 'Sản phẩm',
-  customers: 'Khách hàng',
-  promotions: 'Khuyến mãi',
-  system_settings: 'Hệ thống',
-  access_control: 'Phân quyền',
-  vat_config: 'Cấu hình VAT',
-  audit_logs: 'Nhật ký hệ thống',
-  forms: 'Biểu mẫu',
-  icons: 'Biểu tượng',
-};
-
-function toReadableTitle(value: string): string {
-  return String(value || '')
-    .replace(/^accessControl\./, '')
-    .replace(/[._-]+/g, ' ')
-    .replace(/\b\w/g, char => char.toUpperCase());
-}
+import { cleanPayload } from '../utils/cleanPayload';
+import * as TreeUtils from './acl/aclTreeUtils';
+import * as Grants from './acl/aclGrants';
+import {
+  FunctionNodeEntity,
+  RoleEntity,
+} from '../components/access-control/accessControlTypes';
 
 export class AccessControlService {
-  public getFunctionTree(): FunctionNodeDto[] {
+  // OPTIMIZATION: Pre-built lookup maps for O(1) access instead of O(n) tree traversal
+  private functionCodeToNodeMap: Map<string, FunctionNodeDto> = new Map();
+  private urlToFunctionCodeMap: Map<string, string> = new Map();
+  // Cache cây FUNCTIONS đầy đủ (không lọc quyền) — nguồn duy nhất là BE API
+  // (functions/tree, me/authorization), persist localStorage key FUNCTION để
+  // F5 vẽ ngay, login/refresh ghi đè bản mới. Seed JSON chỉ làm mẫu.
+  private cachedFunctionTree: FunctionNodeDto[] | null = null;
+  private cachedRoles: RoleResponseDto[] | null = null;
+  private userGrantsCache: Map<string, string[]> = new Map();
+
+  private readTreeCache(): FunctionNodeDto[] | null {
     try {
-      const saved = localStorage.getItem(FUNCTION_TREE_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {
-      console.warn('Failed to parse cached function tree', e);
-    }
-    return defaultFunctionTree;
-  }
-
-  public saveFunctionTree(tree: FunctionNodeDto[]): void {
-    localStorage.setItem(FUNCTION_TREE_STORAGE_KEY, JSON.stringify(tree));
-    const permissionTree = this.buildPermissionTreeFromFunctionTree(tree);
-    this.savePermissionTree(permissionTree);
-    this.notifyUpdate();
-  }
-
-  public getRoleFunctionCodesMap(): Record<string, string[]> {
-    const roles = this.getRoles();
-    const map: Record<string, string[]> = {};
-    roles.forEach(r => {
-      map[r.code] = r.functionCodes || [];
-    });
-    return Object.keys(map).length > 0 ? map : defaultRoleFunctionCodes;
-  }
-
-  public getLegacyButtonFunctionCodeMap(): Record<string, string> {
-    return legacyButtonFunctionCodeMap;
-  }
-
-  public getLegacyPermissionAliases(): Record<string, string[]> {
-    return legacyPermissionAliases;
-  }
-
-  public resolveFunctionCodeByUrl(targetPath: string): string | undefined {
-    const cleanPath = String(targetPath || '').split('?')[0].split('#')[0] || '/';
-    const walk = (nodes: FunctionNodeDto[]): string | undefined => {
-      for (const node of nodes) {
-        if (node.url && this.matchUrlPattern(node.url, cleanPath)) return node.functionCode;
-        const childMatch = node.children ? walk(node.children) : undefined;
-        if (childMatch) return childMatch;
-      }
-      return undefined;
-    };
-    return walk(this.getActiveFunctionTree());
-  }
-
-  public resolveFunctionCodeByLegacyButton(buttonCode: string): string | undefined {
-    const map = this.getLegacyButtonFunctionCodeMap();
-    if (map[buttonCode]) return map[buttonCode];
-    const aliases = this.getPermissionAliases(buttonCode);
-    const mappedAlias = aliases.find(alias => map[alias]);
-    return mappedAlias ? map[mappedAlias] : buttonCode;
-  }
-
-  public normalizePermissionKey(key: string): string {
-    const aliases = this.getLegacyPermissionAliases();
-    const canonicalEntry = Object.entries(aliases).find(([canonical, aliasList]) => canonical !== key && aliasList.includes(key));
-    return canonicalEntry?.[0] || key;
-  }
-
-  public getPermissionAliases(key: string): string[] {
-    return this.getLegacyPermissionAliases()[key] || [];
-  }
-
-  private getActiveFunctionTree(): FunctionNodeDto[] {
-    const cached = this.getCachedMeAuthorization();
-    return cached?.functionTree?.length ? cached.functionTree : this.getFunctionTree();
-  }
-
-  private matchUrlPattern(pattern: string, targetPath: string): boolean {
-    if (!pattern || !targetPath) return false;
-    if (pattern === '*') return true;
-    const cleanPattern = String(pattern).split('?')[0].split('#')[0] || '/';
-    const cleanTarget = String(targetPath).split('?')[0].split('#')[0] || '/';
-    if (cleanPattern === cleanTarget) return true;
-    if (cleanPattern.endsWith('/*')) return cleanTarget.startsWith(cleanPattern.slice(0, -1));
-    if (cleanPattern.endsWith('*')) return cleanTarget.startsWith(cleanPattern.slice(0, -1));
-    return false;
-  }
-
-  public getCachedMeAuthorization(): MeAuthorizationResponseDto | null {
-    try {
-      const saved = localStorage.getItem(ME_AUTHORIZATION_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : null;
-    } catch (e) {
-      console.warn('Failed to parse cached authorization data', e);
+      const saved = localStorage.getItem(STORAGE_KEYS.FUNCTION);
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+    } catch {
       return null;
     }
   }
 
-  public saveMeAuthorization(data: MeAuthorizationResponseDto): void {
-    localStorage.setItem(ME_AUTHORIZATION_STORAGE_KEY, JSON.stringify(data));
+  // ── Identity SSO + USER_PERMISSION_LIST (thay session blob cũ) ──────────
+  // Identity đọc trực tiếp từ store oidc-client (key `oidc.user:...`).
+
+  /** Identity SSO hiện tại (null khi chưa login). */
+  public getMyIdentity(): OidcIdentity | null {
+    try {
+      const key = Object.keys(localStorage).find(k => k.startsWith(STORAGE_KEY_PREFIXES.OIDC_USER));
+      if (!key) return null;
+      const stored = JSON.parse(localStorage.getItem(key) || 'null');
+      const profile = stored?.profile || {};
+      const roleClaim = (import.meta.env.VITE_OIDC_ROLE_CLAIM as string) || 'role';
+      const nameClaim = (import.meta.env.VITE_OIDC_NAME_CLAIM as string) || 'name';
+      const rawRole = profile[roleClaim] ?? profile.roles;
+      const roles: string[] = Array.isArray(rawRole)
+        ? rawRole.map(String)
+        : rawRole !== undefined && rawRole !== null
+          ? [String(rawRole)]
+          : [];
+      const name = String(profile[nameClaim] || profile.preferred_username || profile.nickname || profile.email || '');
+      const email = String(profile.email || '');
+      const sub = String(profile.sub || '').trim();
+      const username = String(profile.preferred_username || sub || email || '').trim();
+      if (!sub && !username && roles.length === 0 && !name && !email) return null;
+      return { sub, username, roles, name, email };
+    } catch {
+      return null;
+    }
   }
 
-  public buildSeedMeAuthorization(userRoles?: string[] | string): MeAuthorizationResponseDto {
-    const roleCodes = Array.isArray(userRoles) ? userRoles : userRoles ? [userRoles] : [];
-    const roleMap = this.getRoleFunctionCodesMap();
-    const functionCodes = new Set<string>();
+  private readOidcRoles(): string[] {
+    return this.getMyIdentity()?.roles || [];
+  }
 
-    roleCodes.forEach(roleCode => {
-      const grants = roleMap[roleCode] || roleMap[String(roleCode).trim()];
-      if (Array.isArray(grants)) grants.forEach(code => functionCodes.add(code));
-    });
+  private permissionCacheKey(): string | null {
+    const subject = this.getMyIdentity()?.sub?.trim();
+    return subject ? `${STORAGE_KEYS.USER_PERMISSION_LIST}:${encodeURIComponent(subject)}` : null;
+  }
 
-    return {
-      functionCodes: Array.from(functionCodes),
-      functionTree: this.getFunctionTree(),
-      source: 'seed-fallback',
-    };
+  private readPermissionList(): string[] | null {
+    try {
+      const key = this.permissionCacheKey();
+      if (!key) return null;
+      const raw = localStorage.getItem(key);
+      if (raw === null) return null;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map(String) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private writePermissionList(codes: string[]): void {
+    const key = this.permissionCacheKey();
+    if (key) localStorage.setItem(key, JSON.stringify([...codes]));
+  }
+
+  /** Xóa list hiệu lực (logout / đổi tài khoản) — fetchMe dựng lại sau. */
+  public clearPermissionList(): void {
+    try {
+      const key = this.permissionCacheKey();
+      if (key) localStorage.removeItem(key);
+    } catch { /* private mode */ }
   }
 
   /**
-   * Backend first, local seed second.
-   * Temporary seed fallback is isolated here so backend integration only needs to
-   * remove this catch/fallback branch after GET /api/v1/me/authorization is ready.
+   * Build O(1) lookup maps from the function tree.
+   * Called on initialization and whenever the tree is saved.
+   * Maps are built once per tree update (O(n) build, then O(1) queries).
    */
-  public async fetchMeAuthorization(userRoles?: string[] | string): Promise<MeAuthorizationResponseDto> {
-    if (ACCESS_CONTROL_API_ENABLED) {
-      try {
-        const response = await accessControlEndpoints.getMeAuthorization();
-        const apiData = response.data;
-        if (response.success && apiData && Array.isArray(apiData.functionCodes) && apiData.functionCodes.length > 0) {
-          const result = { ...apiData, source: 'api' as const };
-          this.saveMeAuthorization(result);
-          return result;
+  private buildLookupMaps(tree: FunctionNodeDto[]): void {
+    this.functionCodeToNodeMap.clear();
+    this.urlToFunctionCodeMap.clear();
+    const walk = (nodes: FunctionNodeDto[]) => {
+      for (const node of nodes) {
+        this.functionCodeToNodeMap.set(node.functionCode, node);
+        if (node.url) {
+          this.urlToFunctionCodeMap.set(node.url, node.functionCode);
         }
-      } catch {
-        // Backend authorization API is not ready yet; keep using local seed silently.
+        if (node.children) walk(node.children);
+      }
+    };
+    walk(tree);
+  }
+
+  /**
+   * Invalidate the in-memory function tree cache.
+   * Call this after any mutation so subsequent getFunctionTree() reads fresh from BE.
+   * This is the key fix for "UI không cập nhật sau khi sửa node mà không reload trang".
+   */
+  public invalidateFunctionTreeCache(): void {
+    this.cachedFunctionTree = null;
+    this.functionCodeToNodeMap.clear();
+    this.urlToFunctionCodeMap.clear();
+  }
+
+  /**
+   * Cây FUNCTIONS đầy đủ (không lọc quyền) từ cache: memory → localStorage
+   * (BE-cache). Trống khi chưa từng nạp từ BE — caller dùng bản async.
+   */
+  public getFunctionTree(): FunctionNodeDto[] {
+    if (!this.cachedFunctionTree) {
+      const disk = this.readTreeCache();
+      if (disk) {
+        this.cachedFunctionTree = disk;
+        this.buildLookupMaps(disk);
       }
     }
-
-    const seedData = this.buildSeedMeAuthorization(userRoles);
-    this.saveMeAuthorization(seedData);
-    return seedData;
+    if (!this.cachedFunctionTree) return [];
+    const entities = this.cachedFunctionTree.map(n => FunctionNodeEntity.fromDto(n));
+    const result = entities.map(e => e.toDto());
+    this.buildLookupMaps(result);
+    return result;
   }
 
-  public getPermissionTree(): PermissionNodeDto[] {
-    try {
-      const saved = localStorage.getItem(TREE_STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.warn('Failed to parse cached authorization tree', e);
+  /**
+   * Ghi đè cache cây FUNCTIONS (sau khi BE trả về): memory + localStorage.
+   */
+  public saveFunctionTree(tree: FunctionNodeDto[]): void {
+    const cloned = TreeUtils.cloneTree(tree);
+    const errors = TreeUtils.validateFunctionTree(cloned);
+    if (errors.length > 0) {
+      console.warn('[accessControl] Tree validation issues:', errors);
     }
-
-    const tree = this.buildPermissionTreeFromFunctionTree(this.getActiveFunctionTree());
-    this.savePermissionTree(tree);
-    return tree;
-  }
-
-  public savePermissionTree(tree: PermissionNodeDto[]): void {
-    localStorage.setItem(TREE_STORAGE_KEY, JSON.stringify(tree));
-  }
-
-  public getRoles(): RoleResponseDto[] {
+    const entities = cloned.map(n => FunctionNodeEntity.fromDto(n));
+    const persisted = entities.map(e => e.toDto());
+    this.cachedFunctionTree = persisted;
+    this.buildLookupMaps(persisted);
     try {
-      const saved = localStorage.getItem(ROLES_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.map((role, idx) => AuthorizationMapper.toRoleResponseDto(role, idx));
-        }
-      }
-    } catch (e) {
-      console.warn('Failed to parse cached roles', e);
-    }
-
-    const roles = this.buildRolesFromFunctionSeed().map((role, idx) => AuthorizationMapper.toRoleResponseDto(role, idx));
-    this.saveRoles(roles);
-    return roles;
-  }
-
-  public saveRoles(roles: RoleResponseDto[]): void {
-    localStorage.setItem(ROLES_STORAGE_KEY, JSON.stringify(roles));
+      localStorage.setItem(STORAGE_KEYS.FUNCTION, JSON.stringify(persisted));
+    } catch { /* private mode */ }
     this.notifyUpdate();
   }
 
   /**
-   * API-ready detail loader for the role form.
-   * Current implementation reads from localStorage/seed; later this can call
-   * GET /api/v1/authorization/roles/{roleCode} without changing the page logic.
+   * Map role code → function codes từ cache roles đã nạp qua API.
+   */
+  public getRoleFunctionCodesMap(): Record<string, string[]> {
+    const map: Record<string, string[]> = {};
+    (this.cachedRoles || []).forEach(r => {
+      map[r.code] = r.functionCodes || [];
+    });
+    return map;
+  }
+
+  /**
+   * Find a function node by its code using O(1) map lookup.
+   * Ensures lookup maps are built from the current tree first.
+   */
+  public findNodeByCodeFast(functionCode: string): FunctionNodeDto | null {
+    if (this.functionCodeToNodeMap.size === 0) {
+      this.getFunctionTree();
+    }
+    return this.functionCodeToNodeMap.get(functionCode) ?? null;
+  }
+
+  /**
+   * Cascade grant helper for the admin permission panel (tick-time cascade).
+   * Xem TreeUtils.collectActiveDescendantFunctionCodes.
+   */
+  public collectActiveDescendantFunctionCodes(parentCode: string): string[] {
+    return TreeUtils.collectActiveDescendantFunctionCodes(this.getFunctionTree(), parentCode);
+  }
+
+  /**
+   * Tri-state route resolution — nguồn duy nhất cho router guard
+   * (xem Grants.resolveRouteAccess). Vô hiệu hóa → 404, thiếu grant → 403.
+   */
+  public resolveRouteAccess(
+    targetPath: string,
+    userRoles?: string[] | string
+  ): 'allowed' | 'forbidden' | 'notFound' {
+    return Grants.resolveRouteAccess(
+      this.getFunctionTree(),
+      targetPath,
+      (code) => this.hasGrantedFunctionCode(code, userRoles)
+    );
+  }
+
+  private getActiveFunctionTree(): FunctionNodeDto[] {
+    return TreeUtils.filterActiveNodes(this.getFunctionTree());
+  }
+
+  /** Sắp xếp cây theo sortOrder — giữ wrapper vì FunctionTreePanel dùng trực tiếp. */
+  public sortFunctionTree(nodes: FunctionNodeDto[]): FunctionNodeDto[] {
+    return TreeUtils.sortFunctionTree(nodes);
+  }
+
+  /**
+   * Nguồn duy nhất lúc runtime: USER_PERMISSION_LIST (đã là union role + riêng).
+   * Trống (trước login / vừa reset) → suy ra từ vai trò truyền vào (hoặc OIDC).
+   */
+  /**
+   * Lấy danh sách function codes được cấp cho user hiện tại.
+   * Ưu tiên USER_PERMISSION_LIST (BE đã tính role ∪ riêng lúc login).
+   * Trống thì suy ra từ vai trò + cache roles đã nạp (không seed).
+   */
+  public getGrantedFunctionCodes(userRoles?: string[] | string): string[] {
+    const stored = this.readPermissionList();
+    if (stored !== null) return stored;
+    const roles = (Array.isArray(userRoles) && userRoles.length > 0)
+      ? userRoles
+      : this.readOidcRoles();
+    return Grants.deriveCodesFromRoles(this.getRoleFunctionCodesMap(), roles);
+  }
+
+  // ── Grants riêng theo user (ngoại lệ cộng thêm ngoài vai trò) ──────────
+  // Đọc qua API, cache memory theo subject. Không còn localStorage.
+
+  /** Grants riêng của 1 user từ cache memory (đã nạp qua fetchUserGrants). */
+  public getUserGrants(subject: string): string[] {
+    const key = String(subject || '').trim();
+    if (!key) return [];
+    const hit = this.userGrantsCache.get(key);
+    if (hit) return [...hit];
+    const lowered = key.toLowerCase();
+    for (const [k, v] of this.userGrantsCache) {
+      if (k.toLowerCase() === lowered) return [...v];
+    }
+    return [];
+  }
+
+  /**
+   * Grants riêng của 1 user từ BE (ghi cache memory).
+   */
+  public async fetchUserGrants(subject: string): Promise<string[]> {
+    const key = String(subject || '').trim();
+    if (!key) return [];
+    const response = await accessControlEndpoints.getUserGrants(key);
+    const data = unwrapData(response);
+    if (response.success && Array.isArray(data)) {
+      const clean = normalizeGrantCodes(data);
+      this.userGrantsCache.set(key, clean);
+      return [...clean];
+    }
+    return [];
+  }
+
+  /**
+   * Gán grants riêng cho user qua BE + tính lại list hiệu lực + bắn event.
+   * BE lỗi thì throw để UI báo — không còn fallback local.
+   */
+  public async setUserGrants(subject: string, codes: string[]): Promise<void> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_EDIT_ROLE);
+    const key = String(subject || '').trim();
+    if (!key) throw new Error('Thiếu định danh user (sub/username).');
+    const clean = normalizeGrantCodes(codes);
+    const response = await accessControlEndpoints.updateUserGrants(key, { functionCodes: clean });
+    if (!response.success) {
+      throw new Error(response.message || 'Không lưu được grants.');
+    }
+    this.userGrantsCache.set(key, clean);
+    await this.fetchMeAuthorization();
+    this.notifyUpdate();
+  }
+
+  /**
+   * Lấy cây chức năng đã lọc theo quyền của user.
+   * @param userRoles - Vai trò của user
+   * @returns Cây chức năng chỉ chứa các node user có quyền
+   */
+  public getVisibleFunctionTree(userRoles?: string[] | string): FunctionNodeDto[] {
+    return TreeUtils.mapFunctionTreeByCodes(this.getFunctionTree(), this.getGrantedFunctionCodes(userRoles));
+  }
+
+  /**
+   * Lấy cây navigation đã lọc theo quyền của user.
+   * @param userRoles - Vai trò của user
+   * @returns Cây chức năng chỉ chứa các node menu/nav user có quyền
+   */
+  public getVisibleNavTree(userRoles?: string[] | string): FunctionNodeDto[] {
+    return TreeUtils.getVisibleNavTree(this.getFunctionTree(), this.getGrantedFunctionCodes(userRoles));
+  }
+
+  /**
+   * Chặn gọi API khi thiếu quyền — throw để caller báo, không cho request đi.
+   * Cần ÍT NHẤT 1 trong các mã truyền vào. Không dùng cho các fetch nền của
+   * chính hệ phân quyền (me/tree/roles) và gate UI (đã có FunctionGate).
+   */
+  public requireAccess(...codes: string[]): void {
+    if (String(import.meta.env.VITE_ACCESS_CONTROL_BYPASS || '').toLowerCase() === 'true') return;
+    const clean = codes.map(c => String(c || '').trim()).filter(Boolean);
+    if (clean.length === 0) return;
+    if (clean.some(c => this.hasGrantedFunctionCode(c))) return;
+    throw new Error('Bạn không có quyền thực hiện thao tác này!');
+  }
+
+  /**
+   * Kiểm tra user có quyền truy cập function code cụ thể không.
+   * @param functionCode - Mã chức năng cần kiểm tra
+   * @param userRoles - Vai trò của user
+   * @returns true nếu user có quyền và node đang hoạt động
+   */
+  public hasGrantedFunctionCode(functionCode: string, userRoles?: string[] | string): boolean {
+    const code = String(functionCode || '').trim();
+    if (!code) return false;
+    const node = this.findNodeByCodeFast(code);
+    if (!node) return Grants.hasGrantedCode(this.getGrantedFunctionCodes(userRoles), code, true);
+    // MODULE là container: không check quyền riêng, chỉ cần node đang bật.
+    if (node.type === 'MODULE') return node.status === FUNCTION_STATUS.ACTIVE;
+    const codes = this.getGrantedFunctionCodes(userRoles);
+    return Grants.hasGrantedCode(codes, code, node.status === FUNCTION_STATUS.ACTIVE);
+  }
+
+  /**
+   * Nạp USER_PERMISSION_LIST từ BE (role ∪ riêng của chính mình) và ghi vào
+   * localStorage. Gọn: chỉ codes (dedup + sort ở BE, admin ["*"]), KHÔNG kèm
+   * tree/identity/roles (tree load riêng kiểu siteService, identity OIDC đã có).
+   * BE lỗi thì giữ list cũ (source 'cache'), không bao giờ throw để App boot
+   * không vỡ.
+   */
+  public async fetchMeAuthorization(userRoles?: string[] | string): Promise<MeAuthorizationResponseDto> {
+    void userRoles;
+    const codes = await this.fetchMyPermissionCodes();
+    if (codes !== null) {
+      this.writePermissionList(codes);
+      return { functionCodes: codes, functionTree: this.getFunctionTree(), source: 'api' };
+    }
+    console.warn('[accessControl] me/function-codes failed, using cache.');
+    const kept = this.readPermissionList() ?? [];
+    return { functionCodes: kept, functionTree: this.getFunctionTree(), source: 'cache' };
+  }
+
+  /** Codes hiệu lực của chính mình: API gọn mới trước, legacy sau. */
+  private async fetchMyPermissionCodes(): Promise<string[] | null> {
+    try {
+      const response = await accessControlEndpoints.getMyFunctionCodes();
+      const apiData: any = unwrapData(response);
+      const raw: unknown = Array.isArray(apiData)
+        ? apiData
+        : apiData?.functionCodes;
+      if (response.success && Array.isArray(raw)) {
+        return normalizeGrantCodes(raw);
+      }
+    } catch { /* fallback legacy */ }
+    try {
+      const legacy = await accessControlEndpoints.getMeAuthorization();
+      const legacyData: any = unwrapData(legacy);
+      if (legacy.success && Array.isArray(legacyData?.functionCodes)) {
+        return normalizeGrantCodes(legacyData.functionCodes);
+      }
+    } catch { /* giữ cache */ }
+    return null;
+  }
+
+  /**
+   * FUNCTIONS kiểu siteService: có cache (memory/localStorage) thì dùng ngay,
+   * trống mới gọi BE 1 lần rồi ghi cache. Login thường không gọi lại — tránh
+   * tải cục tree to lặp lại mỗi user + lộ cấu trúc cho người soi network.
+   */
+  public async ensureFunctionTreeLoaded(): Promise<FunctionNodeDto[]> {
+    const cached = this.getFunctionTree();
+    if (cached.length > 0) return cached;
+    return this.fetchFunctionTree();
+  }
+
+  /**
+   * Cây quyền suy ra — tính trực tiếp từ function tree mỗi lần gọi, KHÔNG
+   * persist (trước đây cache riêng, vừa stale vừa thừa). Cây nhỏ (~100 node).
+   */
+  /**
+   * Lấy cây quyền đã lọc chỉ chứa các node đang hoạt động.
+   * @returns Cây quyền dạng PermissionNodeDto
+   */
+  public getPermissionTree(): PermissionNodeDto[] {
+    return TreeUtils.buildPermissionTreeFromFunctionTree(this.getActiveFunctionTree());
+  }
+
+  /**
+   * Danh sách vai trò từ cache memory (đã nạp qua fetchRoles).
+   */
+  public getRoles(): RoleResponseDto[] {
+    return [...(this.cachedRoles || [])];
+  }
+
+  /**
+   * Ghi đè cache vai trò (sau khi BE trả về).
+   */
+  public saveRoles(roles: RoleResponseDto[]): void {
+    this.cachedRoles = roles.map(r => RoleEntity.fromDto(AccessControlMapper.toRoleResponseDto(r)).toDto());
+    this.notifyUpdate();
+  }
+
+  /**
+   * API-ready detail loader for the role form (GET /api/v1/authorization/roles/{roleCode}).
+   */
+  /**
+   * Tìm vai trò theo role code từ cache đã nạp qua API.
+   * @param roleCode - Mã vai trò cần tìm
+   * @returns Role response DTO hoặc null nếu không tìm thấy
    */
   public getRoleByCode(roleCode: string): RoleResponseDto | null {
     const normalizedCode = String(roleCode || '').trim();
     if (!normalizedCode) return null;
     const role = this.getRoles().find(r => r.code.toLowerCase() === normalizedCode.toLowerCase());
-    return role ? AuthorizationMapper.toRoleResponseDto(role) : null;
+    return role ? AccessControlMapper.toRoleResponseDto(role) : null;
   }
 
+  /**
+   * Fetch danh sách vai trò từ BE (ghi cache). Lỗi → trả cache cũ.
+   */
   public async fetchRoles(): Promise<RoleResponseDto[]> {
-    if (ACCESS_CONTROL_API_ENABLED) {
-      try {
-        const response = await accessControlEndpoints.getRoles();
-        if (response.success && Array.isArray(response.data) && response.data.length > 0) {
-          const roles = response.data.map((r, idx) => AuthorizationMapper.toRoleResponseDto(r, idx));
-          this.saveRoles(roles);
-          return roles;
-        }
-      } catch {
-        // Backend not ready, keep using local seed/localStorage silently.
-      }
+    const response = await accessControlEndpoints.getRoles();
+    const data = unwrapData(response);
+    if (response.success && Array.isArray(data) && data.length > 0) {
+      const roles = data.map((r, idx) => AccessControlMapper.toRoleResponseDto(r, idx));
+      this.saveRoles(roles);
+      return roles;
     }
+    console.warn('[accessControl] getRoles failed, using cache.',
+      { success: response.success, code: (response as any)?.code, message: response.message });
     return this.getRoles();
   }
 
+  /**
+   * Chi tiết vai trò từ BE theo code, không có → null.
+   */
   public async fetchRoleByCode(roleCode: string): Promise<RoleResponseDto | null> {
     const normalizedCode = String(roleCode || '').trim();
     if (!normalizedCode) return null;
-
-    if (ACCESS_CONTROL_API_ENABLED) {
-      try {
-        const response = await accessControlEndpoints.getRoleByCode(normalizedCode);
-        if (response.success && response.data) {
-          return AuthorizationMapper.toRoleResponseDto(response.data);
-        }
-      } catch {
-        // Backend not ready, fallback to local.
-      }
+    const response = await accessControlEndpoints.getRoleByCode(normalizedCode);
+    const data = unwrapData(response);
+    if (response.success && data) {
+      return AccessControlMapper.toRoleResponseDto(data);
     }
     return this.getRoleByCode(normalizedCode);
   }
 
-  public async fetchFunctionTree(): Promise<FunctionNodeDto[]> {
-    if (ACCESS_CONTROL_API_ENABLED) {
-      try {
-        const response = await accessControlEndpoints.getFunctionTree();
-        if (response.success && Array.isArray(response.data) && response.data.length > 0) {
-          this.saveFunctionTree(response.data);
-          return response.data;
-        }
-      } catch {
-        // Backend not ready, keep using local seed/localStorage silently.
-      }
+  /**
+   * Tìm kiếm roles phân trang qua BE (POST roles/search, mẫu stock-center).
+   * cleanPayload lược field rỗng; thiếu VIEW thì throw, không cho request đi.
+   * BE PageResult: { success, data:[rows], totalItems, pageIndex, pageSize,
+   * totalPages } — rows gọn (count, KHÔNG kèm functionCodes).
+   */
+  public async searchRoles(payload: RoleSearchPayload): Promise<SearchPage<RoleResponseDto>> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_VIEW);
+    const clean = cleanPayload({
+      keyword: payload.keyword,
+      status: payload.status,
+      codes: payload.codes,
+      hasGrants: payload.hasGrants,
+      pageIndex: Math.max(1, Number(payload.pageIndex) || 1),
+      pageSize: Math.max(1, Number(payload.pageSize) || 6),
+    });
+    const response = await accessControlEndpoints.searchRoles(clean as RoleSearchPayload);
+    // Envelope BE nằm nguyên ở response.data (ApiClient không bóc PageResult).
+    const envelope: any = (response as any)?.data ?? null;
+    if (!response.success || !envelope) {
+      throw new Error(response.message || 'Tìm kiếm vai trò thất bại.');
     }
-    return this.getFunctionTree();
+    const rawItems = Array.isArray(envelope.data) ? envelope.data : [];
+    const items = rawItems.map((r: any, idx: number) => AccessControlMapper.toRoleResponseDto(r, idx));
+    return {
+      items,
+      total: Number(envelope.totalItems ?? items.length),
+      pageIndex: Number(envelope.pageIndex ?? clean.pageIndex ?? 1),
+      pageSize: Number(envelope.pageSize ?? clean.pageSize ?? items.length),
+      totalPages: Number(envelope.totalPages ?? 0),
+    };
   }
 
+  /**
+   * Tìm kiếm user grants phân trang qua BE (POST users/search).
+   * Dòng gọn { username, grantsCount } — click mới fetch codes chi tiết.
+   */
+  public async searchUsers(payload: UserGrantSearchPayload): Promise<SearchPage<UserGrantRowDto>> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_VIEW);
+    const clean = cleanPayload({
+      keyword: payload.keyword,
+      usernames: payload.usernames,
+      hasGrants: payload.hasGrants,
+      pageIndex: Math.max(1, Number(payload.pageIndex) || 1),
+      pageSize: Math.max(1, Number(payload.pageSize) || 6),
+    });
+    const response = await accessControlEndpoints.searchUsers(clean as UserGrantSearchPayload);
+    const envelope: any = (response as any)?.data ?? null;
+    if (!response.success || !envelope) {
+      throw new Error(response.message || 'Tìm kiếm user thất bại.');
+    }
+    const rawItems: any[] = Array.isArray(envelope.data) ? envelope.data : [];
+    const items: UserGrantRowDto[] = rawItems.map((r: any) => ({
+      username: String(r?.username ?? ''),
+      grantsCount: Number(r?.grantsCount ?? 0),
+    })).filter(r => r.username);
+    return {
+      items,
+      total: Number(envelope.totalItems ?? items.length),
+      pageIndex: Number(envelope.pageIndex ?? clean.pageIndex ?? 1),
+      pageSize: Number(envelope.pageSize ?? clean.pageSize ?? items.length),
+      totalPages: Number(envelope.totalPages ?? 0),
+    };
+  }
+
+  /**
+   * Tải cây chức năng MỚI từ BE (xóa memory cache trước để UI nhận reference mới).
+   * Lỗi → trả cache cũ. UI gọi sau mọi create/update/delete/toggle.
+   */
+  public async fetchFunctionTree(): Promise<FunctionNodeDto[]> {
+    this.invalidateFunctionTreeCache();
+    const response = await accessControlEndpoints.getFunctionTree();
+    const data = unwrapData(response);
+    if (response.success && Array.isArray(data) && data.length > 0) {
+      this.saveFunctionTree(data);
+      return TreeUtils.cloneTree(data);
+    }
+    console.warn('[accessControl] getFunctionTree failed, using cache.',
+      { success: response.success, code: (response as any)?.code, message: response.message });
+    return TreeUtils.cloneTree(this.cachedFunctionTree || []);
+  }
+
+  /**
+   * Chi tiết function node từ BE theo code, không có → null.
+   */
   public async fetchFunctionNodeByCode(functionCode: string): Promise<FunctionNodeDto | null> {
     const normalizedCode = String(functionCode || '').trim();
     if (!normalizedCode) return null;
-
-    if (ACCESS_CONTROL_API_ENABLED) {
-      try {
-        const response = await accessControlEndpoints.getFunctionNodeByCode(normalizedCode);
-        if (response.success && response.data) {
-          return response.data;
-        }
-      } catch {
-        // Backend not ready, fallback to local.
-      }
+    const response = await accessControlEndpoints.getFunctionNodeByCode(normalizedCode);
+    const data = unwrapData(response);
+    if (response.success && data) {
+      return data;
     }
     return this.getFunctionNodeByCode(normalizedCode);
   }
 
+  /** Gợi ý loại node con — giữ wrapper vì FunctionNodeModal dùng trực tiếp. */
   public getSuggestedChildType(parentType?: FunctionNodeDto['type']): FunctionNodeDto['type'] {
-    if (parentType === 'MODULE') return 'MENU';
-    if (parentType === 'MENU') return 'ACTION';
-    if (parentType === 'PAGE' || parentType === 'ROUTE') return 'ACTION';
-    if (parentType === 'SECTION' || parentType === 'CARD' || parentType === 'WIDGET') return 'ACTION';
-    return 'ACTION';
+    return TreeUtils.getSuggestedChildType(parentType);
   }
 
-  public getNextChildSortOrder(parentId: number | null | undefined): number {
+  /**
+   * Tính sortOrder tiếp theo cho node con.
+   * @param parentId - ID (guid string) của node cha (null/undefined cho node gốc)
+   */
+  public getNextChildSortOrder(parentId: string | null | undefined): number {
     const parent = this.getFunctionNodeById(parentId);
     const siblings = parent ? (parent.children || []) : this.getFunctionTree();
     const maxSortOrder = siblings.reduce((max, node) => Math.max(max, Number(node.sortOrder || 0)), 0);
     return maxSortOrder + 1;
   }
 
+  /**
+   * Tìm function node theo function code (trả về clone).
+   * @param functionCode - Mã chức năng cần tìm
+   * @returns Function node DTO (clone) hoặc null nếu không tìm thấy
+   */
   public getFunctionNodeByCode(functionCode: string): FunctionNodeDto | null {
     const normalizedCode = String(functionCode || '').trim();
     if (!normalizedCode) return null;
-    return this.cloneFunctionNode(
-      this.findNodeByCode(this.getFunctionTree(), normalizedCode)
+    return TreeUtils.cloneFunctionNode(
+      TreeUtils.findNodeByCode(this.getFunctionTree(), normalizedCode)
     );
   }
 
-  public getFunctionNodeById(id: number | null | undefined): FunctionNodeDto | null {
+  /**
+   * Tìm function node theo ID guid (trả về clone).
+   */
+  public getFunctionNodeById(id: string | null | undefined): FunctionNodeDto | null {
     if (id === null || id === undefined) return null;
-    return this.cloneFunctionNode(this.findNodeById(this.getFunctionTree(), Number(id)));
+    return TreeUtils.cloneFunctionNode(TreeUtils.findNodeById(this.getFunctionTree(), String(id)));
   }
 
+  /**
+   * Tạo vai trò mới qua BE. Lỗi thì throw để UI báo.
+   */
   public async createRole(role: Omit<RoleResponseDto, 'id' | 'usersCount'>): Promise<RoleResponseDto> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_CREATE_ROLE);
     const functionCodes = Array.isArray(role.functionCodes) ? role.functionCodes : [];
     const payload = {
       code: role.code,
       name: role.name,
       description: role.description || '',
       status: role.status || 'active',
-      allowedUrls: role.allowedUrls?.length ? role.allowedUrls : this.deriveAllowedUrlsFromFunctionCodes(functionCodes),
-      buttonPermissions: role.buttonPermissions?.length ? role.buttonPermissions : this.deriveLegacyButtonsFromFunctionCodes(functionCodes),
       functionCodes,
-      isSystemRole: functionCodes.includes('*'),
     };
 
-    if (ACCESS_CONTROL_API_ENABLED) {
-      try {
-        const response = await accessControlEndpoints.createRole(payload);
-        if (response.success && response.data) {
-          const created = AuthorizationMapper.toRoleResponseDto(response.data);
-          const roles = this.getRoles();
-          this.saveRoles([...roles, created]);
-          return created;
-        }
-      } catch {
-        // Backend not ready, fallback to local.
-      }
+    const response = await accessControlEndpoints.createRole(payload);
+    const data = unwrapData(response);
+    if (response.success && data) {
+      const created = RoleEntity.fromDto(AccessControlMapper.toRoleResponseDto(data)).toDto();
+      this.saveRoles([...this.getRoles(), created]);
+      return created;
     }
-
-    const newRole = this.createRoleLocal(payload);
-    return newRole;
+    throw new Error(response.message || 'Không tạo được vai trò.');
   }
 
-  public async updateRole(roleCode: string, patch: Partial<RoleResponseDto>): Promise<RoleResponseDto | null> {
-    if (ACCESS_CONTROL_API_ENABLED) {
-      try {
-        const response = await accessControlEndpoints.updateRole(roleCode, patch);
-        if (response.success && response.data) {
-          const updated = AuthorizationMapper.toRoleResponseDto(response.data);
-          const roles = this.getRoles();
-          const idx = roles.findIndex(r => r.code === roleCode);
-          if (idx >= 0) {
-            roles[idx] = updated;
-            this.saveRoles(roles);
-          }
-          return updated;
-        }
-      } catch {
-        // Backend not ready, fallback to local.
-      }
-    }
-    return this.updateRoleLocal(roleCode, patch);
+  /**
+   * Cập nhật vai trò qua BE. Lỗi thì throw để UI báo.
+   */
+  public async updateRole(roleCode: string, patch: Partial<RoleResponseDto>): Promise<RoleResponseDto> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_EDIT_ROLE);
+    return this.putRole(roleCode, patch);
   }
 
+  /** PUT role dùng chung (updateRole đòi EDIT_ROLE, updateRoleFunctionCodes đòi SAVE). */
+  private async putRole(roleCode: string, patch: Partial<RoleResponseDto>): Promise<RoleResponseDto> {
+    const response = await accessControlEndpoints.updateRole(roleCode, patch);
+    const data = unwrapData(response);
+    if (response.success && data) {
+      const updated = RoleEntity.fromDto(AccessControlMapper.toRoleResponseDto(data)).toDto();
+      const roles = this.getRoles();
+      const idx = roles.findIndex(r => r.code === roleCode);
+      if (idx >= 0) {
+        roles[idx] = updated;
+        this.saveRoles(roles);
+      }
+      return updated;
+    }
+    throw new Error(response.message || 'Không cập nhật được vai trò.');
+  }
+
+  /**
+   * Cập nhật function codes của vai trò và refresh session.
+   * @param roleCode - Mã vai trò cần cập nhật
+   * @param functionCodes - Danh sách function codes mới
+   * @returns Role response DTO đã cập nhật hoặc null
+   */
   public async updateRoleFunctionCodes(roleCode: string, functionCodes: string[]): Promise<RoleResponseDto | null> {
-    const allowedUrls = this.deriveAllowedUrlsFromFunctionCodes(functionCodes);
-    const buttonPermissions = this.deriveLegacyButtonsFromFunctionCodes(functionCodes);
-    return this.updateRole(roleCode, { functionCodes, allowedUrls, buttonPermissions });
+    // Lưu quyền vai trò = thao tác SAVE (khác với sửa thông tin role = EDIT_ROLE).
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_SAVE);
+    // Persist exactly the staged selection. The parent->children cascade runs at
+    // TICK time inside FunctionTreePanel (handleCheck) so the admin keeps
+    // fine-grained control: tick CHA auto-ticks every CON, but an individually
+    // unticked CON must stay unticked after save (deep UI config requirement).
+    const updated = await this.putRole(roleCode, { functionCodes });
+    // Tính lại list hiệu lực (role mới ∪ riêng của mình) rồi báo UI.
+    // Sidebar / route guard / gate re-render ngay, không cần đăng nhập lại.
+    await this.refreshActiveSessionAfterRoleUpdate();
+    return updated;
   }
 
-  public async deleteRole(roleCode: string): Promise<boolean> {
-    if (ACCESS_CONTROL_API_ENABLED) {
-      try {
-        const response = await accessControlEndpoints.deleteRole(roleCode);
-        if (response.success) {
-          const roles = this.getRoles().filter(r => r.code !== roleCode);
-          this.saveRoles(roles);
-          return true;
-        }
-      } catch {
-        // Backend not ready, fallback to local.
-      }
+  /**
+   * Tính lại USER_PERMISSION_LIST từ BE rồi bắn event. Gọi sau mọi thay đổi
+   * quyền ảnh hưởng user hiện tại: sửa role, gán grants riêng.
+   */
+  private async refreshActiveSessionAfterRoleUpdate(): Promise<void> {
+    try {
+      await this.fetchMeAuthorization();
+      this.notifyUpdate();
+    } catch (e) {
+      console.warn('Failed to refresh active session after role update', e);
     }
-    return this.deleteRoleLocal(roleCode);
   }
 
-  public async createFunctionNode(nodeData: Partial<FunctionNodeDto> & { parentId?: number | null }): Promise<FunctionNodeDto> {
-    const suggestedType = nodeData.type || this.getSuggestedChildType(
-      nodeData.parentId !== null && nodeData.parentId !== undefined
-        ? (this.getFunctionNodeById(nodeData.parentId)?.type || 'MODULE')
-        : 'MODULE'
-    );
+  /**
+   * Xóa vai trò qua BE. Lỗi thì throw để UI báo.
+   */
+  public async deleteRole(roleCode: string): Promise<boolean> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_DELETE_ROLE);
+    const response = await accessControlEndpoints.deleteRole(roleCode);
+    if (response.success) {
+      this.saveRoles(this.getRoles().filter(r => r.code !== roleCode));
+      return true;
+    }
+    throw new Error(response.message || 'Không xóa được vai trò.');
+  }
+
+  /**
+   * Tạo function node mới qua BE (parentId là guid string của node cha).
+   */
+  public async createFunctionNode(nodeData: Partial<FunctionNodeDto> & { parentId?: string | null }): Promise<FunctionNodeDto> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_EDIT_TREE);
+    const parent = nodeData.parentId ? this.getFunctionNodeById(nodeData.parentId) : null;
+    const suggestedType = nodeData.type || TreeUtils.getSuggestedChildType(parent?.type || 'MODULE');
 
     const payload = {
       functionCode: nodeData.functionCode,
@@ -423,257 +730,114 @@ export class AccessControlService {
       status: nodeData.status ?? 1,
     };
 
-    if (ACCESS_CONTROL_API_ENABLED) {
-      try {
-        const response = await accessControlEndpoints.createFunctionNode(payload);
-        if (response.success && response.data) {
-          const tree = this.getFunctionTree();
-          this.saveFunctionTree([...tree, response.data]);
-          return response.data;
+    const response = await accessControlEndpoints.createFunctionNode(payload);
+    const data = unwrapData(response);
+    if (response.success && data) {
+      const created = FunctionNodeEntity.fromDto(data).toDto();
+      const tree = this.getFunctionTree();
+      if (created.parentId) {
+        const parentNode = TreeUtils.findNodeById(tree, created.parentId);
+        if (parentNode) {
+          parentNode.children = [...(parentNode.children || []), created];
+        } else {
+          tree.push(created);
         }
-      } catch {
-        // Backend not ready, fallback to local.
+      } else {
+        tree.push(created);
       }
+      this.saveFunctionTree(tree);
+      return created;
     }
-
-    return this.createFunctionNodeLocal({ ...payload, type: suggestedType });
+    throw new Error(response.message || 'Không tạo được chức năng.');
   }
 
-  public async updateFunctionNode(functionCode: string, patch: Partial<FunctionNodeDto>): Promise<FunctionNodeDto | null> {
-    if (ACCESS_CONTROL_API_ENABLED) {
-      try {
-        const response = await accessControlEndpoints.updateFunctionNode(functionCode, patch);
-        if (response.success && response.data) {
-          const tree = this.getFunctionTree();
-          const walk = (nodes: FunctionNodeDto[]): boolean => {
-            for (let i = 0; i < nodes.length; i++) {
-              if (nodes[i].functionCode === functionCode) {
-                nodes[i] = response.data;
-                return true;
-              }
-              if (nodes[i].children && walk(nodes[i].children!)) return true;
-            }
-            return false;
-          };
-          walk(tree);
-          this.saveFunctionTree(tree);
-          return response.data;
+  /**
+   * Cập nhật function node qua BE. Lỗi thì throw để UI báo.
+   */
+  public async updateFunctionNode(functionCode: string, patch: Partial<FunctionNodeDto>): Promise<FunctionNodeDto> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_EDIT_TREE);
+    const response = await accessControlEndpoints.updateFunctionNode(functionCode, patch);
+    const data = unwrapData(response);
+    if (response.success && data) {
+      const updated = FunctionNodeEntity.fromDto(data).toDto();
+      const tree = this.getFunctionTree();
+      const walk = (nodes: FunctionNodeDto[]): boolean => {
+        for (let i = 0; i < nodes.length; i++) {
+          if (nodes[i].functionCode === functionCode) {
+            nodes[i] = updated;
+            return true;
+          }
+          if (nodes[i].children && walk(nodes[i].children!)) return true;
         }
-      } catch {
-        // Backend not ready, fallback to local.
-      }
+        return false;
+      };
+      if (!walk(tree)) tree.push(updated);
+      this.saveFunctionTree(tree);
+      return updated;
     }
-    return this.updateFunctionNodeLocal(functionCode, patch);
+    throw new Error(response.message || 'Không cập nhật được chức năng.');
   }
 
+  /**
+   * Xóa function node qua BE. Lỗi thì throw để UI báo.
+   */
   public async deleteFunctionNode(functionCode: string): Promise<boolean> {
-    if (ACCESS_CONTROL_API_ENABLED) {
-      try {
-        const response = await accessControlEndpoints.deleteFunctionNode(functionCode);
-        if (response.success) {
-          const tree = this.getFunctionTree();
-          const removeFromArray = (nodes: FunctionNodeDto[]): FunctionNodeDto[] => {
-            return nodes.filter(node => {
-              if (node.functionCode === functionCode) return false;
-              if (node.children) node.children = removeFromArray(node.children);
-              return true;
-            });
-          };
-          this.saveFunctionTree(removeFromArray(tree));
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_DELETE_TREE);
+    const response = await accessControlEndpoints.deleteFunctionNode(functionCode);
+    if (response.success) {
+      const tree = this.getFunctionTree();
+      const removeFromTree = (nodes: FunctionNodeDto[]): FunctionNodeDto[] => {
+        return nodes.filter(node => {
+          if (node.functionCode === functionCode) return false;
+          if (node.children) node.children = removeFromTree(node.children);
           return true;
-        }
-      } catch {
-        // Backend not ready, fallback to local.
-      }
+        });
+      };
+      this.saveFunctionTree(removeFromTree(tree));
+      return true;
     }
-    return this.deleteFunctionNodeLocal(functionCode);
+    throw new Error(response.message || 'Không xóa được chức năng.');
   }
 
-  // Local-only implementations kept as fallback when API is disabled or unavailable.
-  private createRoleLocal(role: Omit<RoleResponseDto, 'id' | 'usersCount'>): RoleResponseDto {
-    const roles = this.getRoles();
-    const functionCodes = Array.isArray(role.functionCodes) ? role.functionCodes : [];
-    const newRole: RoleResponseDto = {
-      ...role,
-      id: `R-${String(roles.length + 1).padStart(2, '0')}`,
-      usersCount: 0,
-      functionCodes,
-      allowedUrls: role.allowedUrls?.length ? role.allowedUrls : this.deriveAllowedUrlsFromFunctionCodes(functionCodes),
-      buttonPermissions: role.buttonPermissions?.length ? role.buttonPermissions : this.deriveLegacyButtonsFromFunctionCodes(functionCodes),
-      status: role.status || 'active',
-      isSystemRole: functionCodes.includes('*'),
-    };
-    this.saveRoles([...roles, newRole]);
-    return newRole;
-  }
-
-  private updateRoleLocal(roleCode: string, patch: Partial<RoleResponseDto>): RoleResponseDto | null {
-    const roles = this.getRoles();
-    const idx = roles.findIndex(r => r.code === roleCode);
-    if (idx < 0) return null;
-    const existing = roles[idx];
-    const updated: RoleResponseDto = {
-      ...existing,
-      ...patch,
-      id: existing.id,
-      code: existing.code,
-    };
-    roles[idx] = updated;
-    this.saveRoles(roles);
-    return updated;
-  }
-
-  private deleteRoleLocal(roleCode: string): boolean {
-    const roles = this.getRoles();
-    const idx = roles.findIndex(r => r.code === roleCode);
-    if (idx < 0) return false;
-    roles.splice(idx, 1);
-    this.saveRoles(roles);
+  public async deleteFunctionNodes(functionCodes: string[]): Promise<boolean> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE);
+    const response = await accessControlEndpoints.deleteFunctionNodes(functionCodes);
+    if (!response.success) throw new Error(response.message || 'Xóa nhiều chức năng thất bại.');
     return true;
   }
 
-  private createFunctionNodeLocal(nodeData: Partial<FunctionNodeDto> & { parentId?: number | null }): FunctionNodeDto {
-    const tree = this.getFunctionTree();
-    const maxId = this.findMaxNodeId(tree);
-    const newId = maxId + 1;
-
-    const newNode: FunctionNodeDto = {
-      id: newId,
-      functionCode: String(nodeData.functionCode || `FUNC_${newId}`).toUpperCase().trim(),
-      functionNameKey: nodeData.functionNameKey || `accessControl.${String(nodeData.functionCode || newId).toLowerCase()}`,
-      titleKey: nodeData.titleKey || undefined,
-      titleName: nodeData.titleName || { vi: nodeData.functionCode, en: nodeData.functionCode },
-      type: nodeData.type || 'ACTION',
-      level: Number(nodeData.level || 1),
-      parentId: nodeData.parentId ?? null,
-      pathId: '',
-      pathCode: '',
-      icon: nodeData.icon || undefined,
-      url: nodeData.url || undefined,
-      sortOrder: Number(nodeData.sortOrder || 1),
-      status: (nodeData.status === 0 ? 0 : 1) as 0 | 1,
-      children: [],
-    };
-
-    if (newNode.parentId === null || newNode.parentId === undefined) {
-      newNode.pathId = `/${newId}/`;
-      newNode.pathCode = `/${newNode.functionCode}/`;
-      newNode.level = 1;
-      tree.push(newNode);
-    } else {
-      const parent = this.findNodeById(tree, newNode.parentId);
-      if (parent) {
-        newNode.level = (parent.level || 1) + 1;
-        newNode.pathId = `${parent.pathId}${newId}/`;
-        newNode.pathCode = `${parent.pathCode}${newNode.functionCode}/`;
-        if (!parent.children) parent.children = [];
-        parent.children.push(newNode);
-      } else {
-        newNode.parentId = null;
-        newNode.pathId = `/${newId}/`;
-        newNode.pathCode = `/${newNode.functionCode}/`;
-        newNode.level = 1;
-        tree.push(newNode);
-      }
-    }
-
-    this.saveFunctionTree(tree);
-    return newNode;
+  public async exportFunctionTree(): Promise<ExportedFile> {
+    // UI gate cho phép cả EDIT_TREE (quản trị cây bao quát) — lọc cả 2 để không throw.
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE, SYSTEM_ACCESS_CONTROL_EDIT_TREE);
+    const response = await accessControlEndpoints.exportFunctionTree();
+    if (!response.success) throw new Error(response.message || 'Xuất cây chức năng thất bại.');
+    return extractExportedFile(unwrapData(response), 'function-tree');
   }
 
-  private updateFunctionNodeLocal(functionCode: string, patch: Partial<FunctionNodeDto>): FunctionNodeDto | null {
-    const tree = this.getFunctionTree();
-    const walk = (nodes: FunctionNodeDto[]): boolean => {
-      for (let i = 0; i < nodes.length; i++) {
-        if (nodes[i].functionCode === functionCode) {
-          nodes[i] = { ...nodes[i], ...patch };
-          this.saveFunctionTree(tree);
-          return true;
-        }
-        if (nodes[i].children && walk(nodes[i].children!)) return true;
-      }
-      return false;
-    };
-    walk(tree);
-    const node = this.findNodeByCode(tree, functionCode);
-    return node ? { ...node, ...patch } : null;
+  public async exportRoles(): Promise<ExportedFile> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_EXPORT);
+    const response = await accessControlEndpoints.exportRoles();
+    if (!response.success) throw new Error(response.message || 'Xuất danh sách vai trò thất bại.');
+    return extractExportedFile(unwrapData(response), 'roles');
   }
 
-  private deleteFunctionNodeLocal(functionCode: string): boolean {
-    const tree = this.getFunctionTree();
-    let deleted = false;
-    const walk = (nodes: FunctionNodeDto[]): boolean => {
-      for (let i = 0; i < nodes.length; i++) {
-        if (nodes[i].functionCode === functionCode) {
-          nodes.splice(i, 1);
-          deleted = true;
-          return true;
-        }
-        if (nodes[i].children && walk(nodes[i].children!)) return true;
-      }
-      return false;
-    };
-    walk(tree);
-    if (deleted) {
-      this.saveFunctionTree(tree);
-    }
-    return deleted;
+  public async importFunctionTree(file: File): Promise<any> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE);
+    const response = await accessControlEndpoints.importFunctionTree(file);
+    if (!response.success) throw new Error(response.message || 'Nhập cây chức năng thất bại.');
+    return unwrapData(response);
   }
 
-  public importJsonb(payload: {
-    functionTree?: FunctionNodeDto[];
-    roleFunctionCodes?: Record<string, string[]>;
-    roles?: RoleResponseDto[];
-  }): { success: boolean; message: string } {
+  /** Xóa toàn bộ cache cấu hình (đổi tài khoản/token) — fetch lại sau. */
+  public clearConfigCache(): void {
+    this.cachedFunctionTree = null;
+    this.cachedRoles = null;
+    this.userGrantsCache.clear();
+    this.functionCodeToNodeMap.clear();
+    this.urlToFunctionCodeMap.clear();
     try {
-      if (Array.isArray(payload.functionTree) && payload.functionTree.length > 0) {
-        this.saveFunctionTree(payload.functionTree);
-      }
-
-      if (Array.isArray(payload.roles) && payload.roles.length > 0) {
-        this.saveRoles(payload.roles);
-      } else if (payload.roleFunctionCodes && typeof payload.roleFunctionCodes === 'object') {
-        const roles = Object.entries(payload.roleFunctionCodes).map(([code, functionCodes], idx) => ({
-          id: `R-${String(idx + 1).padStart(2, '0')}`,
-          code,
-          name: code,
-          description: '',
-          usersCount: 0,
-          allowedUrls: this.deriveAllowedUrlsFromFunctionCodes(functionCodes),
-          buttonPermissions: this.deriveLegacyButtonsFromFunctionCodes(functionCodes),
-          functionCodes,
-          status: 'active' as const,
-          isSystemRole: functionCodes.includes('*'),
-        }));
-        this.saveRoles(roles);
-      }
-
-      this.notifyUpdate();
-      return { success: true, message: 'Nhập cấu hình JSONB thành công!' };
-    } catch (e: any) {
-      return { success: false, message: `Lỗi khi nhập dữ liệu: ${e.message}` };
-    }
-  }
-
-  public exportJsonb(): {
-    functionTree: FunctionNodeDto[];
-    roleFunctionCodes: Record<string, string[]>;
-    roles: RoleResponseDto[];
-  } {
-    return {
-      functionTree: this.getFunctionTree(),
-      roleFunctionCodes: this.getRoleFunctionCodesMap(),
-      roles: this.getRoles(),
-    };
-  }
-
-
-  public resetToSeed(): void {
-    localStorage.removeItem(TREE_STORAGE_KEY);
-    localStorage.removeItem(FUNCTION_TREE_STORAGE_KEY);
-    localStorage.removeItem(ROLES_STORAGE_KEY);
-    localStorage.removeItem(ME_AUTHORIZATION_STORAGE_KEY);
-    this.notifyUpdate();
+      localStorage.removeItem(STORAGE_KEYS.FUNCTION);
+    } catch { /* private mode */ }
   }
 
   private notifyUpdate(): void {
@@ -682,104 +846,66 @@ export class AccessControlService {
     }
   }
 
-  private findMaxNodeId(nodes: FunctionNodeDto[]): number {
-    let max = 0;
-    const walk = (items: FunctionNodeDto[]) => {
-      items.forEach(node => {
-        if (node.id > max) max = node.id;
-        if (node.children) walk(node.children);
-      });
-    };
-    walk(nodes);
-    return max;
-  }
-
-  private findNodeById(nodes: FunctionNodeDto[], id: number): FunctionNodeDto | null {
-    for (const node of nodes) {
-      if (node.id === id) return node;
-      if (node.children) {
-        const found = this.findNodeById(node.children, id);
-        if (found) return found;
-      }
-    }
-    return null;
-  }
-
-  private findNodeByCode(nodes: FunctionNodeDto[], functionCode: string): FunctionNodeDto | null {
-    const normalizedCode = functionCode.toLowerCase();
-    for (const node of nodes) {
-      if (node.functionCode.toLowerCase() === normalizedCode) return node;
-      if (node.children) {
-        const found = this.findNodeByCode(node.children, functionCode);
-        if (found) return found;
-      }
-    }
-    return null;
-  }
-
-  private cloneFunctionNode(node: FunctionNodeDto | null): FunctionNodeDto | null {
-    if (!node) return null;
-    return JSON.parse(JSON.stringify(node)) as FunctionNodeDto;
-  }
-
-  private buildRolesFromFunctionSeed(): RoleResponseDto[] {
-    return Object.entries(defaultRoleFunctionCodes).map(([code, functionCodes], idx) => ({
-      id: `R-${String(idx + 1).padStart(2, '0')}`,
-      code,
-      name: code,
-      description: code.includes('Administrator') ? 'Quản trị viên Hệ thống (Toàn quyền)' : `Vai trò ${code}`,
-      usersCount: 0,
-      allowedUrls: this.deriveAllowedUrlsFromFunctionCodes(functionCodes),
-      buttonPermissions: this.deriveLegacyButtonsFromFunctionCodes(functionCodes),
-      functionCodes,
-      status: 'active' as const,
-      isSystemRole: functionCodes.includes('*'),
-    }));
-  }
-
-  private buildPermissionTreeFromFunctionTree(nodes: FunctionNodeDto[]): PermissionNodeDto[] {
-    const mapType = (type: FunctionNodeDto['type']): PermissionNodeDto['type'] => {
-      if (type === 'MODULE') return 'module';
-      if (type === 'MENU' || type === 'PAGE' || type === 'ROUTE') return 'menu';
-      if (type === 'ACTION') return 'action';
-      return 'ui_section';
-    };
-
-    return nodes
-      .filter(node => node.status === 1)
-      .map(node => ({
-        key: node.functionCode,
-        title: node.titleName?.vi || node.titleName?.en || titleKeyFallbacks[node.titleKey || ''] || toReadableTitle(node.functionNameKey || node.functionCode),
-        titleName: node.titleName,
-        type: mapType(node.type),
-        code: node.functionCode,
-        path: node.url || undefined,
-        children: node.children?.length ? this.buildPermissionTreeFromFunctionTree(node.children) : undefined,
-      }));
-  }
-
-  private deriveAllowedUrlsFromFunctionCodes(functionCodes: string[]): string[] {
-    if (functionCodes.includes('*')) return ['*'];
-    const grants = new Set(functionCodes);
-    const urls = new Set<string>();
-    const walk = (nodes: FunctionNodeDto[]) => {
-      nodes.forEach(node => {
-        if (node.url && grants.has(node.functionCode)) urls.add(node.url);
-        if (node.children) walk(node.children);
-      });
-    };
-    walk(this.getFunctionTree());
-    if (urls.size > 0) urls.add('/');
-    return Array.from(urls);
-  }
-
-  private deriveLegacyButtonsFromFunctionCodes(functionCodes: string[]): string[] {
-    if (functionCodes.includes('*')) return ['*'];
-    const grants = new Set(functionCodes);
-    return Object.entries(this.getLegacyButtonFunctionCodeMap())
-      .filter(([, functionCode]) => grants.has(functionCode))
-      .map(([legacyButtonCode]) => legacyButtonCode);
-  }
 }
 
 export const accessControlService = new AccessControlService();
+
+/**
+ * Bóc envelope BE: ApiClient nhét nguyên JSON BE ({success,code,message,data})
+ * vào response.data (xem VatService.getConfig) nên DTO thật nằm ở .data.data.
+ * Trả thẳng khi BE trả raw (array/object DTO, không envelope).
+ */
+function unwrapData<T>(response: { data?: T | null }): any {
+  const raw: any = (response as any)?.data ?? null;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)
+    && (raw as any).data !== undefined
+    && ((raw as any).success !== undefined || (raw as any).code !== undefined)) {
+    return (raw as any).data;
+  }
+  return raw;
+}
+
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+export interface ExportedFile {
+  blob: Blob;
+  fileName: string;
+}
+
+/** BE trả file Excel bọc trong IResult: data = { content: base64, fileName }. */
+function base64ToBlob(base64: string): Blob {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: XLSX_MIME });
+}
+
+function stampFileName(prefix: string): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `${prefix}-${stamp}.xlsx`;
+}
+
+/** Bóc file Excel từ envelope IResult: data = { content: base64, fileName }. */
+function extractExportedFile(json: any, fallbackPrefix: string): ExportedFile {
+  const file = json as { content?: string; fileName?: string } | undefined;
+  if (!file?.content) {
+    throw new Error('BE không trả về nội dung file Excel.');
+  }
+  return {
+    blob: base64ToBlob(file.content),
+    fileName: file.fileName || stampFileName(fallbackPrefix),
+  };
+}
+
+/** Chuẩn hóa codes grants (uppercase, trim, unique). */
+function normalizeGrantCodes(codes: unknown): string[] {
+  const arr = Array.isArray(codes) ? codes : [];
+  const out = new Set<string>();
+  for (const c of arr) {
+    const code = String(c || '').trim().toUpperCase();
+    if (code) out.add(code);
+  }
+  return Array.from(out);
+}

@@ -1,20 +1,20 @@
 import seedVatJson from '../seed/seedVat.json';
 import { VatFormConfigDto, VatInvoiceMapper, VatInvoiceResponseDto, VatInvoiceSubmitRequestDto } from '../dtos/VatDto';
+import { vatConfigEndpoints } from '../api/endpoints';
+import { accessControlService } from './accessControlService';
+import { SYSTEM_VAT_CONFIG_VIEW, SYSTEM_VAT_CONFIG_SAVE } from '../constants/accessControl';
 
-const LOCAL_VAT_CONFIG_KEY = '@@SEED_VAT_CONFIG';
-const LOCAL_VAT_INVOICES_KEY = '@@SEED_VAT_INVOICES';
-
+/**
+ * VAT service — gọi BE 100% (dữ liệu thật), không cache local.
+ */
 export class VatService {
   private static instance: VatService;
-  private vatFormConfig: VatFormConfigDto;
   private issuedInvoices: Map<string, any>;
 
   private constructor() {
-    // Initialize config from seed JSON or memory
-    this.vatFormConfig = VatInvoiceMapper.toFormConfigDto(seedVatJson.vatFormConfig);
     this.issuedInvoices = new Map<string, any>();
 
-    // Seed sample issued invoices
+    // Seed sample issued invoices cho flow xuất hóa đơn local (BE issuance ráp sau)
     if (Array.isArray(seedVatJson.sampleInvoices)) {
       seedVatJson.sampleInvoices.forEach((inv: any) => {
         const key = `${inv.orderId}_${inv.storeId}_${inv.registerId}`;
@@ -35,25 +35,37 @@ export class VatService {
   }
 
   /**
-   * Get current VAT Form Configuration
+   * Đọc toàn bộ JSONB cấu hình form VAT từ BE.
    */
-  public getConfig(): VatFormConfigDto {
-    return this.vatFormConfig;
+  public async getConfig(): Promise<VatFormConfigDto> {
+    accessControlService.requireAccess(SYSTEM_VAT_CONFIG_VIEW);
+    const result = await vatConfigEndpoints.getConfig();
+    const json: any = result.data ?? null;
+    if (!result.success || !json || json.success === false) {
+      throw new Error(json?.message || result.message || 'Không tải được cấu hình VAT từ máy chủ.');
+    }
+    const payload = json.data !== undefined && json.data !== null ? json.data : json;
+    return VatInvoiceMapper.toFormConfigDto(payload);
   }
 
   /**
-   * Update VAT Form Configuration
+   * Lưu toàn bộ JSONB cấu hình form VAT (ghi đè) lên BE.
    */
-  public updateConfig(newConfig: any): VatFormConfigDto {
-    this.vatFormConfig = VatInvoiceMapper.toFormConfigDto({
-      ...this.vatFormConfig,
-      ...newConfig
-    });
-    return this.vatFormConfig;
+  public async saveConfig(config: VatFormConfigDto): Promise<VatFormConfigDto> {
+    accessControlService.requireAccess(SYSTEM_VAT_CONFIG_SAVE);
+    const normalized = VatInvoiceMapper.toFormConfigDto(JSON.parse(JSON.stringify(config)));
+    const result = await vatConfigEndpoints.saveConfig(normalized);
+    const json: any = result.data ?? null;
+    if (!result.success || !json || json.success === false) {
+      throw new Error(json?.message || result.message || 'Không lưu được cấu hình VAT lên máy chủ.');
+    }
+    const payload = json.data !== undefined && json.data !== null ? json.data : json;
+    return VatInvoiceMapper.toFormConfigDto(payload);
   }
 
   /**
-   * Check if invoice exists and return status or form configuration
+   * Check if invoice exists and return status or form configuration.
+   * Tạm giữ logic local cho flow xuất hóa đơn (BE issuance ráp sau).
    */
   public verifyInvoice(oid: string, sid: string, rid: string, sig: string, a?: string): VatInvoiceResponseDto {
     const key = `${oid}_${sid}_${rid}`;
@@ -69,12 +81,13 @@ export class VatService {
       status: "pending",
       amount: amountStr,
       orderId: oid,
-      formConfig: this.getConfig()
+      formConfig: undefined
     };
   }
 
   /**
-   * Submit VAT invoice information
+   * Submit VAT invoice information.
+   * Tạm giữ logic local cho flow xuất hóa đơn (BE issuance ráp sau).
    */
   public submitInvoice(dto: VatInvoiceSubmitRequestDto): VatInvoiceResponseDto {
     const key = `${dto.oid}_${dto.sid}_${dto.rid}`;
@@ -98,7 +111,8 @@ export class VatService {
   }
 
   /**
-   * Get issued invoice data by key
+   * Get issued invoice data by key.
+   * Tạm giữ logic local cho flow xuất hóa đơn (BE issuance ráp sau).
    */
   public getIssuedInvoice(oid: string, sid: string, rid: string): any | null {
     const key = `${oid}_${sid}_${rid}`;

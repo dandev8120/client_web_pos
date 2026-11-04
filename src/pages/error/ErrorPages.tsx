@@ -1,55 +1,125 @@
 import React from 'react';
 import { Button, Result, Layout } from 'antd';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { STORAGE_KEYS } from '../../constants/storageKeys';
 
-export const Error401: React.FC = () => {
+export type ErrorCode = 401 | 403 | 404 | 500 | 503;
+
+const BLOCKED_PREFIXES = [
+  '/login',
+  '/signin',
+  '/signout',
+  '/error',
+  '/401',
+  '/403',
+  '/404',
+  '/500',
+  '/503',
+];
+
+function isSafeReturnUrl(raw: string): boolean {
+  if (!raw.startsWith('/') || raw.startsWith('//')) return false;
+  const lower = raw.toLowerCase();
+  return !BLOCKED_PREFIXES.some(p => lower === p || lower.startsWith(`${p}/`) || lower.startsWith(`${p}?`));
+}
+
+/** Trang hiện tại (path + query) — dùng làm returnUrl khi điều hướng sang trang lỗi. */
+export function currentReturnUrl(): string {
+  if (typeof window === 'undefined') return '/';
+  return `${window.location.pathname}${window.location.search}${window.location.hash}`;
+}
+
+/** Đường dẫn trang lỗi kèm returnUrl (nằm trong layout để giữ sidebar). */
+export function errorPath(code: ErrorCode, returnUrl?: string): string {
+  const fallback = `/error/${code}`;
+  const raw = (returnUrl ?? currentReturnUrl()).trim();
+  if (!isSafeReturnUrl(raw)) return fallback;
+  return `${fallback}?returnUrl=${encodeURIComponent(raw)}`;
+}
+
+/** Đọc returnUrl trên trang lỗi (đã kiểm tra, fallback '/'). */
+function useSafeReturnUrl(): string {
+  const [params] = useSearchParams();
+  const raw = (params.get('returnUrl') || '').trim();
+  return isSafeReturnUrl(raw) ? raw : '/';
+}
+
+interface ErrorShellProps {
+  status: '403' | '404' | '500' | 'error' | 'info' | 'warning';
+  titleKey: string;
+  fallbackTitle: string;
+  subtitleKey: string;
+  fallbackSubtitle: string;
+  /** 401 hết phiên: nút 2 là Đăng nhập lại (giữ returnUrl) thay vì Làm mới. */
+  loginMode?: boolean;
+}
+
+const ErrorShell: React.FC<ErrorShellProps> = ({
+  status,
+  titleKey,
+  fallbackTitle,
+  subtitleKey,
+  fallbackSubtitle,
+  loginMode = false,
+}) => {
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const returnUrl = useSafeReturnUrl();
 
-  const handleBackToLogin = () => {
-    localStorage.removeItem(STORAGE_KEYS.PORTAL_SESSION);
-    window.location.href = '/login';
+  const goHome = () => navigate('/');
+  // Làm mới = tải lại đúng trang returnUrl (full reload để lấy dữ liệu mới).
+  const goRefresh = () => {
+    window.location.href = returnUrl;
+  };
+  const goLogin = () => {
+    window.location.href = `/login?returnUrl=${encodeURIComponent(returnUrl)}`;
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+    <div className="min-h-[60vh] flex items-center justify-center p-4">
       <Result
-        status="403"
-        title="401 - Unauthorized (Token Hết Hạn)"
-        subTitle={t('error_401_subtitle', 'Phiên làm việc JWT đã HẾT HẠN hoặc không tìm thấy Bearer Token hợp lệ. Vui lòng đăng nhập lại để tiếp tục.')}
+        status={status}
+        title={t(titleKey, fallbackTitle)}
+        subTitle={t(subtitleKey, fallbackSubtitle)}
         extra={[
-          <Button type="primary" key="login" onClick={handleBackToLogin} className="bg-blue-600 font-bold px-6">
-            {t('back_to_login', 'Xác nhận & Đăng nhập lại')}
-          </Button>
+          <Button type="primary" key="home" onClick={goHome} className="bg-blue-600 font-bold px-6">
+            {t('back_home', 'Về trang chủ')}
+          </Button>,
+          loginMode ? (
+            <Button key="login" onClick={goLogin}>
+              {t('error_login_button', 'Đăng nhập lại')}
+            </Button>
+          ) : (
+            <Button key="refresh" onClick={goRefresh}>
+              {t('error_refresh_button', 'Làm mới')}
+            </Button>
+          ),
         ]}
       />
     </div>
   );
 };
 
-export const Error403: React.FC = () => {
-  const navigate = useNavigate();
-  const { t } = useTranslation();
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-      <Result
-        status="403"
-        title="403 - Forbidden Access"
-        subTitle={t('error_403_subtitle', 'Tài khoản của bạn không có Quyền hạn (Scope / Button Permission) để truy cập hoặc thao tác trên URL/tính năng này.')}
-        extra={[
-          <Button type="primary" key="home" onClick={() => navigate('/')} className="bg-blue-600">
-            {t('back_home', 'Quay lại Trang chủ')}
-          </Button>,
-          <Button key="access-control" onClick={() => navigate('/system/access-control')}>
-            Xem danh sách quyền
-          </Button>
-        ]}
-      />
-    </div>
-  );
-};
+export const Error401: React.FC = () => (
+  <ErrorShell
+    status="403"
+    titleKey="error_401_title"
+    fallbackTitle="401 - Phiên đăng nhập đã hết hạn"
+    subtitleKey="error_401_subtitle"
+    fallbackSubtitle="Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại để tiếp tục."
+    loginMode
+  />
+);
+
+export const Error403: React.FC = () => (
+  <ErrorShell
+    status="403"
+    titleKey="error_403_title"
+    fallbackTitle="403 - Không có quyền truy cập"
+    subtitleKey="error_403_subtitle"
+    fallbackSubtitle="Tài khoản của bạn không có quyền truy cập hoặc thao tác trên tính năng này."
+  />
+);
 
 export const Error404: React.FC = () => {
   const navigate = useNavigate();
@@ -57,38 +127,32 @@ export const Error404: React.FC = () => {
   return (
     <Result
       status="404"
-      title="404"
+      title={t('error_404_title', '404 - Không tìm thấy trang')}
       subTitle={t('error_404_subtitle', 'Xin lỗi, trang bạn truy cập không tồn tại.')}
-      extra={<Button type="primary" onClick={() => navigate('/')}>{t('back_home', 'Quay lại trang chủ')}</Button>}
+      extra={<Button type="primary" onClick={() => navigate('/')}>{t('back_home', 'Về trang chủ')}</Button>}
     />
   );
 };
 
-export const Error500: React.FC = () => {
-  const navigate = useNavigate();
-  const { t } = useTranslation();
-  return (
-    <Result
-      status="500"
-      title="500"
-      subTitle={t('error_500_subtitle', 'Xin lỗi, có lỗi xảy ra từ phía máy chủ.')}
-      extra={<Button type="primary" onClick={() => navigate('/')}>{t('back_home', 'Quay lại trang chủ')}</Button>}
-    />
-  );
-};
+export const Error500: React.FC = () => (
+  <ErrorShell
+    status="500"
+    titleKey="error_500_title"
+    fallbackTitle="500 - Lỗi máy chủ"
+    subtitleKey="error_500_subtitle"
+    fallbackSubtitle="Xin lỗi, có lỗi xảy ra từ phía máy chủ."
+  />
+);
 
-export const Error503: React.FC = () => {
-  const navigate = useNavigate();
-  const { t } = useTranslation();
-  return (
-    <Result
-      status="500" // Result doesn't have 503 status, using 500
-      title="503"
-      subTitle={t('error_503_subtitle', 'Hệ thống đang quá tải hoặc đang bảo trì.')}
-      extra={<Button type="primary" onClick={() => window.location.reload()}>{t('retry', 'Thử lại')}</Button>}
-    />
-  );
-};
+export const Error503: React.FC = () => (
+  <ErrorShell
+    status="500" // Result doesn't have 503 status, using 500
+    titleKey="error_503_title"
+    fallbackTitle="503 - Hệ thống quá tải"
+    subtitleKey="error_503_subtitle"
+    fallbackSubtitle="Hệ thống đang quá tải hoặc đang bảo trì."
+  />
+);
 
 export const Maintenance: React.FC = () => {
   const { t } = useTranslation();
@@ -113,5 +177,22 @@ export const Upgrading: React.FC = () => {
         subTitle={t('upgrading_subtitle', 'Vui lòng không tắt trình duyệt trong quá trình nâng cấp.')}
       />
     </Layout>
+  );
+};
+
+// Trang chờ tạm thời cho module chưa mở (VD: Khách hàng).
+// Route trỏ vào đây thay vì page thật; mở lại chỉ cần đổi route.
+export const ComingSoon: React.FC = () => {
+  const navigate = useNavigate();
+  const { t } = useTranslation();
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center px-4">
+      <Result
+        status="info"
+        title={t('coming_soon_title', 'Sắp ra mắt')}
+        subTitle={t('coming_soon_subtitle', 'Tính năng đang được hoàn thiện và sẽ sớm khả dụng. Vui lòng quay lại sau.')}
+        extra={<Button type="primary" onClick={() => navigate('/')}>{t('back_home', 'Về trang chủ')}</Button>}
+      />
+    </div>
   );
 };

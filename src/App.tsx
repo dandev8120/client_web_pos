@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ConfigProvider, theme, App as AntdApp, Spin, Result, Button } from 'antd';
 import viVN from 'antd/locale/vi_VN';
+import enUS from 'antd/locale/en_US';
 import { AuthProvider, useAuth } from 'react-oidc-context';
+import { UserManager } from 'oidc-client-ts';
 import { oidcConfig, extractOidcUser } from './services/oidcConfig';
 import i18n from './i18n';
 import { purgeOidcLoginState, claimBusyReload } from './services/oidcRecovery';
@@ -10,16 +12,20 @@ import { Error401, Error403, Error404, Error500, Error503, Maintenance, Upgradin
 import type { ErrorCode } from './pages/error/ErrorPages';
 import DashboardLayout from './layouts/DashboardLayout';
 import { initAuditLogger } from './utils/auditLogger';
+import { auditWorker } from './workers/auditWorkerClient';
 import { TOKEN_STORAGE_KEY } from './services/authStorage';
 import { clearAppSession, createAppSession } from './services/appSession';
 import { siteService } from './services/siteService';
 import { GooeyToaster, goeyToasterConfig, message } from './services/toastMessage';
 import { NetworkStatusNotifier } from './components/NetworkStatusNotifier';
-import { STORAGE_KEYS } from './constants/storageKeys';
 import { accessControlService } from './services/accessControlService';
+import { stockMetaService } from './services/stockMetaService';
+import { valuesService } from './services/valuesService';
+import { appConfigService } from './services/appConfigService';
+import type { AppPreferencesDto } from './dtos/AppConfigDto';
+import { APP_VERSION } from './generated/version';
 
 import { withSkeleton } from './utils/withSkeleton';
-import { DashboardSkeleton } from './components/skeletons/DashboardSkeleton';
 import {
   AuditLogsSkeleton,
   FormsSkeleton,
@@ -29,15 +35,18 @@ import {
   PromotionsSkeleton,
   AccessControlSkeleton,
   VatConfigSkeleton,
+  ReportsSkeleton,
+  EmailConfigSkeleton,
 } from './components/skeletons/PageSkeletons';
 
-const Dashboard = withSkeleton(React.lazy(() => import('./pages/Dashboard')), DashboardSkeleton);
 const Home = React.lazy(() => import('./pages/Home'));
 const Orders = withSkeleton(React.lazy(() => import('./pages/Orders')), OrdersSkeleton);
 const Products = withSkeleton(React.lazy(() => import('./pages/Products')), ProductsSkeleton);
-const Promotions = withSkeleton(React.lazy(() => import('./pages/Promotions')), PromotionsSkeleton);
-// Tạm thời: module Khách hàng điều hướng qua trang chờ (mở lại thì trả route về Customers).
+// Tạm thời: module Dashboard, Khách hàng và Khuyến mãi điều hướng qua trang chờ
+// (mở lại thì trả route về component tương ứng).
+const Dashboard = ComingSoon;
 const Customers = ComingSoon;
+const Promotions = ComingSoon;
 const Forms = withSkeleton(React.lazy(() => import('./pages/Forms')), FormsSkeleton);
 const Icons = withSkeleton(React.lazy(() => import('./pages/Icons')), IconsSkeleton);
 const AccessControlManagement = withSkeleton(React.lazy(() => import('./pages/AccessControlManagement')), AccessControlSkeleton);
@@ -45,6 +54,10 @@ const AuditLogs = withSkeleton(React.lazy(() => import('./pages/AuditLogs')), Au
 const Login = React.lazy(() => import('./pages/Login'));
 const SigninCallback = React.lazy(() => import('./pages/SigninCallback'));
 const VatConfig = withSkeleton(React.lazy(() => import('./pages/VatConfig')), VatConfigSkeleton);
+const Reports = withSkeleton(React.lazy(() => import('./pages/Reports')), ReportsSkeleton);
+const ReportSchedules = withSkeleton(React.lazy(() => import('./pages/ReportSchedules')), ReportsSkeleton);
+const EmailConfig = withSkeleton(React.lazy(() => import('./pages/EmailConfig')), EmailConfigSkeleton);
+const AppConfig = React.lazy(() => import('./pages/AppConfig'));
 
 const REDIRECT_LOCK_KEY = '@@WEB_POS_OIDC_REDIRECTING';
 const AUTH_RETURN_URL_KEY = '@@WEB_POS_AUTH_RETURN_URL';
@@ -133,13 +146,11 @@ function SigninSilentCallback() {
     // Trang iframe cho automaticSilentRenew: oidc-client-ts yêu cầu gọi
     // signinSilentCallback trong chính iframe. AuthContext không expose API này
     // nên dùng UserManager trực tiếp với cùng oidcConfig.
-    import('oidc-client-ts').then(({ UserManager }) => {
-      const manager = new UserManager(oidcConfig as unknown as ConstructorParameters<typeof UserManager>[0]);
-      manager.signinSilentCallback().catch(() => {
-        // Silent renew fail (IdP chưa allowlist iframe URI / third-party cookie chặn)
-        // -> để automaticSilentRenew tự fallback ở lần expiring tiếp theo.
-      });
-    }).catch(() => undefined);
+    const manager = new UserManager(oidcConfig as unknown as ConstructorParameters<typeof UserManager>[0]);
+    manager.signinSilentCallback().catch(() => {
+      // Silent renew fail (IdP chưa allowlist iframe URI / third-party cookie chặn)
+      // -> để automaticSilentRenew tự fallback ở lần expiring tiếp theo.
+    });
   }, []);
   return null;
 }
@@ -180,13 +191,35 @@ function ProviderBusyWatchdog({ auth }: { auth: ReturnType<typeof useAuth> }) {
   return <FullScreenLoading />;
 }
 
-function AppContent({ themeMode, setThemeMode, layout, setLayout }: any) {
+function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, applyPreferences }: any) {
   const auth = useAuth();
+  const [updateRequired, setUpdateRequired] = useState(false);
 
   const user = useMemo(() => {
     if (!auth.isAuthenticated || !auth.user) return null;
     return buildUserSession(extractOidcUser(auth.user));
   }, [auth.isAuthenticated, auth.user]);
+
+  useEffect(() => {
+    if (!auth.isAuthenticated || !user?.sub) {
+      setUpdateRequired(false);
+      return;
+    }
+    let active = true;
+    const cached = appConfigService.getCached();
+    if (cached) {
+      applyPreferences({ themeMode: cached.themeMode, layout: cached.layout, language: cached.defaultLanguage });
+      setUpdateRequired(appConfigService.isUpdateRequired(cached));
+    }
+    void Promise.all([appConfigService.load(), appConfigService.getPreferences()]).then(([config, preferences]) => {
+      if (!active) return;
+      if (config) {
+        applyPreferences({ themeMode: config.themeMode, layout: config.layout, language: config.defaultLanguage });
+        setUpdateRequired(appConfigService.isUpdateRequired(config));
+      } else if (preferences) applyPreferences(preferences);
+    });
+    return () => { active = false; };
+  }, [auth.isAuthenticated, user?.sub]);
 
   // Gate chống race login: chỉ vẽ layout khi fetchMe của đúng identity hiện
   // tại đã xong (FUNCTIONS + USER_PERMISSION_LIST đã có). Renew token cùng
@@ -198,6 +231,11 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout }: any) {
     const cleanup = initAuditLogger();
     return cleanup;
   }, []);
+
+  useEffect(() => {
+    auditWorker.setFleetSyncEnabled(auth.isAuthenticated);
+    return () => auditWorker.setFleetSyncEnabled(false);
+  }, [auth.isAuthenticated]);
 
   // Silent-renew fail (refresh hết hạn/thu hồi, hoặc iframe login_required với
   // session cũ chưa có refresh_token): báo rõ + chuyển chủ động về /login để
@@ -224,6 +262,10 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout }: any) {
   }, [auth.events]);
 
   useEffect(() => {
+    // AuthProvider user is null until OIDC storage restoration completes.
+    // Clearing shared permission/token storage during that window breaks every tab.
+    if (auth.isLoading || auth.activeNavigator) return;
+
     if (auth.user?.access_token) {
       localStorage.setItem(TOKEN_STORAGE_KEY, auth.user.access_token);
       // KHÔNG xóa quyền/cache ở đây: silent-renew cùng user mà xóa trước khi
@@ -233,34 +275,43 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout }: any) {
         console.warn('Create app session error:', err);
       });
     } else {
+      // Another tab may still be restoring the same OIDC user from shared storage.
+      if (accessControlService.getMyIdentity()?.sub) return;
       localStorage.removeItem(TOKEN_STORAGE_KEY);
       accessControlService.clearPermissionList();
       accessControlService.clearConfigCache();
       setAuthzReadyFor(null);
     }
-  }, [auth.user?.access_token]);
+  }, [auth.isLoading, auth.activeNavigator, auth.user?.access_token]);
 
   useEffect(() => {
-    if (!auth.isAuthenticated || !user) return;
+    if (!auth.isAuthenticated || !user || !authzKey) return;
 
-    // Flow chuẩn: USER_PERMISSION_LIST (nhẹ, theo user) + FUNCTIONS (cache,
-    // trống mới gọi — kiểu siteService) xong mới mở UI + nạp dữ liệu nghiệp vụ.
-    const key = `${user.sub}||${(user.roles || []).join(',')}`;
-    Promise.all([
+    const key = authzKey;
+
+    // Refresh App Config first so X-Device-Id is populated from the validated JWT sid
+    // before authorization and page API requests are sent.
+    appConfigService.load().then(() => Promise.all([
       accessControlService.fetchMeAuthorization(user.roles || user.role),
       accessControlService.ensureFunctionTreeLoaded(),
-    ]).then(() => {
+    ])).then(() => {
       setAuthzReadyFor(key);
       window.dispatchEvent(new Event('access-control-update'));
-      // Dữ liệu nghiệp vụ chỉ nạp sau khi đã có quyền.
-      siteService.refreshTenantBranches().catch((err) => {
-        console.warn('Refresh tenant branches error:', err);
-      });
+      // Prefetch independent filter catalogs in parallel after permissions load.
+      // Screens render from cache immediately; empty-cache requests start at app boot.
+      const warmups: Promise<unknown>[] = [];
+      if (!siteService.getTenantBranches().length) warmups.push(siteService.refreshTenantBranches());
+      if (!stockMetaService.getStockMaKho().length) warmups.push(stockMetaService.refreshStockMaKho());
+      if (!stockMetaService.getStockMaHHBC().length) warmups.push(stockMetaService.refreshStockMaHHBC());
+      if (!valuesService.getValuesVuViecs().length) warmups.push(valuesService.refreshValuesVuViecs());
+      if (!valuesService.getValuesLHKDs().length) warmups.push(valuesService.refreshValuesLHKDs());
+      if (!valuesService.getValuesNhanViens().length) warmups.push(valuesService.refreshValuesNhanViens());
+      void Promise.allSettled(warmups);
     }).catch((err) => {
       console.warn('Cannot sync authorization function codes', err);
       setAuthzReadyFor(key);
     });
-  }, [auth.isAuthenticated, user]);
+  }, [auth.isAuthenticated, authzKey]);
 
   const handleLogout = async () => {
     sessionStorage.removeItem(REDIRECT_LOCK_KEY);
@@ -315,6 +366,13 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout }: any) {
     );
   }
 
+  // Version enforcement chỉ áp dụng sau khi OIDC xác thực thành công.
+  // Login/ callback cần truy cập trước để tránh khóa người dùng ngoài phiên.
+  if (auth.isAuthenticated && updateRequired) {
+    return <Result status="warning" title="Cần cập nhật ứng dụng"
+      subTitle={`Phiên bản ${APP_VERSION.display} không còn được hỗ trợ. Hãy tải bản mới để tiếp tục.`} />;
+  }
+
   // Login xong nhưng fetchMe chưa xong -> spinner thay vì vẽ layout thiếu quyền.
   if (user && authzKey && authzReadyFor !== authzKey) {
     return <FullScreenLoading />;
@@ -348,6 +406,7 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout }: any) {
                     setThemeMode={setThemeMode}
                     layout={layout}
                     setLayout={setLayout}
+                    setLanguage={setLanguage}
                   />
               </RequireAuthenticatedLayout>
             }
@@ -355,6 +414,11 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout }: any) {
             <Route index element={<Home />} />
             <Route path="home" element={<Home />} />
             <Route path="dashboard" element={<Dashboard />} />
+            <Route path="reports">
+              <Route index element={<Navigate to="/reports/summary" replace />} />
+              <Route path="summary" element={<Reports />} />
+              <Route path="schedules" element={<ReportSchedules />} />
+            </Route>
             <Route path="sales">
               <Route path="orders" element={<Orders />} />
               <Route path="orders/detail/:site/:receipt" element={<Orders />} />
@@ -363,12 +427,18 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout }: any) {
               <Route path="products" element={<Products />} />
               <Route path="customers" element={<Customers />} />
               <Route path="promotions" element={<Promotions />} />
+              <Route path="reports" element={<Navigate to="/reports/summary" replace />} />
             </Route>
             <Route path="system">
               <Route path="access-control" element={<AccessControlManagement />} />
+              <Route path="app-config" element={<AppConfig />} />
               <Route path="vat-config" element={<VatConfig />} />
               <Route path="audit-logs" element={<AuditLogs />} />
-              <Route path="common-forms" element={<Navigate to="/system/forms" replace />} />
+              <Route path="email" element={<EmailConfig />} />
+              <Route path="forms" element={<Navigate to="/library/forms" replace />} />
+              <Route path="icons" element={<Navigate to="/library/icons" replace />} />
+            </Route>
+            <Route path="library">
               <Route path="forms" element={<Forms />} />
               <Route path="icons" element={<Icons />} />
             </Route>
@@ -429,29 +499,38 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
 }
 
 export default function App() {
-  const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>(() => {
-    return (localStorage.getItem(STORAGE_KEYS.THEME_MODE) as 'light' | 'dark' | 'system') || 'system';
-  });
-  const [layout, setLayout] = useState<'sidebar' | 'top'>(() => {
-    return (localStorage.getItem(STORAGE_KEYS.LAYOUT) as 'sidebar' | 'top') || 'sidebar';
-  });
+  const [language, setLanguage] = useState<'vi' | 'en'>('vi');
+  const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>('system');
+  const [layout, setLayout] = useState<'sidebar' | 'top'>('sidebar');
+
+  const updatePreferences = (patch: Partial<AppPreferencesDto>) => {
+    const next: AppPreferencesDto = {
+      themeMode: patch.themeMode ?? themeMode,
+      layout: patch.layout ?? layout,
+      language: patch.language ?? (i18n.language.startsWith('en') ? 'en' : 'vi'),
+    };
+    setThemeMode(next.themeMode);
+    setLayout(next.layout);
+    if (patch.language) {
+      setLanguage(next.language);
+      i18n.changeLanguage(next.language);
+    }
+    void appConfigService.savePreferences(next).catch((error) => {
+      console.warn('Unable to save app preferences:', error);
+    });
+  };
 
   const isDark =
     themeMode === 'dark' ||
     (themeMode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.THEME_MODE, themeMode);
     if (isDark) {
       document.body.classList.add('dark-theme');
     } else {
       document.body.classList.remove('dark-theme');
     }
   }, [themeMode, isDark]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.LAYOUT, layout);
-  }, [layout]);
 
   // Trang public /vat chạy entry riêng (vat.html + main-vat.tsx),
   // không đi qua cây App này nữa.
@@ -492,7 +571,7 @@ export default function App() {
       onSignoutCallback={onSignoutCallback}
     >
       <ConfigProvider
-        locale={viVN}
+        locale={language === 'en' ? enUS : viVN}
         theme={{
           algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
           token: {
@@ -505,9 +584,16 @@ export default function App() {
           <AppErrorBoundary>
             <AppContent
               themeMode={themeMode}
-              setThemeMode={setThemeMode}
+              setThemeMode={(value: AppPreferencesDto['themeMode']) => updatePreferences({ themeMode: value })}
               layout={layout}
-              setLayout={setLayout}
+              setLayout={(value: AppPreferencesDto['layout']) => updatePreferences({ layout: value })}
+              setLanguage={(value: AppPreferencesDto['language']) => updatePreferences({ language: value })}
+              applyPreferences={(value: AppPreferencesDto) => {
+                setThemeMode(value.themeMode);
+                setLayout(value.layout);
+                setLanguage(value.language);
+                i18n.changeLanguage(value.language);
+              }}
             />
           </AppErrorBoundary>
           <NetworkStatusNotifier />

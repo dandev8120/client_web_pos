@@ -45,15 +45,24 @@ import { motion } from 'motion/react';
 
 import PageContainer from '../components/PageContainer';
 import { message } from '../services/toastMessage';
+import { useFunctionAccess } from '../components/FunctionGate';
+import { LIBRARY_FORMS_VIEW } from '../constants/accessControl';
+import { errorPath } from './error/ErrorPages';
+import { Navigate } from 'react-router-dom';
 
 const { Title, Paragraph, Text } = Typography;
 const { RangePicker } = DatePicker;
 const { TextArea } = Input;
 
+// Tiện ích mẫu chuyển từ trang Đơn hàng (không gắn key quyền — dùng lại khi phát triển UI mới).
+const FancyUpload = React.lazy(() => import('../components/FancyUpload'));
+
 export const Forms: React.FC = () => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('common-forms');
   const [currentStep, setCurrentStep] = useState(0);
+  // Gate phân quyền: VIEW cả trang, EXPORT khu vực xử lý hàng loạt.
+  const canView = useFunctionAccess(LIBRARY_FORMS_VIEW);
 
   const onFinish = (values: any) => {
     console.log('Form submission values:', values);
@@ -66,6 +75,9 @@ export const Forms: React.FC = () => {
       subtitle="Hệ thống tổng hợp và cấu hình tất cả các mẫu biểu mẫu nghiệp vụ, đăng ký, tìm kiếm & quy trình từng bước"
       noCard={true}
     >
+      {!canView ? (
+        <Navigate to={errorPath(403)} replace />
+      ) : (
       <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 sm:p-6 mb-6">
         <Tabs 
           activeKey={activeTab} 
@@ -90,7 +102,7 @@ export const Forms: React.FC = () => {
                     {/* Basic Form */}
                     <Col xs={24} lg={12}>
                       <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
-                        <Card title="Biểu mẫu Cơ bản" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
+                        <Card title="[Mẫu 1] Biểu mẫu Cơ bản" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
                           <Form layout="vertical" onFinish={onFinish} initialValues={{ size: 'default' }}>
                             <Form.Item label="Tiêu đề mục tiêu" name="title" rules={[{ required: true, message: 'Vui lòng nhập tiêu đề' }]}>
                               <Input placeholder="Nhập tiêu đề mục tiêu..." />
@@ -121,7 +133,7 @@ export const Forms: React.FC = () => {
                     {/* Login & Security */}
                     <Col xs={24} lg={12}>
                       <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-                        <Card title="Đăng nhập & Xác thực Bảo mật" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
+                        <Card title="[Mẫu 2] Đăng nhập & Xác thực Bảo mật" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
                           <Form name="normal_login" className="login-form" initialValues={{ remember: true }} onFinish={onFinish}>
                             <Form.Item name="username" rules={[{ required: true, message: 'Vui lòng nhập tên người dùng!' }]}>
                               <Input prefix={<UserOutlined className="text-slate-400" />} placeholder="Tên người dùng / Email" />
@@ -160,7 +172,7 @@ export const Forms: React.FC = () => {
                     <Col xs={24}>
                       <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
                         <Card 
-                          title="Xử lý dữ liệu hàng loạt (Batch Processing)" 
+                          title="[Mẫu 3] Xử lý dữ liệu hàng loạt (Batch Processing)" 
                           variant="borderless" 
                           className="shadow-sm border border-slate-100 rounded-xl"
                           extra={
@@ -231,7 +243,7 @@ export const Forms: React.FC = () => {
                     {/* Workflow Approval */}
                     <Col xs={24}>
                       <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-                        <Card title="Quy trình Phê duyệt Đề xuất (Multi-Stage Workflow)" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
+                        <Card title="[Mẫu 4] Quy trình Phê duyệt Đề xuất (Multi-Stage Workflow)" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
                           <Row gutter={[24, 24]}>
                             <Col xs={24} lg={16}>
                               <Title level={5} className="mb-3 text-slate-800">Tạo đề xuất mới</Title>
@@ -321,7 +333,7 @@ export const Forms: React.FC = () => {
                     {/* Multi-Step Wizard */}
                     <Col xs={24}>
                       <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}>
-                        <Card title="Quy trình Từng bước (Multi-step Wizard)" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
+                        <Card title="[Mẫu 5] Quy trình Từng bước (Multi-step Wizard)" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
                           <div className="max-w-3xl mx-auto py-2">
                             <Steps
                               current={currentStep}
@@ -425,7 +437,7 @@ export const Forms: React.FC = () => {
                     Tối ưu hóa các trường dữ liệu đầu vào: Thẻ nhãn tags, chọn khoảng thời gian preset, lọc theo tháng/năm, và mẫu đăng ký doanh nghiệp.
                   </Paragraph>
 
-                  <Card title="Thành phần Đầu vào Nâng cao (Advanced Input Controls)" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl mb-6">
+                  <Card title="[Mẫu 6] Thành phần Đầu vào Nâng cao (Advanced Input Controls)" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl mb-6">
                     <Form layout="vertical">
                       <Row gutter={16}>
                         <Col xs={24} md={12}>
@@ -501,7 +513,7 @@ export const Forms: React.FC = () => {
                     </Form>
                   </Card>
 
-                  <Card title="Biểu mẫu Đăng ký Doanh nghiệp / Cửa hàng" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
+                  <Card title="[Mẫu 7] Biểu mẫu Đăng ký Doanh nghiệp / Cửa hàng" variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
                     <Form layout="vertical" onFinish={onFinish} initialValues={{ remember: true, rate: 4.5, active: true }}>
                       <Row gutter={16}>
                         <Col xs={24} md={12}>
@@ -560,10 +572,40 @@ export const Forms: React.FC = () => {
                   </Card>
                 </div>
               )
+            },
+            {
+              key: 'order-utils',
+              label: (
+                <Space>
+                  <LayoutOutlined className="text-emerald-600" />
+                  <span className="font-semibold text-slate-800">{t('forms_utils_tab')}</span>
+                </Space>
+              ),
+              children: (
+                <div className="pt-4 space-y-6">
+                  <Paragraph className="text-slate-500 text-xs sm:text-sm mb-4">
+                    {t('forms_utils_desc')}
+                  </Paragraph>
+
+                  <Card title={`[Mẫu 8] ${t("forms_upload_sample")}`} variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
+                    <React.Suspense fallback={<div className="text-center py-6 text-slate-400 text-xs">{t('forms_loading_util')}</div>}>
+                      <FancyUpload multiple />
+                    </React.Suspense>
+                  </Card>
+
+                  <Card title={`[Mẫu 9] ${t("forms_settings_sample")}`} variant="borderless" className="shadow-sm border border-slate-100 rounded-xl">
+                    <div className="pt-4 text-center py-10">
+                      <FileTextOutlined className="text-4xl text-slate-300" />
+                      <div className="mt-2 text-slate-500 text-xs">{t('forms_settings_hint')}</div>
+                    </div>
+                  </Card>
+                </div>
+              )
             }
           ]}
         />
       </div>
+      )}
     </PageContainer>
   );
 };

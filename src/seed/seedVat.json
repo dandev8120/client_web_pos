@@ -1,42 +1,223 @@
-{
+﻿{
   "vatFormConfig": {
-    "individual": {
+    "types": [
+    {
+      "type": "enterprise",
+      "sortOrder": 1,
       "enabled": true,
-      "title": "Thông tin xuất hóa đơn VAT Cá nhân",
+      "title": "Doanh nghiệp",
       "fields": [
-        { "key": "fullName", "label": "Họ và tên người mua", "type": "text", "required": true, "enabled": true, "placeholder": "Nhập họ và tên người mua hàng" },
-        { "key": "email", "label": "Email nhận hóa đơn", "type": "email", "required": true, "enabled": true, "placeholder": "Nhập email nhận hóa đơn điện tử" },
-        { "key": "address", "label": "Địa chỉ", "type": "text", "required": false, "enabled": true, "placeholder": "Nhập địa chỉ cư trú/làm việc" },
-        { "key": "personalTaxCode", "label": "Mã số thuế cá nhân", "type": "text", "required": false, "enabled": true, "placeholder": "Nhập mã số thuế cá nhân (nếu có)" }
-      ]
-    },
-    "enterprise": {
-      "enabled": true,
-      "title": "Thông tin xuất hóa đơn VAT Doanh nghiệp",
-      "fields": [
-        { "key": "companyName", "label": "Tên công ty / Đơn vị", "type": "text", "required": true, "enabled": true, "placeholder": "Nhập tên đầy đủ của doanh nghiệp theo đăng ký kinh doanh" },
-        { "key": "taxCode", "label": "Mã số thuế doanh nghiệp", "type": "text", "required": true, "enabled": true, "placeholder": "Nhập mã số thuế doanh nghiệp (10 hoặc 13 chữ số)", "validation": "^[0-9]{10}(-[0-9]{3})?$" },
-        { "key": "email", "label": "Email nhận hóa đơn", "type": "email", "required": true, "enabled": true, "placeholder": "Nhập địa chỉ email doanh nghiệp" },
-        { "key": "address", "label": "Địa chỉ công ty", "type": "text", "required": true, "enabled": true, "placeholder": "Địa chỉ trụ sở chính theo đăng ký doanh nghiệp" },
-        { 
-          "key": "province", 
-          "label": "Tỉnh / Thành phố", 
-          "type": "select", 
-          "required": true, 
-          "enabled": true, 
-          "defaultValue": "79", 
+        {
+          "key": "companyName",
+          "label": "Tên công ty / Đơn vị",
+          "type": "text",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Nhập tên đầy đủ của doanh nghiệp theo đăng ký kinh doanh",
+          "labelEn": "Company / Organization name",
+          "placeholderEn": "Enter full company name as per business registration"
+        },
+        {
+          "key": "taxCode",
+          "label": "Mã số thuế doanh nghiệp",
+          "type": "text",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Nhập mã số thuế doanh nghiệp (10 hoặc 13 chữ số)",
+          "validation": "^[0-9]{10}(-[0-9]{3})?$",
+          "labelEn": "Enterprise tax code",
+          "placeholderEn": "Enter enterprise tax code (10 or 13 digits)"
+        },
+        {
+          "key": "email",
+          "label": "Email nhận hóa đơn",
+          "type": "email",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Nhập địa chỉ email doanh nghiệp",
+          "labelEn": "Invoice email",
+          "placeholderEn": "Enter enterprise email address"
+        },
+        {
+          "key": "address",
+          "label": "Địa chỉ công ty",
+          "type": "text",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Địa chỉ trụ sở chính theo đăng ký doanh nghiệp",
+          "labelEn": "Company address",
+          "placeholderEn": "Head office address as per enterprise registration"
+        },
+        {
+          "key": "province",
+          "label": "Tỉnh / Thành phố",
+          "type": "select",
+          "required": true,
+          "enabled": true,
+          "defaultValue": "79",
           "options": [
-            { "value": "79", "text": "Thành phố Hồ Chí Minh" },
-            { "value": "01", "text": "Thành phố Hà Nội" },
-            { "value": "48", "text": "Thành phố Đà Nẵng" },
-            { "value": "31", "text": "Thành phố Hải Phòng" },
-            { "value": "92", "text": "Thành phố Cần Thơ" },
-            { "value": "74", "text": "Tỉnh Bình Dương" },
-            { "value": "75", "text": "Tỉnh Đồng Nai" }
-          ]
+            {
+              "value": "79",
+              "text": "Thành phố Hồ Chí Minh",
+              "textEn": "Ho Chi Minh City"
+            },
+            {
+              "value": "01",
+              "text": "Thành phố Hà Nội",
+              "textEn": "Ha Noi"
+            },
+            {
+              "value": "48",
+              "text": "Thành phố Đà Nẵng",
+              "textEn": "Da Nang"
+            },
+            {
+              "value": "31",
+              "text": "Thành phố Hải Phòng",
+              "textEn": "Hai Phong"
+            },
+            {
+              "value": "92",
+              "text": "Thành phố Cần Thơ",
+              "textEn": "Can Tho"
+            },
+            {
+              "value": "74",
+              "text": "Tỉnh Bình Dương",
+              "textEn": "Binh Duong"
+            },
+            {
+              "value": "75",
+              "text": "Tỉnh Đồng Nai",
+              "textEn": "Dong Nai"
+            }
+          ],
+          "labelEn": "Province / City"
         }
-      ]
+      ],
+      "titleEn": "Enterprise"
+    },
+    {
+      "type": "individual",
+      "sortOrder": 2,
+      "enabled": true,
+      "title": "Cá nhân",
+      "fields": [
+        {
+          "key": "fullName",
+          "label": "Họ và tên người mua",
+          "type": "text",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Nhập họ và tên người mua hàng",
+          "labelEn": "Buyer full name",
+          "placeholderEn": "Enter buyer full name"
+        },
+        {
+          "key": "email",
+          "label": "Email nhận hóa đơn",
+          "type": "email",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Nhập email nhận hóa đơn điện tử",
+          "labelEn": "Invoice email",
+          "placeholderEn": "Enter your email address"
+        },
+        {
+          "key": "address",
+          "label": "Địa chỉ",
+          "type": "text",
+          "required": false,
+          "enabled": true,
+          "placeholder": "Nhập địa chỉ cư trú/làm việc",
+          "labelEn": "Address",
+          "placeholderEn": "Enter your residential / work address"
+        },
+        {
+          "key": "personalTaxCode",
+          "label": "Mã số thuế cá nhân",
+          "type": "text",
+          "required": false,
+          "enabled": true,
+          "placeholder": "Nhập mã số thuế cá nhân (nếu có)",
+          "labelEn": "Personal tax code",
+          "placeholderEn": "Enter personal tax code (if any)"
+        }
+      ],
+      "titleEn": "Individual"
+    },
+    {
+      "type": "household",
+      "sortOrder": 3,
+      "enabled": true,
+      "title": "Hộ kinh doanh",
+      "fields": [
+        {
+          "key": "businessName",
+          "label": "Tên hộ kinh doanh",
+          "type": "text",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Nhập tên hộ kinh doanh theo giấy phép",
+          "labelEn": "Household business name",
+          "placeholderEn": "Enter household business name as licensed"
+        },
+        {
+          "key": "taxCode",
+          "label": "Mã số thuế",
+          "type": "text",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Nhập mã số thuế hộ kinh doanh (10 chữ số)",
+          "validation": "^[0-9]{10}(-[0-9]{3})?$",
+          "labelEn": "Tax code",
+          "placeholderEn": "Enter household business tax code (10 digits)"
+        },
+        {
+          "key": "ownerName",
+          "label": "Họ tên chủ hộ",
+          "type": "text",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Nhập họ tên chủ hộ kinh doanh",
+          "labelEn": "Household owner full name",
+          "placeholderEn": "Enter household owner full name"
+        },
+        {
+          "key": "ownerIdNumber",
+          "label": "Số CCCD/CMND chủ hộ",
+          "type": "text",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Nhập số CCCD/CMND của chủ hộ",
+          "validation": "^[0-9]{9,12}$",
+          "labelEn": "Owner ID number",
+          "placeholderEn": "Enter owner citizen ID number"
+        },
+        {
+          "key": "email",
+          "label": "Email nhận hóa đơn",
+          "type": "email",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Nhập địa chỉ email nhận hóa đơn",
+          "labelEn": "Invoice email",
+          "placeholderEn": "Enter invoice email address"
+        },
+        {
+          "key": "address",
+          "label": "Địa chỉ kinh doanh",
+          "type": "text",
+          "required": true,
+          "enabled": true,
+          "placeholder": "Nhập địa chỉ địa điểm kinh doanh",
+          "labelEn": "Business address",
+          "placeholderEn": "Enter business location address"
+        }
+      ],
+      "titleEn": "Household business"
     }
+    ]
   },
   "sampleInvoices": [
     {

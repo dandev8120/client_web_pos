@@ -1229,7 +1229,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
       
       // 1. Check if the promo being added has exclusions that conflict with already active ones
       if (promo.excludePromoKeys && Array.isArray(promo.excludePromoKeys)) {
-        const conflictingKey = promo.excludePromoKeys.find(k => activePromoKeys.includes(k));
+        const conflictingKey = promo.excludePromoKeys.find((k: string) => activePromoKeys.includes(k));
         if (conflictingKey) {
           const otherObj = availablePromos.find(o => o.id === conflictingKey);
           modal.warning({
@@ -1328,7 +1328,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
     
     // Check exclusions
     if (promo.excludePromoKeys && Array.isArray(promo.excludePromoKeys)) {
-      const conflictingKey = promo.excludePromoKeys.find(k => activePromoKeys.includes(k));
+      const conflictingKey = promo.excludePromoKeys.find((k: string) => activePromoKeys.includes(k));
       if (conflictingKey) {
         const otherObj = availablePromos.find(o => o.id === conflictingKey);
         modal.warning({
@@ -2028,7 +2028,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
           {/* Inline Active Campaign Controls */}
           {promoChildren.length > 0 && (
             <div style={{ marginTop: navChildren.length > 0 ? 16 : 0 }}>
-              <Divider orientation="left" style={{ margin: '12px 0 10px', fontSize: 10.5, color: '#8c8c8c', fontWeight: 'bold' }}>
+              <Divider titlePlacement="left" style={{ margin: '12px 0 10px', fontSize: 10.5, color: '#8c8c8c', fontWeight: 'bold' }}>
                 CHIẾN DỊCH KHUYẾN MÃI LIÊN KẾT TRỰC THUỘC
               </Divider>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

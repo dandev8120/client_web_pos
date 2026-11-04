@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Row, Col, Card, Tooltip, Tag } from 'antd';
 import { motion } from 'motion/react';
 import {
@@ -26,6 +27,7 @@ interface AccessControlStatsOverviewProps {
 
 // 1. Radial Gauge for Role Coverage Rate
 const RoleCoverageRadialGauge: React.FC<{ grantedRate: number; isOwner: boolean }> = ({ grantedRate, isOwner }) => {
+  const { t } = useTranslation();
   const [isHovered, setIsHovered] = useState(false);
   const size = 96;
   const strokeWidth = 7;
@@ -81,7 +83,7 @@ const RoleCoverageRadialGauge: React.FC<{ grantedRate: number; isOwner: boolean 
           {isOwner ? '100%' : `${effectiveRate}%`}
         </motion.span>
         <span className="text-[9px] font-semibold text-slate-500 mt-0.5">
-          {isOwner ? 'Toàn quyền' : 'Được cấp'}
+          {isOwner ? t('access_control_stats_tag_full_access') : t('access_control_stats_tag_granted')}
         </span>
       </div>
     </div>
@@ -89,6 +91,7 @@ const RoleCoverageRadialGauge: React.FC<{ grantedRate: number; isOwner: boolean 
 };
 
 export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProps> = ({ stats }) => {
+  const { t } = useTranslation();
   const [hoveredCard, setHoveredCard] = useState<number | null>(null);
 
   return (
@@ -108,12 +111,12 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">Vai trò Hệ thống</span>
+                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">{t('access_control_stats_card_roles_title')}</span>
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="text-2xl sm:text-3xl font-black text-slate-800 font-mono tracking-tight">
                     {stats.totalRoles}
                   </span>
-                  <span className="text-xs text-slate-500 font-medium">vai trò</span>
+                  <span className="text-xs text-slate-500 font-medium">{t('access_control_stats_card_roles_unit')}</span>
                 </div>
               </div>
               <User3D />
@@ -122,14 +125,14 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
             <div className="mt-3 pt-2.5 border-t border-slate-100/90 flex flex-wrap items-center justify-between gap-1.5 text-xs text-slate-600">
               <div className="flex items-center gap-1.5">
                 <Tag color="blue" className="m-0 text-[10px] font-semibold font-mono px-1.5 py-0">
-                  {stats.activeRoles} Hoạt động
+                  {t('access_control_stats_tag_active', { count: stats.activeRoles })}
                 </Tag>
                 <Tag color="gold" className="m-0 text-[10px] font-semibold font-mono px-1.5 py-0">
-                  {stats.ownerRolesCount} Owner
+                  {t('access_control_stats_tag_owner', { count: stats.ownerRolesCount })}
                 </Tag>
               </div>
               <span className="text-[11px] text-slate-500 font-medium">
-                {stats.customRolesCount} Tùy biến
+                {t('access_control_stats_tag_custom', { count: stats.customRolesCount })}
               </span>
             </div>
           </Card>
@@ -151,12 +154,12 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">Cây Chức năng & Quyền</span>
+                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">{t('access_control_stats_card_functions_title')}</span>
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="text-2xl sm:text-3xl font-black text-sky-700 font-mono tracking-tight">
                     {stats.totalFunctions}
                   </span>
-                  <span className="text-xs text-slate-500 font-medium">chức năng</span>
+                  <span className="text-xs text-slate-500 font-medium">{t('access_control_stats_card_functions_unit')}</span>
                 </div>
               </div>
               <ShieldLock3D externalHover={hoveredCard === 2} />
@@ -164,13 +167,13 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
 
             <div className="mt-3 pt-2.5 border-t border-slate-100/90 flex flex-wrap items-center gap-1.5 text-xs">
               <Tag color="cyan" className="m-0 text-[10px] font-mono px-1.5 py-0">
-                {stats.totalModules} Modules
+                {t('access_control_stats_tag_modules', { count: stats.totalModules })}
               </Tag>
               <Tag color="purple" className="m-0 text-[10px] font-mono px-1.5 py-0">
-                {stats.totalMenus} Menus
+                {t('access_control_stats_tag_menus', { count: stats.totalMenus })}
               </Tag>
               <Tag color="green" className="m-0 text-[10px] font-mono px-1.5 py-0">
-                {stats.totalActions} Actions
+                {t('access_control_stats_tag_actions', { count: stats.totalActions })}
               </Tag>
             </div>
           </Card>
@@ -193,13 +196,13 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
             <div className="flex items-start justify-between">
               <div className="flex-1 pr-2">
                 <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase truncate block" title={stats.selectedRoleName}>
-                  {stats.selectedRoleName || 'Vai trò đang chọn'}
+                  {stats.selectedRoleName || t('access_control_stats_card_selected_role_default')}
                 </span>
                 <div className="mt-1 flex items-baseline gap-1.5">
                   <span className="text-2xl sm:text-3xl font-black text-purple-700 font-mono tracking-tight">
                     {stats.isOwnerRole ? stats.totalFunctions : stats.selectedRoleGrantedCount}
                   </span>
-                  <span className="text-xs text-slate-500 font-mono">/ {stats.totalFunctions} quyền</span>
+                  <span className="text-xs text-slate-500 font-mono">{t('access_control_stats_card_selected_role_unit', { total: stats.totalFunctions })}</span>
                 </div>
                 <div className="mt-1">
                   <Tag color={stats.isOwnerRole ? 'gold' : 'purple'} className="m-0 text-[10px] font-mono font-semibold truncate max-w-full">
@@ -213,12 +216,9 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
               />
             </div>
 
-            <div className="mt-2 pt-2 border-t border-slate-100/90 flex items-center justify-between text-xs text-slate-600">
-              <span className="text-[11px] font-mono text-slate-500">
-                {stats.selectedRoleAllowedUrlsCount} URLs | {stats.selectedRoleButtonPermsCount} Nút
-              </span>
+            <div className="mt-2 pt-2 border-t border-slate-100/90 flex items-center justify-end text-xs text-slate-600">
               <span className="text-[10px] font-semibold text-purple-600">
-                {stats.isOwnerRole ? '★ Full (*)' : 'Quyền Giới hạn'}
+                {stats.isOwnerRole ? t('access_control_stats_full_access') : t('access_control_stats_limited_access')}
               </span>
             </div>
           </Card>
@@ -240,15 +240,15 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">Cơ chế & Bảo mật</span>
+                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">{t('access_control_stats_card_security_title')}</span>
                 <div className="mt-1 flex items-center gap-2">
                   <span className="text-lg sm:text-xl font-bold text-slate-800 tracking-tight">
-                    {stats.isOwnerRole ? 'Owner Security' : 'Least-Privilege'}
+                    {stats.isOwnerRole ? t('access_control_stats_owner_security') : t('access_control_stats_least_privilege')}
                   </span>
                 </div>
                 <div className="mt-1 flex items-center gap-1 text-xs text-emerald-600 font-medium">
                   <CheckCircleOutlined />
-                  <span>Real-time RBAC Map</span>
+                  <span>{t('access_control_stats_realtime_rbac')}</span>
                 </div>
               </div>
               <SyncServer3D externalHover={hoveredCard === 4} />
@@ -257,10 +257,10 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
             <div className="mt-3 pt-2.5 border-t border-slate-100/90 flex items-center justify-between text-xs text-slate-600">
               <div className="flex items-center gap-1 font-mono text-[11px] text-slate-500">
                 <ApiOutlined className="text-blue-500" />
-                <span>JSONB Sync Ready</span>
+                <span>{t('access_control_stats_jsonb_sync')}</span>
               </div>
               <Tag color="geekblue" className="m-0 text-[10px] font-mono">
-                Multilingual (VI/EN)
+                {t('access_control_stats_multilingual')}
               </Tag>
             </div>
           </Card>

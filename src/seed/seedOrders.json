@@ -72,7 +72,7 @@
         "transactionStatus": "SUCCESS"
       },
       "customer": {
-        "customerCode": "000000000000001101",
+        "customerCode": "SYS000000000000001101",
         "customerName": "Bán cho người tiêu dùng",
         "phoneNumber": null
       },

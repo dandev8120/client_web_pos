@@ -23,7 +23,7 @@
         "receiptTime": "2026-08-12T09:01:18"
       },
       "customer": {
-        "customerCode": "000000000000001101",
+        "customerCode": "SYS000000000000001101",
         "phoneNumber": null,
         "customerName": "Bán cho người tiêu dùng",
         "email": null,

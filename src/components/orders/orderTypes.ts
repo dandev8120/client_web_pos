@@ -36,6 +36,8 @@ export interface BackendOrderItemJsonb {
   transactionType?: string;
   transactionDateTime?: string;
   statusSap?: boolean;
+  statusVAT?: boolean;
+  StatusVAT?: boolean;
   status?: 'pending' | 'completed' | 'cancelled' | null;
   [key: string]: any;
 }
@@ -175,6 +177,7 @@ export interface DataType {
   id: string; // Số chứng từ
   storeId: string; // Mã cửa hàng
   invoiceNo: string; // Số hóa đơn
+  invoiceId: string;// Số hóa đơn gốc
   caseCode: string; // Mã vụ việc
   customer: string; // Tên khách hàng
   customerCode: string; // Mã khách hàng
@@ -202,10 +205,19 @@ export interface DataType {
   barcode?: string; // Mã barcode
   sapStatus?: number | boolean | 'sync' | 'pending' | 'failed' | string; // 0/false (Chờ), 1/true (Đã đồng bộ)
   status?: 'pending' | 'completed' | 'cancelled' | null; // null -> Auto Hoàn thành
+  statusVAT?: boolean; // Trạng thái VAT (True/False)
   rid?: string; // Mã yêu cầu cho VAT
   vatType?: 'Cá nhân' | 'Doanh nghiệp';
   enterpriseRelCode?: string; // Mã quan hệ doanh nghiệp
   rawJsonb?: any; // Dữ liệu JSONB gốc từ backend
+  parsedPayment?: {
+    paymentMethod: string;
+    bankCode: string;
+    transactionCode: string;
+    transactionStatus: string;
+    hasInfo: boolean;
+    rawList: string[];
+  };
 }
 
 export interface StoreInfo {
@@ -397,6 +409,7 @@ export interface OrderDetailFull {
   history: HistoryInfo;
   receiptVoucher: ReceiptVoucherInfo;
   rawJsonb?: BackendFullDetailJson | any;
+  lastError: string;
 }
 
 export interface OrderStats {

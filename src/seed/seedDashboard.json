@@ -1,0 +1,242 @@
+{
+  "today": {
+    "revenue": 18500000,
+    "revenueVsLast": 4.8,
+    "orders": 52,
+    "ordersVsLast": -2.1,
+    "customers": 18,
+    "customersVsLast": 8.5,
+    "activeProducts": 142,
+    "productsVsLast": 1.2,
+    "chartCategories": ["08:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00", "22:00"],
+    "chartRevenueData": [1200000, 2400000, 4100000, 3100000, 5200000, 6800000, 4500000, 1500000],
+    "chartOrderData": [4, 8, 12, 10, 15, 18, 12, 5],
+    "pie": [
+      { "name": "Giày dép", "y": 48 },
+      { "name": "Balo & Túi xách", "y": 32 },
+      { "name": "Ví & Phụ kiện", "y": 20 }
+    ],
+    "topStores": [
+      { "name": "Cửa hàng Nguyễn Trãi - HCM", "id": "ST-HCM-01", "revenue": 8200000, "percentage": 44 },
+      { "name": "Cửa hàng Phố Huế - HN", "id": "ST-HN-01", "revenue": 6100000, "percentage": 33 },
+      { "name": "Cửa hàng CMT8 - HCM", "id": "ST-HCM-02", "revenue": 4200000, "percentage": 23 }
+    ],
+    "topEmployees": [
+      { "name": "Nguyễn Văn Hùng", "role": "Thu ngân chính", "revenue": 11200000, "orders": 28, "avatar": "https://i.pravatar.cc/150?u=hungnv", "rating": 4.9 },
+      { "name": "Trần Thị Mai", "role": "Nhân viên bán hàng", "revenue": 7300000, "orders": 24, "avatar": "https://i.pravatar.cc/150?u=maitt", "rating": 4.8 }
+    ],
+    "bestSellers": [
+      { "name": "Sneaker Hunter Street", "category": "Giày dép", "sales": 18, "revenue": 11700000, "stockPercent": 65, "trend": "up" },
+      { "name": "Balo Laptop Tucano", "category": "Balo & Túi xách", "sales": 8, "revenue": 6800000, "stockPercent": 42, "trend": "up" },
+      { "name": "Ví Da Nam Saffiano", "category": "Ví & Phụ kiện", "sales": 5, "revenue": 4500000, "stockPercent": 18, "trend": "down" }
+    ],
+    "newCustomers": [
+      { "name": "Bùi Thế Đán", "email": "danbt@gmail.com", "spent": 3450000, "orders": 1, "avatar": "https://i.pravatar.cc/150?u=dan", "isPotential": true },
+      { "name": "Nguyễn Hồng Liên", "email": "lien.nh@yahoo.com", "spent": 1850000, "orders": 1, "avatar": "https://i.pravatar.cc/150?u=lien", "isPotential": false }
+    ],
+    "rating": {
+      "average": 4.82,
+      "totalBills": 52,
+      "ratedBillsPercent": 88,
+      "distribution": [
+        { "rate": 5, "count": 42, "percent": 81 },
+        { "rate": 4, "count": 7, "percent": 13 },
+        { "rate": 3, "count": 2, "percent": 4 },
+        { "rate": 2, "count": 1, "percent": 2 },
+        { "rate": 1, "count": 0, "percent": 0 }
+      ]
+    }
+  },
+  "week": {
+    "revenue": 145000000,
+    "revenueVsLast": 9.3,
+    "orders": 412,
+    "ordersVsLast": 3.5,
+    "customers": 145,
+    "customersVsLast": 12.1,
+    "activeProducts": 142,
+    "productsVsLast": 2.5,
+    "chartCategories": ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"],
+    "chartRevenueData": [15000000, 18000000, 22000000, 19500000, 24000000, 29000000, 17500000],
+    "chartOrderData": [45, 52, 60, 55, 68, 80, 52],
+    "pie": [
+      { "name": "Giày dép", "y": 44 },
+      { "name": "Balo & Túi xách", "y": 36 },
+      { "name": "Ví & Phụ kiện", "y": 20 }
+    ],
+    "topStores": [
+      { "name": "Cửa hàng Nguyễn Trãi - HCM", "id": "ST-HCM-01", "revenue": 62000000, "percentage": 43 },
+      { "name": "Cửa hàng Phố Huế - HN", "id": "ST-HN-01", "revenue": 48000000, "percentage": 33 },
+      { "name": "Cửa hàng CMT8 - HCM", "id": "ST-HCM-02", "revenue": 35000000, "percentage": 24 }
+    ],
+    "topEmployees": [
+      { "name": "Nguyễn Văn Hùng", "role": "Thu ngân chính", "revenue": 85000000, "orders": 210, "avatar": "https://i.pravatar.cc/150?u=hungnv", "rating": 4.88 },
+      { "name": "Trần Thị Mai", "role": "Nhân viên bán hàng", "revenue": 60000000, "orders": 202, "avatar": "https://i.pravatar.cc/150?u=maitt", "rating": 4.82 }
+    ],
+    "bestSellers": [
+      { "name": "Sneaker Hunter Street", "category": "Giày dép", "sales": 112, "revenue": 72800000, "stockPercent": 70, "trend": "up" },
+      { "name": "Balo Laptop Tucano", "category": "Balo & Túi xách", "sales": 52, "revenue": 44200000, "stockPercent": 48, "trend": "up" },
+      { "name": "Ví Da Nam Saffiano", "category": "Ví & Phụ kiện", "sales": 38, "revenue": 28000000, "stockPercent": 25, "trend": "up" }
+    ],
+    "newCustomers": [
+      { "name": "Vương Đình Huệ", "email": "huevd@gmail.com", "spent": 12500000, "orders": 3, "avatar": "https://i.pravatar.cc/150?u=hue", "isPotential": true },
+      { "name": "Lê Minh Tuấn", "email": "tuanlm@outlook.com", "spent": 5400000, "orders": 2, "avatar": "https://i.pravatar.cc/150?u=tuan", "isPotential": true }
+    ],
+    "rating": {
+      "average": 4.79,
+      "totalBills": 412,
+      "ratedBillsPercent": 85,
+      "distribution": [
+        { "rate": 5, "count": 315, "percent": 76 },
+        { "rate": 4, "count": 68, "percent": 17 },
+        { "rate": 3, "count": 21, "percent": 5 },
+        { "rate": 2, "count": 8, "percent": 2 },
+        { "rate": 1, "count": 0, "percent": 0 }
+      ]
+    }
+  },
+  "month": {
+    "revenue": 589230000,
+    "revenueVsLast": 12.4,
+    "orders": 1482,
+    "ordersVsLast": 6.8,
+    "customers": 582,
+    "customersVsLast": 10.5,
+    "activeProducts": 142,
+    "productsVsLast": 4.8,
+    "chartCategories": ["01/07", "05/07", "10/07", "15/07", "20/07", "25/07", "31/07"],
+    "chartRevenueData": [52000000, 68000000, 85000000, 79000000, 94000000, 112000000, 99230000],
+    "chartOrderData": [120, 150, 185, 160, 210, 245, 412],
+    "pie": [
+      { "name": "Giày dép", "y": 45 },
+      { "name": "Balo & Túi xách", "y": 35 },
+      { "name": "Ví & Phụ kiện", "y": 20 }
+    ],
+    "topStores": [
+      { "name": "Cửa hàng Nguyễn Trãi - HCM", "id": "ST-HCM-01", "revenue": 253000000, "percentage": 43 },
+      { "name": "Cửa hàng Phố Huế - HN", "id": "ST-HCM-01", "revenue": 194000000, "percentage": 33 },
+      { "name": "Cửa hàng CMT8 - HCM", "id": "ST-HCM-02", "revenue": 142230000, "percentage": 24 }
+    ],
+    "topEmployees": [
+      { "name": "Nguyễn Văn Hùng", "role": "Thu ngân chính", "revenue": 312000000, "orders": 812, "avatar": "https://i.pravatar.cc/150?u=hungnv", "rating": 4.85 },
+      { "name": "Trần Thị Mai", "role": "Nhân viên bán hàng", "revenue": 277230000, "orders": 670, "avatar": "https://i.pravatar.cc/150?u=maitt", "rating": 4.79 }
+    ],
+    "bestSellers": [
+      { "name": "Sneaker Hunter Street", "category": "Giày dép", "sales": 412, "revenue": 267800000, "stockPercent": 78, "trend": "up" },
+      { "name": "Balo Laptop Tucano", "category": "Balo & Túi xách", "sales": 185, "revenue": 157200000, "stockPercent": 55, "trend": "up" },
+      { "name": "Ví Da Nam Saffiano", "category": "Ví & Phụ kiện", "sales": 112, "revenue": 100800000, "stockPercent": 41, "trend": "up" }
+    ],
+    "newCustomers": [
+      { "name": "Phạm Minh Chính", "email": "chinh.pm@gmail.com", "spent": 3450000, "orders": 1, "avatar": "https://i.pravatar.cc/150?u=chinh", "isPotential": true },
+      { "name": "Nguyễn Thị Kim Ngân", "email": "ngannk@outlook.com", "spent": 12500000, "orders": 4, "avatar": "https://i.pravatar.cc/150?u=ngan", "isPotential": true }
+    ],
+    "rating": {
+      "average": 4.76,
+      "totalBills": 1482,
+      "ratedBillsPercent": 81,
+      "distribution": [
+        { "rate": 5, "count": 1110, "percent": 75 },
+        { "rate": 4, "count": 252, "percent": 17 },
+        { "rate": 3, "count": 89, "percent": 6 },
+        { "rate": 2, "count": 31, "percent": 2 },
+        { "rate": 1, "count": 0, "percent": 0 }
+      ]
+    }
+  },
+  "quarter": {
+    "revenue": 1850000000,
+    "revenueVsLast": 15.6,
+    "orders": 5240,
+    "ordersVsLast": 8.9,
+    "customers": 1950,
+    "customersVsLast": 14.2,
+    "activeProducts": 142,
+    "productsVsLast": 8.5,
+    "chartCategories": ["Tháng 1", "Tháng 2", "Tháng 3"],
+    "chartRevenueData": [550000000, 620000000, 680000000],
+    "chartOrderData": [1540, 1800, 1900],
+    "pie": [
+      { "name": "Giày dép", "y": 46 },
+      { "name": "Balo & Túi xách", "y": 34 },
+      { "name": "Ví & Phụ kiện", "y": 20 }
+    ],
+    "topStores": [
+      { "name": "Cửa hàng Nguyễn Trãi - HCM", "id": "ST-HCM-01", "revenue": 795000000, "percentage": 43 },
+      { "name": "Cửa hàng Phố Huế - HN", "id": "ST-HN-01", "revenue": 610000000, "percentage": 33 },
+      { "name": "Cửa hàng CMT8 - HCM", "id": "ST-HCM-02", "revenue": 445000000, "percentage": 24 }
+    ],
+    "topEmployees": [
+      { "name": "Nguyễn Văn Hùng", "role": "Thu ngân chính", "revenue": 980000000, "orders": 2400, "avatar": "https://i.pravatar.cc/150?u=hungnv", "rating": 4.82 },
+      { "name": "Trần Thị Mai", "role": "Nhân viên bán hàng", "revenue": 870000000, "orders": 2840, "avatar": "https://i.pravatar.cc/150?u=maitt", "rating": 4.75 }
+    ],
+    "bestSellers": [
+      { "name": "Sneaker Hunter Street", "category": "Giày dép", "sales": 1450, "revenue": 942500000, "stockPercent": 88, "trend": "up" },
+      { "name": "Balo Laptop Tucano", "category": "Balo & Túi xách", "sales": 680, "revenue": 578000000, "stockPercent": 72, "trend": "up" },
+      { "name": "Ví Da Nam Saffiano", "category": "Ví & Phụ kiện", "sales": 410, "revenue": 329500000, "stockPercent": 64, "trend": "up" }
+    ],
+    "newCustomers": [
+      { "name": "Tô Lâm", "email": "tolam.police@gov.vn", "spent": 48900000, "orders": 12, "avatar": "https://i.pravatar.cc/150?u=tolam", "isPotential": true },
+      { "name": "Phạm Minh Chính", "email": "chinhpm@gmail.com", "spent": 25400000, "orders": 8, "avatar": "https://i.pravatar.cc/150?u=chinh", "isPotential": true }
+    ],
+    "rating": {
+      "average": 4.73,
+      "totalBills": 5240,
+      "ratedBillsPercent": 82,
+      "distribution": [
+        { "rate": 5, "count": 3930, "percent": 75 },
+        { "rate": 4, "count": 890, "percent": 17 },
+        { "rate": 3, "count": 310, "percent": 6 },
+        { "rate": 2, "count": 110, "percent": 2 },
+        { "rate": 1, "count": 0, "percent": 0 }
+      ]
+    }
+  },
+  "year": {
+    "revenue": 7450000000,
+    "revenueVsLast": 24.5,
+    "orders": 21450,
+    "ordersVsLast": 12.8,
+    "customers": 8200,
+    "customersVsLast": 18.9,
+    "activeProducts": 142,
+    "productsVsLast": 14.5,
+    "chartCategories": ["Q1", "Q2", "Q3", "Q4"],
+    "chartRevenueData": [1650000000, 1850000000, 1950000000, 2000000000],
+    "chartOrderData": [4500, 5200, 5800, 5950],
+    "pie": [
+      { "name": "Giày dép", "y": 45 },
+      { "name": "Balo & Túi xách", "y": 35 },
+      { "name": "Ví & Phụ kiện", "y": 20 }
+    ],
+    "topStores": [
+      { "name": "Cửa hàng Nguyễn Trãi - HCM", "id": "ST-HCM-01", "revenue": 3203000000, "percentage": 43 },
+      { "name": "Cửa hàng Phố Huế - HN", "id": "ST-HN-01", "revenue": 2458000000, "percentage": 33 },
+      { "name": "Cửa hàng CMT8 - HCM", "id": "ST-HCM-02", "revenue": 1789000000, "percentage": 24 }
+    ],
+    "topEmployees": [
+      { "name": "Nguyễn Văn Hùng", "role": "Thu ngân chính", "revenue": 3980000000, "orders": 11200, "avatar": "https://i.pravatar.cc/150?u=hungnv", "rating": 4.78 },
+      { "name": "Trần Thị Mai", "role": "Nhân viên bán hàng", "revenue": 3470000000, "orders": 10250, "avatar": "https://i.pravatar.cc/150?u=maitt", "rating": 4.71 }
+    ],
+    "bestSellers": [
+      { "name": "Sneaker Hunter Street", "category": "Giày dép", "sales": 5820, "revenue": 3783000000, "stockPercent": 92, "trend": "up" },
+      { "name": "Balo Laptop Tucano", "category": "Balo & Túi xách", "sales": 2840, "revenue": 2414000000, "stockPercent": 81, "trend": "up" },
+      { "name": "Ví Da Nam Saffiano", "category": "Ví & Phụ kiện", "sales": 1680, "revenue": 1253000000, "stockPercent": 74, "trend": "up" }
+    ],
+    "newCustomers": [
+      { "name": "Tô Lâm", "email": "tolam.police@gov.vn", "spent": 48900000, "orders": 12, "avatar": "https://i.pravatar.cc/150?u=tolam", "isPotential": true },
+      { "name": "Nguyễn Thị Kim Ngân", "email": "ngannk@outlook.com", "spent": 34500000, "orders": 10, "avatar": "https://i.pravatar.cc/150?u=ngan", "isPotential": true }
+    ],
+    "rating": {
+      "average": 4.71,
+      "totalBills": 21450,
+      "ratedBillsPercent": 79,
+      "distribution": [
+        { "rate": 5, "count": 15873, "percent": 74 },
+        { "rate": 4, "count": 3861, "percent": 18 },
+        { "rate": 3, "count": 1287, "percent": 6 },
+        { "rate": 2, "count": 429, "percent": 2 },
+        { "rate": 1, "count": 0, "percent": 0 }
+      ]
+    }
+  }
+}

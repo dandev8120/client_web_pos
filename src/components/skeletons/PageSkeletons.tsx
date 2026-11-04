@@ -276,6 +276,17 @@ export const VatConfigSkeleton: React.FC = () => (
   </div>
 );
 
+export const EmailConfigSkeleton: React.FC = () => (
+  <div className="p-4">
+    <PageHeaderSkeleton actions={2} />
+    <Skeleton active paragraph={{ rows: 2 }} className="mb-4" />
+    <Card size="small">
+      <TabsHeaderSkeleton tabs={5} actions={2} />
+      <SmartTableSkeleton rows={5} cols={5} />
+    </Card>
+  </div>
+);
+
 export const FormsSkeleton: React.FC = () => (
   <div className="p-4">
     <PageHeaderSkeleton actions={1} />
@@ -309,6 +320,22 @@ export const IconsSkeleton: React.FC = () => (
           </div>
         </Card>
       ))}
+    </div>
+  </div>
+);
+
+export const ReportsSkeleton: React.FC = () => (
+  <div className="space-y-4 sm:space-y-6">
+    <SectionSkeleton titleWidth={150}>
+      <FilterFormSkeleton fields={4} />
+      <div className="mt-4 flex justify-end gap-2">
+        <Skeleton.Button active size="small" />
+        <Skeleton.Button active size="small" />
+      </div>
+    </SectionSkeleton>
+    <div className="rounded-xl border border-slate-100 bg-white p-3.5 shadow-sm sm:p-5">
+      <TabsHeaderSkeleton tabs={3} actions={0} />
+      <SmartTableSkeleton rows={8} cols={8} />
     </div>
   </div>
 );

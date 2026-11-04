@@ -1,4 +1,4 @@
-import { apiClient } from '../api/apiClient';
+import { apiPos } from '../api/apiClient';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 
 export const TENANT_BRANCHES_STORAGE_KEY = STORAGE_KEYS.TENANT_BRANCHES;
@@ -126,7 +126,7 @@ export function saveTenantBranches(branches: TenantBranch[]) {
 }
 
 export async function refreshTenantBranches() {
-  const response = await apiClient.get<TenantBranch[]>('/api/sites/all');
+  const response = await apiPos.get<TenantBranch[]>('/api/sites/all');
   if (!response.success) {
     throw new Error(response.message || 'Không thể tải danh sách cửa hàng');
   }

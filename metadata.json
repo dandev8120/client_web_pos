@@ -1,15 +1,17 @@
 {
   "name": "client_web_pos",
   "shortName": "POS CENTER Portal",
-  "logoUrl": "https://theme.hstatic.net/1000230642/1001205219/14/favicon-new.png?v=10907",
-  "logoUrlVAT": "https://theme.hstatic.net/1000230642/1001205219/14/favicon-new.png?v=10907",
+  "logoCompany": "/images/bitis_logo.png",
+  "logoUrl": "/images/logo.ico",
+  "logoUrlStore": "/images/logo.ico",
+  "logoUrlVAT": "/images/logo.ico",
   "description": "Imported from GitHub: dandev8120/client_web_pos",
   "requestFramePermissions": [],
   "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+    "MAJOR_CAPABILITY_SERVER_SIDE_POSCENTER_API"
   ],
-  "title": "POS CENTER - Biti's Software",
-  "header": "POS CENTER Portal - Biti's Software",
+  "title": "Biti's Software - POS CENTER",
+  "header": "Biti's Software - POS CENTER Portal",
   "footer": "© 2026 Biti's Software - POS CENTER Portal.",
   "seoKeywords": [
     "POS CENTER",
@@ -17,9 +19,9 @@
     "Biti's Software",
     "Biti's Hunter",
     "Quản lý bán hàng POS",
-    "Bán lẻ Biti's",
+    "Bán lẻ, sỉ Biti's",
     "Hóa đơn điện tử VAT",
-    "Đồng bộ SAP ERP",
-    "Hệ thống bán lẻ Biti's"
+    "SAP ERP",
+    "Hệ thống bán hàng Biti's"
   ]
 }

@@ -1,4 +1,5 @@
-﻿import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Table, Button, Input, Dropdown, Badge, Space, Tag, Modal } from 'antd';
 import type { ColumnsType, TableProps } from 'antd/es/table';
 import {
@@ -9,13 +10,23 @@ import {
   EditOutlined,
   DeleteOutlined,
   MoreOutlined,
-  ExportOutlined,
-  ImportOutlined,
   KeyOutlined,
   StarFilled,
   CopyOutlined,
+  ImportOutlined,
+  ExportOutlined,
 } from '@ant-design/icons';
-import { RoleResponseDto } from '../../dtos/AuthorizationDto';
+import { RoleResponseDto } from '../../dtos/AccessControlDto';
+import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
+import {
+  SYSTEM_ACCESS_CONTROL_CREATE_ROLE,
+  SYSTEM_ACCESS_CONTROL_EDIT_ROLE,
+  SYSTEM_ACCESS_CONTROL_DELETE_ROLE,
+  SYSTEM_ACCESS_CONTROL_SAVE,
+  SYSTEM_ACCESS_CONTROL_REFRESH,
+  SYSTEM_ACCESS_CONTROL_IMPORT,
+  SYSTEM_ACCESS_CONTROL_EXPORT,
+} from '../../constants/accessControl';
 
 const OWNER_ROLES = [
   'IdentityBitisAdminAdministrator',
@@ -29,16 +40,21 @@ function isOwnerRole(roleCode?: string): boolean {
 
 interface RoleTablePanelProps {
   roles: RoleResponseDto[];
+  total: number;
+  keyword?: string;
+  onSearchKeyword?: (keyword: string) => void;
   selectedRoleCode: string;
   onSelectRole: (roleCode: string) => void;
+  /** Quyền FUNCTION-level của user hiện tại (system/access-control). */
+  acAccess?: Record<string, boolean>;
   onAddRole: () => void;
   onEditRole: (role: RoleResponseDto) => void;
   onCloneRole: (role: RoleResponseDto) => void;
   onDeleteRole: (roleCode: string) => void;
   onBulkDeleteRoles: (roleCodes: string[]) => void;
-  onOpenImport: () => void;
-  onOpenExport: () => void;
   onRefresh: () => void;
+  onExportRoles?: () => void;
+  onImportRoles?: () => void;
   isLoading?: boolean;
   currentPage?: number;
   pageSize?: number;
@@ -47,43 +63,64 @@ interface RoleTablePanelProps {
 
 export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
   roles,
+  total,
+  keyword = '',
+  onSearchKeyword,
   selectedRoleCode,
   onSelectRole,
+  acAccess,
   onAddRole,
   onEditRole,
   onCloneRole,
   onDeleteRole,
   onBulkDeleteRoles,
-  onOpenImport,
-  onOpenExport,
   onRefresh,
+  onExportRoles,
+  onImportRoles,
   isLoading = false,
   currentPage = 1,
   pageSize = 6,
   onPaginationChange,
 }) => {
-  const [roleSearchKeyword, setRoleSearchKeyword] = useState<string>('');
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language || 'vi';
+  const [roleSearchKeyword, setRoleSearchKeyword] = useState<string>(keyword);
   const [bulkSelectedRoleKeys, setBulkSelectedRoleKeys] = useState<React.Key[]>([]);
+  // Đồng bộ ô tìm kiếm khi URL q đổi từ nơi khác (Reset, tab kia).
+  useEffect(() => {
+    setRoleSearchKeyword(keyword);
+  }, [keyword]);
 
-  const filteredRoles = useMemo(() => {
-    const kw = (roleSearchKeyword || '').trim().toLowerCase();
-    if (!kw) return roles;
-    return roles.filter(
-      r =>
-        r.code.toLowerCase().includes(kw) ||
-        (r.name && r.name.toLowerCase().includes(kw)) ||
-        (r.description && r.description.toLowerCase().includes(kw))
-    );
-  }, [roles, roleSearchKeyword]);
+  // Quyền FUNCTION-level cho các thao tác vai trò. acAccess luôn được page
+  // truyền vào; fail-closed khi có acAccess nhưng thiếu mã (session hết hạn).
+  const can = (fnCode: string) => {
+    if (!acAccess) return true;
+    if (acAccess['*'] === true) return true;
+    return acAccess[fnCode] === true;
+  };
+
+  // Debounce gõ tìm kiếm -> search BE (tránh bắn request từng ký tự).
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    };
+  }, []);
+  const handleKeywordChange = (value: string) => {
+    setRoleSearchKeyword(value);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      onSearchKeyword?.(value);
+    }, 400);
+  };
 
   const handleConfirmDelete = (role: RoleResponseDto) => {
     Modal.confirm({
-      title: `Xóa vai trò: ${role.code}?`,
-      content:
-        'Tất cả cấu hình phân quyền của vai trò này sẽ bị xóa vĩnh viễn. Thao tác không thể hoàn tác.',
-      okText: 'Xóa vai trò',
+      title: t('access_control_role_delete_confirm_title', { code: role.code }),
+      content: t('access_control_role_delete_confirm_content'),
+      okText: t('access_control_role_delete_confirm_ok'),
       okButtonProps: { danger: true },
-      cancelText: 'Hủy bỏ',
+      cancelText: t('access_control_common_cancel'),
       onOk: () => onDeleteRole(role.code),
     });
   };
@@ -98,11 +135,11 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
     }
 
     Modal.confirm({
-      title: `Xác nhận xóa ${nonSystemKeys.length} vai trò đã chọn?`,
-      content: 'Tất cả cấu hình phân quyền của các vai trò này sẽ bị xóa vĩnh viễn.',
-      okText: 'Xóa các vai trò',
+      title: t('access_control_role_bulk_delete_confirm_title', { count: nonSystemKeys.length }),
+      content: t('access_control_role_bulk_delete_confirm_content'),
+      okText: t('access_control_role_bulk_delete_confirm_ok'),
       okButtonProps: { danger: true },
-      cancelText: 'Hủy bỏ',
+      cancelText: t('access_control_common_cancel'),
       onOk: () => {
         onBulkDeleteRoles(nonSystemKeys);
         setBulkSelectedRoleKeys([]);
@@ -112,7 +149,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
 
   const roleTableColumns: ColumnsType<RoleResponseDto> = [
     {
-      title: 'Vai trò & Mã',
+      title: t('access_control_role_col_name_code'),
       dataIndex: 'name',
       key: 'name',
       render: (_: any, record) => {
@@ -132,11 +169,11 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
                 color={record.isSystemRole ? 'gold' : 'blue'}
                 className="m-0 text-[10px] font-mono px-1 py-0"
               >
-                {record.isSystemRole ? 'Owner' : 'Role'}
+                {record.isSystemRole ? t('access_control_role_tag_owner') : t('access_control_role_tag_role')}
               </Tag>
               {record.status === 'inactive' && (
                 <Tag color="default" className="m-0 text-[10px] px-1 py-0">
-                  Tạm khóa
+                  {t('access_control_role_tag_locked')}
                 </Tag>
               )}
             </div>
@@ -146,20 +183,21 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
       },
     },
     {
-      title: 'Quyền',
+      title: t('access_control_role_col_permissions'),
       dataIndex: 'functionCodes',
       key: 'functionCodes',
       width: 90,
       align: 'center',
       render: (_: any, record) => {
-        if (record.isSystemRole || (record.functionCodes || []).includes('*')) {
+        if (record.isSystemRole || record.grantsAll || (record.functionCodes || []).includes('*')) {
           return (
             <Tag color="gold" className="m-0 text-[10px] font-mono font-semibold">
-              Toàn quyền
+              {t('access_control_role_tag_full_access')}
             </Tag>
           );
         }
-        const count = record.functionCodes?.length || 0;
+        // Search gọn: ưu tiên grantsCount từ BE, fallback codes (detail).
+        const count = record.grantsCount ?? record.functionCodes?.length ?? 0;
         return (
           <Tag color={count > 0 ? 'blue' : 'default'} className="m-0 text-[11px] font-mono">
             {count}
@@ -178,7 +216,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
             items: [
               {
                 key: 'select',
-                label: 'Phân quyền vai trò này',
+                label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_SAVE, t('access_control_role_action_assign'), lang),
                 icon: <KeyOutlined />,
                 onClick: info => {
                   info.domEvent.stopPropagation();
@@ -187,14 +225,16 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
               },
               {
                 key: 'edit',
-                label: 'Chỉnh sửa thông tin',
+                label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_EDIT_ROLE, t('access_control_role_action_edit'), lang),
                 icon: <EditOutlined />,
+                disabled: !can(SYSTEM_ACCESS_CONTROL_EDIT_ROLE),
                 onClick: () => onEditRole(record),
               },
               {
                 key: 'clone',
-                label: 'Nhân bản vai trò này',
+                label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CREATE_ROLE, t('access_control_role_action_clone'), lang),
                 icon: <CopyOutlined />,
+                disabled: !can(SYSTEM_ACCESS_CONTROL_CREATE_ROLE),
                 onClick: () => onCloneRole(record),
               },
               {
@@ -202,10 +242,10 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
               },
               {
                 key: 'delete',
-                label: 'Xóa vai trò',
+                label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_DELETE_ROLE, t('access_control_role_action_delete'), lang),
                 icon: <DeleteOutlined />,
                 danger: true,
-                disabled: record.isSystemRole,
+                disabled: record.isSystemRole || !can(SYSTEM_ACCESS_CONTROL_DELETE_ROLE),
                 onClick: () => handleConfirmDelete(record),
               },
             ],
@@ -229,94 +269,105 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 sm:p-5 h-full flex flex-col">
+    <div className="h-full flex flex-col">
       {/* Left Header */}
-      <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-slate-100 flex-wrap">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3 pb-3 border-b border-slate-100">
         <div className="flex items-center gap-2">
           <TeamOutlined className="text-blue-600 text-base" />
-          <span className="font-bold text-slate-800 text-sm sm:text-base">Danh sách Vai trò</span>
+          <span className="font-bold text-slate-800 text-sm sm:text-base">{t('access_control_role_list_title')}</span>
           <Badge
-            count={filteredRoles.length}
+            count={total}
             showZero
             overflowCount={99}
             className="site-badge-count-sm"
           />
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <Button
-            type="primary"
-            size="small"
-            icon={<PlusOutlined />}
-            onClick={onAddRole}
-            className="bg-blue-600 hover:bg-blue-700 text-xs shadow-xs"
-          >
-            Thêm vai trò
-          </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {can(SYSTEM_ACCESS_CONTROL_CREATE_ROLE) && (
+            <Button
+              type="primary"
+              size="small"
+              icon={<PlusOutlined />}
+              onClick={onAddRole}
+              className="bg-blue-600 hover:bg-blue-700 text-xs shadow-xs"
+            >
+              {getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CREATE_ROLE, t('access_control_role_add_button'), lang)}
+            </Button>
+          )}
 
           <Dropdown
             menu={{
               items: [
                 {
                   key: 'import',
-                  label: 'Nhập JSONB / Cấu hình',
+                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_IMPORT, t('access_control_common_import_excel'), lang),
                   icon: <ImportOutlined />,
-                  onClick: onOpenImport,
+                  onClick: onImportRoles,
+                  disabled: !can(SYSTEM_ACCESS_CONTROL_IMPORT),
                 },
                 {
                   key: 'export',
-                  label: 'Xuất cấu hình JSON',
+                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_EXPORT, t('access_control_common_export_excel'), lang),
                   icon: <ExportOutlined />,
-                  onClick: onOpenExport,
+                  onClick: onExportRoles,
+                  disabled: !can(SYSTEM_ACCESS_CONTROL_EXPORT),
                 },
                 {
                   type: 'divider',
                 },
                 {
                   key: 'refresh',
-                  label: 'Làm mới dữ liệu',
+                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_REFRESH, t('access_control_common_refresh_data'), lang),
                   icon: <ReloadOutlined />,
                   onClick: onRefresh,
+                  disabled: !can(SYSTEM_ACCESS_CONTROL_REFRESH),
                 },
               ],
             }}
             trigger={['click']}
           >
-            <Button size="small" icon={<MoreOutlined />} className="text-slate-600 border-slate-200" />
+            <Button
+              size="small"
+              icon={<MoreOutlined className="text-slate-500 hover:text-slate-800" />}
+              onClick={e => e.stopPropagation()}
+              className="text-slate-600 border-slate-200 !min-h-[32px] !min-w-[32px] !h-8 !w-8"
+            />
           </Dropdown>
         </div>
       </div>
 
-      {/* Quick Search */}
+      {/* Quick Search (debounce -> search BE qua URL q) */}
       <div className="mb-3">
         <Input
           size="small"
-          placeholder="Tìm vai trò theo mã, tên..."
+          placeholder={t('access_control_role_search_placeholder')}
           prefix={<SearchOutlined className="text-slate-400 text-xs" />}
           value={roleSearchKeyword}
-          onChange={e => setRoleSearchKeyword(e.target.value)}
+          onChange={e => handleKeywordChange(e.target.value)}
           allowClear
           className="rounded-lg"
         />
       </div>
 
       {/* Bulk Action Bar */}
-      {bulkSelectedRoleKeys.length > 0 && (
-        <div className="mb-3 p-2 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-between gap-2 text-xs text-blue-900">
+      {can(SYSTEM_ACCESS_CONTROL_DELETE_ROLE) && bulkSelectedRoleKeys.length > 0 && (
+        <div className="mb-3 p-2 bg-blue-50 border border-blue-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
           <span>
-            Đã chọn <strong>{bulkSelectedRoleKeys.length}</strong> vai trò
+            {t('access_control_role_bulk_selected_count', { count: bulkSelectedRoleKeys.length })}
           </span>
           <Space size={4}>
             <Button size="small" type="text" onClick={() => setBulkSelectedRoleKeys([])}>
-              Bỏ chọn
+              {t('access_control_common_deselect_all')}
             </Button>
             <Button
               size="small"
               danger
               icon={<DeleteOutlined />}
               onClick={handleConfirmBulkDelete}
+
             >
-              Xóa
+              {t('access_control_common_delete')}
             </Button>
           </Space>
         </div>
@@ -327,13 +378,15 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
         <Table<RoleResponseDto>
           rowKey="code"
           columns={roleTableColumns}
-          dataSource={filteredRoles}
+          dataSource={roles}
           rowSelection={roleRowSelection}
           size="small"
           loading={isLoading}
+          scroll={{ x: 'max-content' }}
           pagination={{
             current: currentPage,
             pageSize: pageSize,
+            total: total,
             size: 'small',
             showSizeChanger: true,
             pageSizeOptions: ['5', '6', '10', '20'],
@@ -342,7 +395,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
                 onPaginationChange(page, pSize);
               }
             },
-            showTotal: total => `Tổng ${total} vai trò`,
+            showTotal: total => t('access_control_role_pagination_total', { total }),
           }}
           rowClassName={record =>
             `cursor-pointer transition-colors ${

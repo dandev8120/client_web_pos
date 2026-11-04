@@ -74,6 +74,10 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import PageContainer from '../components/PageContainer';
 import { message } from '../services/toastMessage';
+import { useFunctionAccess } from '../components/FunctionGate';
+import { LIBRARY_ICONS_VIEW } from '../constants/accessControl';
+import { errorPath } from './error/ErrorPages';
+import { Navigate } from 'react-router-dom';
 
 type Tone = 'blue' | 'emerald' | 'amber' | 'rose' | 'violet' | 'cyan' | 'slate' | 'indigo';
 type GroupKey = 'all' | 'retail' | 'fashion' | 'pos' | 'system' | 'animated';
@@ -469,6 +473,8 @@ const IconsPage: React.FC = () => {
   const [color, setColor] = useState('#2563eb');
   const [size, setSize] = useState(22);
   const [strokeWidth, setStrokeWidth] = useState(2);
+  // Gate phân quyền trang (SYSTEM_ICONS_VIEW).
+  const canView = useFunctionAccess(LIBRARY_ICONS_VIEW);
 
   const uniqueIconSpecs = useMemo(() => {
     const seen = new Set<string>();
@@ -517,6 +523,9 @@ const IconsPage: React.FC = () => {
 
   return (
     <PageContainer noCard>
+      {!canView ? (
+        <Navigate to={errorPath(403)} replace />
+      ) : (
       <div className="space-y-4 sm:space-y-5">
         <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
@@ -545,7 +554,7 @@ const IconsPage: React.FC = () => {
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="space-y-4">
-            <SamplePanel title="Library" icon={Layers}>
+            <SamplePanel title="[Mẫu 1] Icon Library" icon={Layers}>
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
                 {filteredIcons.map(spec => {
                   const Icon = spec.icon;
@@ -590,7 +599,7 @@ const IconsPage: React.FC = () => {
             </SamplePanel>
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <SamplePanel title="Module Dock" icon={Menu}>
+              <SamplePanel title="[Mẫu 2] Module Dock" icon={Menu}>
                 <div className="flex flex-wrap gap-2">
                   {moduleIcons.map(([Icon, label, tone]) => (
                     <IconButton key={label} icon={Icon} label={label} tone={tone} />
@@ -598,7 +607,7 @@ const IconsPage: React.FC = () => {
                 </div>
               </SamplePanel>
 
-              <SamplePanel title="Action Strip" icon={Zap}>
+              <SamplePanel title="[Mẫu 3] Action Strip" icon={Zap}>
                 <div className="flex flex-wrap gap-2">
                   {actionIcons.map(([Icon, label, tone]) => (
                     <IconButton key={label} icon={Icon} label={label} tone={tone} />
@@ -606,7 +615,7 @@ const IconsPage: React.FC = () => {
                 </div>
               </SamplePanel>
 
-              <SamplePanel title="POS Checkout" icon={ShoppingCart}>
+              <SamplePanel title="[Mẫu 4] POS Checkout Toolbar" icon={ShoppingCart}>
                 <div className="grid grid-cols-4 gap-2">
                   {[
                     [SearchCheck, 'Scan', 'blue'],
@@ -623,7 +632,7 @@ const IconsPage: React.FC = () => {
                 </div>
               </SamplePanel>
 
-              <SamplePanel title="Order Flow" icon={Workflow}>
+              <SamplePanel title="[Mẫu 5] Order Flow Timeline" icon={Workflow}>
                 <div className="flex items-center gap-2 overflow-x-auto pb-1">
                   {[
                     [Receipt, 'blue'],
@@ -641,7 +650,7 @@ const IconsPage: React.FC = () => {
               </SamplePanel>
             </div>
 
-            <SamplePanel title="Animated SVG" icon={Sparkles}>
+            <SamplePanel title="[Mẫu 6] Animated SVG Icons" icon={Sparkles}>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {animatedSvgSpecs.map(item => (
                   <div key={item.key} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
@@ -671,7 +680,7 @@ const IconsPage: React.FC = () => {
                     </div>
                     <div className="mt-3 flex items-center justify-between">
                       <Space size={8}>
-                        <Tag bordered={false}>{item.tag}</Tag>
+                        <Tag variant="filled">{item.tag}</Tag>
                         <span className="text-sm font-bold text-slate-800">{item.title}</span>
                       </Space>
                       <Space size={6}>
@@ -686,7 +695,7 @@ const IconsPage: React.FC = () => {
           </div>
 
           <div className="space-y-4">
-            <SamplePanel title="Customize" icon={SlidersHorizontal}>
+            <SamplePanel title="[Mẫu 7] Icon Customizer Studio" icon={SlidersHorizontal}>
               <div className="space-y-4">
                 <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3">
                   <Space>
@@ -696,7 +705,7 @@ const IconsPage: React.FC = () => {
                       <div className="text-xs text-slate-500">{selectedIcon.group}</div>
                     </div>
                   </Space>
-                  <Tag bordered={false}>{uniqueIconSpecs.length} unique</Tag>
+                  <Tag variant="filled">{uniqueIconSpecs.length} unique</Tag>
                 </div>
 
                 <div>
@@ -733,7 +742,7 @@ const IconsPage: React.FC = () => {
               </div>
             </SamplePanel>
 
-            <SamplePanel title="Source Links" icon={CloudUpload}>
+            <SamplePanel title="[Mẫu 8] Official Source Links" icon={CloudUpload}>
               <div className="grid gap-2">
                 {sourceLinks.map(item => (
                   <a
@@ -750,7 +759,7 @@ const IconsPage: React.FC = () => {
               </div>
             </SamplePanel>
 
-            <SamplePanel title="Mobile Nav" icon={Menu}>
+            <SamplePanel title="[Mẫu 9] Mobile Navigation Bar" icon={Menu}>
               <div className="rounded-[28px] border border-slate-200 bg-slate-950 p-3 shadow-sm">
                 <div className="rounded-[22px] bg-white p-3">
                   <div className="grid grid-cols-5 gap-2">
@@ -768,7 +777,7 @@ const IconsPage: React.FC = () => {
               </div>
             </SamplePanel>
 
-            <SamplePanel title="Tiny Commands" icon={Settings2}>
+            <SamplePanel title="[Mẫu 10] Tiny Command Badges" icon={Settings2}>
               <div className="grid grid-cols-6 gap-2">
                 {[Plus, Minus, Check, X, EyeOff, RefreshCcw, Upload, Download, Copy, Trash2, TagIcon, SlidersHorizontal].map((Icon, index) => (
                   <IconButton
@@ -783,6 +792,7 @@ const IconsPage: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
     </PageContainer>
   );
 };

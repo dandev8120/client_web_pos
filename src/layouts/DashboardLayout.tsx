@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
+import { oidcAuthority } from '../services/oidcConfig';
 import { Layout, Menu, Button, Avatar, Dropdown, Space, Typography, theme, Badge, Input, Popover, Divider, AutoComplete, Modal } from 'antd';
 import {
   DesktopOutlined,
+  BookOutlined,
   FileOutlined,
   PieChartOutlined,
   TeamOutlined,
@@ -30,21 +32,38 @@ import {
   MoonOutlined,
   SunOutlined,
   RiseOutlined,
+  HomeOutlined,
   FileTextOutlined,
   GiftOutlined,
   ExclamationCircleOutlined,
+  EyeOutlined,
+  FilterOutlined,
+  ExportOutlined,
+  DollarOutlined,
+  EditOutlined,
+  DeleteOutlined,
+  PrinterOutlined,
+  SaveOutlined,
+  SyncOutlined,
 } from '@ant-design/icons';
-import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
+import { Outlet, useNavigate, useLocation, Link, Navigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { Breadcrumb, Drawer, Radio, Tooltip, Tag } from 'antd';
 import TopLoadingBar from '../components/TopLoadingBar';
 import ErrorBoundary from '../components/ErrorBoundary';
 import DataSectionSkeleton from '../components/DataSectionSkeleton';
-import { canAccessUrl } from '../utils/accessControlPresets';
-import { Error403 } from '../pages/error/ErrorPages';
+import { PrinterConfigModal } from '../components/PrinterConfigModal';
+import { loadPrinterConfig, loadPrinterStatuses } from '../services/printerService';
+import { getLocalizedFunctionTitle, getFunctionTitleByCode } from '../utils/accessControlPresets';
+import { errorPath } from '../pages/error/ErrorPages';
 import appMetadata from '../../metadata.json';
 import { APP_VERSION } from '../generated/version';
+import { accessControlService } from '../services/accessControlService';
+import { inboxService } from '../services/inboxService';
+import { InboxMessageDto, InboxNotificationDto } from '../dtos/InboxDto';
+import { FunctionNodeDto } from '../dtos/AccessControlDto';
+import { ICON_NAMES, DEFAULT_ICON, LAYOUT_MESSAGE, LAYOUT_NOTIFICATION, LAYOUT_THEME, LAYOUT_SETTING, LAYOUT_USER } from '../constants/accessControl';
 
 const { Header, Content, Sider, Footer } = Layout;
 const { Title, Text } = Typography;
@@ -56,6 +75,7 @@ interface DashboardLayoutProps {
   setThemeMode: (mode: 'light' | 'dark' | 'system') => void;
   layout: 'sidebar' | 'top';
   setLayout: (layout: 'sidebar' | 'top') => void;
+  setLanguage: (language: 'vi' | 'en') => void;
 }
 
 function safeJsonParse(value: string | null) {
@@ -69,9 +89,17 @@ function safeJsonParse(value: string | null) {
 
 function readOidcProfile() {
   try {
-    const oidcKey = Object.keys(localStorage).find(key => key.startsWith('oidc.user:'));
-    const oidcUser = safeJsonParse(oidcKey ? localStorage.getItem(oidcKey) : null);
-    return oidcUser?.profile || {};
+    // userStore đã chuyển sang sessionStorage (oidcConfig) — đọc session trước,
+    // fallback localStorage cho session cũ chưa migrate.
+    const pickFrom = (storage: Storage | undefined) => {
+      if (!storage) return null;
+      const oidcKey = Object.keys(storage).find(key => key.startsWith('oidc.user:'));
+      return safeJsonParse(oidcKey ? storage.getItem(oidcKey) : null);
+    };
+    const fromSession = pickFrom(typeof sessionStorage !== 'undefined' ? sessionStorage : undefined);
+    if (fromSession?.profile) return fromSession.profile;
+    const fromLocal = pickFrom(typeof localStorage !== 'undefined' ? localStorage : undefined);
+    return fromLocal?.profile || {};
   } catch {
     return {};
   }
@@ -82,18 +110,97 @@ function firstText(...values: any[]) {
   return found !== undefined ? String(found).trim() : '';
 }
 
+/**
+ * Maps the icon *name* string stored in functionTree.json to an Ant Design icon.
+ * The registry of valid names lives in ICON_NAMES (constants); this JSX map is
+ * the only place that can hold React elements. Keep the two in sync — the
+ * compile-time `satisfies Record<...>` below is intentionally loose (icon names
+ * are data, not a TS union) but DEFAULT_ICON guarantees a stable fallback.
+ */
+const MENU_ICON_MAP: Record<string, React.ReactNode> = {
+  home: <HomeOutlined />,
+  dashboard: <PieChartOutlined />,
+  rise: <RiseOutlined />,
+  'shopping-cart': <ShoppingCartOutlined />,
+  appstore: <AppstoreOutlined />,
+  team: <TeamOutlined />,
+  gift: <GiftOutlined />,
+  desktop: <DesktopOutlined />,
+  book: <BookOutlined />,
+  safety: <SafetyCertificateOutlined />,
+  setting: <SettingOutlined />,
+  history: <HistoryOutlined />,
+  layout: <LayoutOutlined />,
+  message: <MessageOutlined />,
+  bell: <BellOutlined />,
+  eye: <EyeOutlined />,
+  filter: <FilterOutlined />,
+  export: <ExportOutlined />,
+  dollar: <DollarOutlined />,
+  edit: <EditOutlined />,
+  delete: <DeleteOutlined />,
+  printer: <PrinterOutlined />,
+  save: <SaveOutlined />,
+  sync: <SyncOutlined />,
+  check: <CheckOutlined />,
+  close: <CloseOutlined />,
+  plus: <PlusOutlined />,
+  search: <SearchOutlined />,
+  FileTextOutlined: <FileTextOutlined />,
+};
+
+function resolveMenuIcon(icon?: string) {
+  const key = String(icon || '').trim();
+  // ICON_NAMES is the authoritative registry; an unregistered name falls back
+  // to DEFAULT_ICON so a typo in the jsonb still renders something stable.
+  const resolvedKey = ICON_NAMES.has(key) ? key : DEFAULT_ICON;
+  return MENU_ICON_MAP[resolvedKey] || MENU_ICON_MAP[DEFAULT_ICON];
+}
+
+function preloadRoute(path: string) {
+  const route = path.split('?')[0].replace(/\/$/, '').toLowerCase();
+  if (route === '/sales/orders') void import('../pages/Orders').catch(() => undefined);
+  if (route === '/sales/products') void import('../pages/Products').catch(() => undefined);
+}
+
+/* Route chunk đang tải dở (mạng yếu) mới hiện skeleton — chunk nhanh thì thôi, đỡ chớp */
+function RouteSkeletonFallback() {
+  return <div style={{ padding: '24px 0' }}><DataSectionSkeleton /></div>;
+}
+
+function buildMenuItemsFromNavTree(nodes: FunctionNodeDto[], language: string): any[] {
+  return nodes.map(node => {
+    const label = getLocalizedFunctionTitle(node, language);
+    const children = node.children?.length ? buildMenuItemsFromNavTree(node.children, language) : undefined;
+    const url = String(node.url || '').trim();
+    // Thẻ <a href> thường: browser nhận diện link (hover hiện url góc màn hình,
+    // chuột phải có "Open link in new tab"). Left-click giữ navigation SPA (onClick).
+    const labelNode = url ? (
+      <a href={url} onMouseEnter={() => preloadRoute(url)} onFocus={() => preloadRoute(url)}>{label}</a>
+    ) : label;
+    return {
+      key: url || node.functionCode,
+      icon: resolveMenuIcon(node.icon),
+      label: labelNode,
+      children: children?.length ? children : undefined,
+    };
+  });
+}
+
 const DashboardLayout: React.FC<DashboardLayoutProps> = ({ 
   user, 
   onLogout, 
   themeMode, 
   setThemeMode, 
   layout, 
-  setLayout 
+  setLayout,
+  setLanguage,
 }) => {
   const [collapsed, setCollapsed] = useState(true);
   const [mobileMenuVisible, setMobileMenuVisible] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [userInfoVisible, setUserInfoVisible] = useState(false);
+  const [printerModalOpen, setPrinterModalOpen] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [searchValue, setSearchValue] = useState('');
   const searchInputRef = React.useRef<any>(null);
@@ -129,156 +236,69 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const { token } = theme.useToken();
   const { t, i18n } = useTranslation();
 
-  const [notifications, setNotifications] = useState([
-    { id: 1, title: t('notification_new_order'), desc: 'Order #ORD-2024-1001 just came in', time: '5 mins ago', read: false },
-    { id: 2, title: t('notification_payment'), desc: 'Invoice #INV-001 has been paid', time: '1 hour ago', read: false },
-    { id: 3, title: t('notification_inventory'), desc: 'Stock for "Gaming Laptop" is below threshold', time: '3 hours ago', read: true },
-  ]);
+  const [notifications, setNotifications] = useState<InboxNotificationDto[]>([]);
+  const [messages, setMessages] = useState<InboxMessageDto[]>([]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    inboxService.getNotifications()
+      .then(data => { if (!cancelled) setNotifications(data); })
+      .catch(() => { if (!cancelled) setNotifications([]); });
+    inboxService.getMessages()
+      .then(data => { if (!cancelled) setMessages(data); })
+      .catch(() => { if (!cancelled) setMessages([]); });
+    return () => { cancelled = true; };
+  }, []);
 
   const handleLogout = () => {
     onLogout();
   };
 
   const openSsoAccountManagement = () => {
-    const authority = (import.meta.env.VITE_OIDC_AUTHORITY || 'https://identityserver.bitisgroup.vn').replace(/\/+$/, '');
     const accountPath = import.meta.env.VITE_OIDC_ACCOUNT_MANAGEMENT_PATH || '/manage';
-    window.location.assign(`${authority}${accountPath.startsWith('/') ? accountPath : `/${accountPath}`}`);
+    window.location.assign(`${oidcAuthority}${accountPath.startsWith('/') ? accountPath : `/${accountPath}`}`);
   };
 
   const openSsoChangePassword = () => {
-    const authority = (import.meta.env.VITE_OIDC_AUTHORITY || 'https://identityserver.bitisgroup.vn').replace(/\/+$/, '');
     const returnUrl = `${window.location.origin}${location.pathname}${location.search}${location.hash}`;
-    const targetUrl = new URL('/manage/changepassword', `${authority}/`);
+    const targetUrl = new URL('/manage/changepassword', `${oidcAuthority}/`);
     targetUrl.searchParams.set('returnUrl', returnUrl);
     window.location.assign(targetUrl.toString());
   };
 
   const changeLanguage = (lng: string) => {
-    i18n.changeLanguage(lng);
+    setLanguage(lng as 'vi' | 'en');
   };
 
-  const menuItems = [
-    { key: '/', icon: <PieChartOutlined />, label: t('dashboard') },
-    { 
-      key: 'sales', 
-      icon: <RiseOutlined />, 
-      label: t('sales'),
-      children: [
-        { key: '/sales/orders', label: t('orders'), icon: <ShoppingCartOutlined /> },
-        { key: '/sales/products', label: t('products'), icon: <AppstoreOutlined /> },
-        { 
-          key: 'sales-customers', 
-          label: t('customers'), 
-          icon: <TeamOutlined />,
-          children: [
-            { key: '/sales/customers', label: `${t('level')} 1 - ${t('module')} 1` },
-            { 
-              key: 'cust-lvl2', 
-              label: `${t('level')} 2`,
-              children: [
-                { key: '/sales/customers?lvl3=1', label: `${t('level')} 3 - ${t('module')} 1` },
-                { key: '/sales/customers?lvl3=2', label: `${t('level')} 3 - ${t('module')} 2` },
-              ]
-            }
-          ]
-        },
-        { key: '/sales/promotions', label: 'Cấu hình Khuyến mãi', icon: <GiftOutlined /> },
-      ]
-    },
-    { 
-      key: 'level-demo', 
-      requiresPermission: false,
-      icon: <FolderOpenOutlined />, 
-      label: `${t('level')} 5 Demo`,
-      children: [
-        { 
-          key: 'l2', requiresPermission: false, label: `${t('level')} 2`,
-          children: [
-            { 
-              key: 'l3', requiresPermission: false, label: `${t('level')} 3`,
-              children: [
-                { 
-                  key: 'l4', requiresPermission: false, label: `${t('level')} 4`,
-                  children: [
-                    { 
-                      key: 'l5', requiresPermission: false, label: `${t('level')} 5`,
-                      children: [
-                        { key: '/demo/l5/m1', requiresPermission: false, label: `${t('module')} 1` },
-                        { key: '/demo/l5/m2', requiresPermission: false, label: `${t('module')} 2` },
-                      ]
-                    },
-                    { key: '/demo/l4/m2', requiresPermission: false, label: `${t('module')} 2` },
-                  ]
-                },
-                { key: '/demo/l3/m2', requiresPermission: false, label: `${t('module')} 2` },
-              ]
-            },
-            { key: '/demo/l2/m2', requiresPermission: false, label: `${t('module')} 2` },
-          ]
-        }
-      ]
-    },
-    { 
-      key: 'system', 
-      icon: <DesktopOutlined />, 
-      label: t('system_settings'),
-      children: [
-        { key: '/system/access-control', label: 'Phân quyền & Vai trò', icon: <SafetyCertificateOutlined /> },
-        { key: '/system/vat-config', label: 'Cấu hình UI VAT', icon: <SettingOutlined /> },
-        { key: '/system/audit-logs', label: t('audit_logs'), icon: <HistoryOutlined /> },
-        { key: '/system/forms', label: t('forms', 'Biểu mẫu'), icon: <LayoutOutlined /> },
-        { key: '/system/icons', label: t('icons'), icon: <SafetyCertificateOutlined /> },
-        { 
-          key: 'errors', 
-          requiresPermission: false,
-          label: t('error_pages'), 
-          icon: <ExclamationCircleOutlined />,
-          children: [
-            { key: '/401', label: '401 Unauthorized' },
-            { key: '/403', label: '403 Forbidden' },
-            { key: '/404', label: '404 Not Found' },
-            { key: '/500', label: '500 Server Error' },
-            { key: '/503', label: '503 Service Unavailable' },
-            { key: '/maintenance', label: 'Maintenance' },
-            { key: '/upgrading', label: 'Upgrading' },
-          ]
-        },
-      ]
-    },
-  ];
+  const [aclRevision, setAclRevision] = useState(0);
 
-  // Live State for activeUserSession synchronized with localStorage
-  const [activeUser, setActiveUser] = useState<any>(() => {
-    try {
-      const saved = localStorage.getItem('@@WEB_POS_PORTAL');
-      return saved ? JSON.parse(saved) : user;
-    } catch {
-      return user;
-    }
-  });
+  // Live State for activeUserSession — bám theo user OIDC (memory), không đọc blob session nữa.
+  const [activeUser, setActiveUser] = useState<any>(() => user);
 
   React.useEffect(() => {
+    // 'access-control-update' bắn ra ngay SAU khi service đã lưu dữ liệu mới
+    // (fetchMe/mutations) -> chỉ bump revision để đọc lại, KHÔNG invalidate
+    // (invalidate ở đây sẽ xóa chính cache vừa nạp gây race phải load 2 lần).
     const syncUser = () => {
-      try {
-        const saved = localStorage.getItem('@@WEB_POS_PORTAL');
-        if (saved) {
-          setActiveUser(JSON.parse(saved));
-        } else {
-          setActiveUser(user);
-        }
-      } catch (e) {
-        console.error('Failed to parse user session', e);
-      }
+      setActiveUser(user);
+      setAclRevision(prev => prev + 1);
+    };
+    // Dữ liệu đổi từ nơi khác (tab khác ghi localStorage, đổi tài khoản) ->
+    // memory stale -> invalidate để đọc lại từ disk/BE.
+    const syncExternal = () => {
+      setActiveUser(user);
+      accessControlService.invalidateFunctionTreeCache();
+      setAclRevision(prev => prev + 1);
     };
 
-    window.addEventListener('storage', syncUser);
+    window.addEventListener('storage', syncExternal);
     window.addEventListener('access-control-update', syncUser);
-    window.addEventListener('authChange', syncUser);
+    window.addEventListener('authChange', syncExternal);
 
     return () => {
-      window.removeEventListener('storage', syncUser);
+      window.removeEventListener('storage', syncExternal);
       window.removeEventListener('access-control-update', syncUser);
-      window.removeEventListener('authChange', syncUser);
+      window.removeEventListener('authChange', syncExternal);
     };
   }, [user]);
 
@@ -287,7 +307,6 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     return activeUser?.roles || [activeUser?.role || 'user'];
   }, [activeUser]);
 
-  const userAllowedUrls = activeUser?.allowedUrls;
   const displayUser = useMemo(() => {
     const profile = readOidcProfile();
     const roles = Array.isArray(user?.roles) ? user.roles : Array.isArray(activeUser?.roles) ? activeUser.roles : [];
@@ -316,41 +335,27 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   }, [activeUser, user]);
   const displayUserMeta = firstText(displayUser.email, displayUser.code, displayUser.role);
   const userProfileRows = useMemo(() => [
-    { key: 'name', label: 'Họ tên', value: displayUser.name, icon: <UserOutlined /> },
-    { key: 'preferred_username', label: 'Mã nhân viên', value: displayUser.preferredUsername || 'Chưa có', icon: <IdcardOutlined /> },
-    { key: 'email', label: 'Email', value: displayUser.email || 'Chưa có', icon: <MailOutlined /> },
-  ], [displayUser]);
+    { key: 'name', label: t('layout_user_profile_name'), value: displayUser.name, icon: <UserOutlined /> },
+    { key: 'preferred_username', label: t('layout_user_profile_employee_code'), value: displayUser.preferredUsername || t('layout_user_profile_empty'), icon: <IdcardOutlined /> },
+    { key: 'email', label: t('layout_user_profile_email'), value: displayUser.email || t('layout_user_profile_empty'), icon: <MailOutlined /> },
+  ], [displayUser, i18n.language]);
 
   const filteredMenuItems = useMemo(() => {
-    const filterTree = (items: any[]): any[] => {
-      return items
-        .map(item => {
-          const { requiresPermission, ...restItem } = item;
-          if (requiresPermission === false) {
-            return restItem.children ? { ...restItem, children: filterTree(restItem.children) } : restItem;
-          }
+    const navTree = accessControlService.getVisibleNavTree(userRoles);
+    return buildMenuItemsFromNavTree(navTree, i18n.language || 'vi');
+  }, [userRoles, i18n.language, aclRevision]);
 
-          if (restItem.children) {
-            const validChildren = filterTree(restItem.children);
-            if (validChildren.length > 0) {
-              return { ...restItem, children: validChildren };
-            }
-            return null;
-          }
-          if (canAccessUrl(userAllowedUrls, restItem.key, userRoles)) {
-            return restItem;
-          }
-          return null;
-        })
-        .filter(Boolean);
-    };
-
-    return filterTree(menuItems);
-  }, [menuItems, userAllowedUrls, userRoles]);
-
-  const isRouteAllowed = useMemo(() => {
-    return canAccessUrl(userAllowedUrls, location.pathname, userRoles);
-  }, [userAllowedUrls, location.pathname, userRoles]);
+  /**
+   * Tri-state route guard resolved from the live functionTree jsonb:
+   *   notFound   -> the target function is disabled (Vô Hiệu Hóa) or lives under
+   *                 a disabled parent: the UI is not allowed to exist -> 404.
+   *   forbidden  -> the function is enabled but this role has no grant
+   *                 (Không Cấp Quyền) -> 403.
+   *   allowed    -> granted (or the URL is not ACL-managed).
+   */
+  const routeAccess = useMemo(() => {
+    return accessControlService.resolveRouteAccess(location.pathname, userRoles);
+  }, [location.pathname, userRoles, aclRevision]);
 
   // Flatten menu for search
   const searchableModules = useMemo(() => {
@@ -377,6 +382,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     const pathSnippets = location.pathname.split('/').filter(i => i);
     
     const pathMap: Record<string, string> = {
+      'home': t('home'),
+      'dashboard': t('dashboard'),
       'orders': t('orders'),
       'products': t('products'),
       'customers': t('customers'),
@@ -393,7 +400,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     const homeItem = { title: <Link to="/">{t('home')}</Link> };
     
     if (location.pathname === '/' || location.pathname === '') {
-      return [homeItem, { title: t('dashboard') }];
+      return [homeItem];
     }
 
     const breadcrumbItems = pathSnippets.map((_, index) => {
@@ -445,7 +452,6 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const notificationContent = (
     <div style={{ width: 320 }}>
       <div style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
-        <span style={{ fontWeight: 600 }}>{t('notifications')}</span>
         {unreadCount > 0 && <Button type="link" size="small" onClick={markAllAsRead} style={{ padding: 0 }}>{t('mark_all_read')}</Button>}
       </div>
       <div style={{ maxHeight: 400, overflowY: 'auto' }}>
@@ -470,13 +476,13 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   width: 32, 
                   height: 32, 
                   borderRadius: '50%', 
-                  background: item.title.includes('Order') ? token.colorInfoBg : (item.title.includes('Payment') ? token.colorSuccessBg : token.colorWarningBg),
+                  background: item.category === 'order' ? token.colorInfoBg : (item.category === 'payment' ? token.colorSuccessBg : token.colorWarningBg),
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexShrink: 0
                 }}>
-                  {item.title.includes('Order') ? <ShoppingCartOutlined style={{ color: token.colorInfo }} /> : (item.title.includes('Payment') ? <CheckOutlined style={{ color: token.colorSuccess }} /> : <BellOutlined style={{ color: token.colorWarning }} />)}
+                  {item.category === 'order' ? <ShoppingCartOutlined style={{ color: token.colorInfo }} /> : (item.category === 'payment' ? <CheckOutlined style={{ color: token.colorSuccess }} /> : <BellOutlined style={{ color: token.colorWarning }} />)}
                 </div>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -500,15 +506,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const messageContent = (
     <div style={{ width: 300 }}>
       <div style={{ padding: '12px 16px', fontWeight: 'bold', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
-        {t('messages')}
       </div>
       <div style={{ maxHeight: 400, overflowY: 'auto' }}>
-        {[
-          { user: 'Nguyen Van A', msg: 'Hi, can you check the shipping status?', time: '2 mins ago' },
-          { user: 'Tran Thi B', msg: 'I received the invoice, thank you!', time: '10 mins ago' },
-        ].map((item, index) => (
+        {messages.length === 0 ? (
+          <div style={{ padding: 24, textAlign: 'center', color: token.colorTextSecondary }}>{t('no_notifications')}</div>
+        ) : (
+        messages.map((item, index) => (
           <div 
-            key={index} 
+            key={item.id} 
             style={{ 
               padding: '12px 16px', 
               cursor: 'pointer', 
@@ -531,7 +536,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </div>
             </div>
           </div>
-        ))}
+        )))}
       </div>
       <Divider style={{ margin: 0 }} />
       <Button type="link" block>{t('check_all_messages')}</Button>
@@ -552,16 +557,16 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     },
     {
       key: 'account-management',
-      label: 'Quản lý tài khoản',
+      label: t('layout_user_menu_account'),
       icon: <UserOutlined />,
     },
     {
       key: 'change-password',
-      label: 'Đổi mật khẩu',
+      label: t('layout_user_menu_change_password'),
       icon: <KeyOutlined />,
     },
     { type: 'divider' },
-    { key: 'logout', label: 'Đăng xuất', icon: <LogoutOutlined />, danger: true },
+    { key: 'logout', label: t('logout'), icon: <LogoutOutlined />, danger: true },
   ];
 
   const handleUserMenuClick = ({ key }: { key: string }) => {
@@ -587,16 +592,19 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     const projectName = (appMetadata as any)?.shortName || 'POS CENTER';
 
     return (
-      <div style={{ 
-        height: 64, 
-        margin: isSidebar ? '16px 12px' : '0 24px 0 0', 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: (isCollapsed && isSidebar) ? 'center' : 'flex-start', 
-        background: isSidebar ? (themeMode === 'dark' ? '#141414' : '#f8f9fa') : 'transparent', 
-        borderRadius: 12, 
-        padding: (isCollapsed && isSidebar) ? 0 : '0 16px', 
-        flexShrink: 0 
+      <div
+        onClick={() => navigate('/')}
+        style={{
+        height: 64,
+        margin: isSidebar ? '16px 12px' : '0 24px 0 0',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: (isCollapsed && isSidebar) ? 'center' : 'flex-start',
+        background: isSidebar ? (themeMode === 'dark' ? '#141414' : '#f8f9fa') : 'transparent',
+        borderRadius: 12,
+        padding: (isCollapsed && isSidebar) ? 0 : '0 16px',
+        flexShrink: 0,
+        cursor: 'pointer'
       }}>
         <div style={{ 
           width: 34, 
@@ -636,12 +644,18 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const mainMenu = (mode: 'horizontal' | 'inline') => (
     <Menu 
+      className={mode === 'inline' ? 'pos-sidebar-menu' : undefined}
       theme={themeMode === 'dark' ? 'dark' : 'light'} 
       selectedKeys={[location.pathname]} 
       mode={mode} 
       items={filteredMenuItems} 
-      onClick={({ key }) => {
-        navigate(key);
+      onClick={({ key, domEvent }) => {
+        // Left-click trên <a>: chặn reload trang, giữ navigation SPA.
+        // Chuột phải / Ctrl+click: browser tự handle (mở tab mới, copy link...).
+        (domEvent as React.MouseEvent).preventDefault();
+        if (String(key).startsWith('/')) {
+          navigate(key);
+        }
         setMobileMenuVisible(false);
       }}
       style={{ 
@@ -656,7 +670,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const mobileSettingsMenuItems = [
     {
       key: 'theme',
-      label: 'Giao diện',
+      label: t('layout_mobile_menu_theme'),
       icon: themeMode === 'light' ? <SunOutlined /> : themeMode === 'dark' ? <MoonOutlined /> : <DesktopOutlined />,
       children: [
         { key: 'theme-light', label: t('theme_light'), icon: <SunOutlined />, onClick: () => setThemeMode('light') },
@@ -666,7 +680,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     },
     {
       key: 'settings',
-      label: 'Cấu hình hệ thống',
+      label: t('layout_mobile_menu_settings'),
       icon: <SettingOutlined />,
       onClick: () => {
         setSettingsVisible(true);
@@ -676,7 +690,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     { type: 'divider' as const },
     {
       key: 'logout',
-      label: 'Đăng xuất',
+      label: t('logout'),
       icon: <LogoutOutlined />,
       danger: true,
       onClick: () => {
@@ -703,6 +717,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
         <div style={{ padding: isCollapsed ? '4px 8px' : '4px 12px', marginBottom: 8 }}>
           <AutoComplete
+            ref={searchInputRef}
             options={searchableModules}
             style={{ width: '100%' }}
             onSelect={(value, option) => {
@@ -715,7 +730,6 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             }
           >
             <Input
-              ref={searchInputRef}
               placeholder={isCollapsed ? "..." : "Tìm nhanh (Ctrl+K)..."}
               prefix={<SearchOutlined style={{ color: '#8c8c8c' }} />}
               suffix={!isCollapsed && <Tag className="text-[10px] bg-slate-100 text-slate-500 font-mono border-slate-200 m-0">Ctrl K</Tag>}
@@ -790,7 +804,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         placement="left"
         onClose={() => setMobileMenuVisible(false)}
         open={mobileMenuVisible}
-        width={280}
+        size={280}
         styles={{ body: { padding: 0 } }}
         closable={false}
       >
@@ -850,20 +864,20 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </div>
           </div>
           <Space size={isMobile ? "small" : "middle"} style={{ marginLeft: 12, display: 'flex', alignItems: 'center' }} align="center">
-            {!isMobile && (
+            {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_THEME, userRoles) && (
               <Dropdown menu={{ items: themeMenuItems }} placement="bottomRight" trigger={['click']}>
-                <Tooltip title={themeMode === 'light' ? t('theme_light') : themeMode === 'dark' ? t('theme_dark') : t('theme_system')}>
-                  <Button 
-                    type="text" 
-                    icon={themeMode === 'light' ? <SunOutlined /> : themeMode === 'dark' ? <MoonOutlined /> : <DesktopOutlined />} 
+                <Tooltip title={getFunctionTitleByCode(LAYOUT_THEME, themeMode === 'light' ? t('theme_light') : themeMode === 'dark' ? t('theme_dark') : t('theme_system'), currentLang)}>
+                  <Button
+                    type="text"
+                    icon={themeMode === 'light' ? <SunOutlined /> : themeMode === 'dark' ? <MoonOutlined /> : <DesktopOutlined />}
                     style={{ color: themeMode === 'dark' ? '#faad14' : 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 32, width: 32 }}
                   />
                 </Tooltip>
               </Dropdown>
             )}
 
-            {!isMobile && (
-              <Tooltip title="Settings">
+            {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_SETTING, userRoles) && (
+              <Tooltip title={getFunctionTitleByCode(LAYOUT_SETTING, 'Cài đặt cá nhân', currentLang)}>
                 <Button type="text" icon={<SettingOutlined />} onClick={() => setSettingsVisible(true)} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 32, width: 32 }} />
               </Tooltip>
             )}
@@ -875,20 +889,23 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </Button>
             </Dropdown>
             
-            {!isMobile && (
-              <Popover content={messageContent} trigger="click" placement="bottomRight">
-                <Badge count={2} size="small" offset={[-2, 4]}>
+            {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_MESSAGE, userRoles) && (
+              <Popover content={messageContent} title={getFunctionTitleByCode(LAYOUT_MESSAGE, 'Tin nhắn', currentLang)} trigger="click" placement="bottomRight">
+                <Badge count={messages.length} size="small" offset={[-2, 4]}>
                   <Button type="text" icon={<MessageOutlined style={{ fontSize: 18 }} />} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 32, width: 32 }} />
                 </Badge>
               </Popover>
             )}
 
-            <Popover content={notificationContent} trigger="click" placement="bottomRight">
+            {accessControlService.hasGrantedFunctionCode(LAYOUT_NOTIFICATION, userRoles) && (
+            <Popover content={notificationContent} title={getFunctionTitleByCode(LAYOUT_NOTIFICATION, 'Thông báo', currentLang)} trigger="click" placement="bottomRight">
               <Badge count={unreadCount} dot={unreadCount > 0} color="red" offset={[-2, 4]}>
                 <Button type="text" icon={<BellOutlined style={{ fontSize: 18 }} />} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 32, width: 32 }} />
               </Badge>
             </Popover>
+            )}
 
+            {accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
             <Dropdown menu={{ items: userMenuItems, onClick: handleUserMenuClick }} placement="bottomRight" trigger={['click']}>
               <div style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', height: 32, padding: '0 4px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', lineHeight: 1.2 }}>
@@ -899,13 +916,22 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 </div>
               </div>
             </Dropdown>
+            )}
+            {/* Fallback: role không có LAYOUT_USER vẫn phải đăng xuất được (Dropdown user chứa logout). */}
+            {!accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
+              <Tooltip title={t('logout')}>
+                <Button type="text" icon={<LogoutOutlined />} onClick={handleLogout} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 32, width: 32 }} />
+              </Tooltip>
+            )}
           </Space>
         </Header>
         <TopLoadingBar />
         <Content style={{ margin: isMobile ? '12px 12px 0' : '16px 20px 0', overflow: 'initial' }}>
           <div key={location.pathname} style={{ minHeight: 'calc(100vh - 160px)' }}>
             <ErrorBoundary>
-              {isRouteAllowed ? (<React.Suspense fallback={<div style={{ padding: '24px 0' }}><DataSectionSkeleton /></div>}><Outlet /></React.Suspense>) : <Error403 />}
+              {routeAccess === 'notFound' && <Navigate to={errorPath(404)} replace />}
+              {routeAccess === 'forbidden' && <Navigate to={errorPath(403, `${location.pathname}${location.search}${location.hash}`)} replace />}
+              {routeAccess === 'allowed' && (<React.Suspense fallback={<RouteSkeletonFallback />}><Outlet /></React.Suspense>)}
             </ErrorBoundary>
           </div>
         </Content>
@@ -914,7 +940,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             <span>
               {(appMetadata as any)?.footer || "© 2026 Công ty TNHH Sản Xuất Hàng Tiêu Dùng Bình Tiên (Biti's). Bản quyền thuộc về POS CENTER."}
             </span>
-            <Tag color="blue" bordered={false} style={{ marginInlineEnd: 0, fontFamily: 'monospace' }}>
+            <Tag color="blue" variant="filled" style={{ marginInlineEnd: 0, fontFamily: 'monospace' }}>
               {APP_VERSION.fullDisplay}
             </Tag>
           </Space>
@@ -926,7 +952,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         placement="right"
         onClose={() => setSettingsVisible(false)}
         open={settingsVisible}
-        width={300}
+        size={300}
       >
         <div style={{ marginBottom: 24 }}>
           <Text strong style={{ display: 'block', marginBottom: 12 }}><FormatPainterOutlined /> {t('theme_mode')}</Text>
@@ -935,6 +961,17 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             <Radio.Button value="dark">{t('theme_dark')}</Radio.Button>
             <Radio.Button value="system">{t('theme_system')}</Radio.Button>
           </Radio.Group>
+        </div>
+
+        <div style={{ marginBottom: 24 }}>
+          <Text strong style={{ display: 'block', marginBottom: 12 }}><PrinterOutlined /> {t('printer_config')}</Text>
+          <Button
+            block
+            icon={<PrinterOutlined />}
+            onClick={() => setPrinterModalOpen(true)}
+          >
+            {t('printer_config')}
+          </Button>
         </div>
 
         <div>
@@ -978,8 +1015,18 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
       </Drawer>
 
+      <PrinterConfigModal
+        open={printerModalOpen}
+        config={loadPrinterConfig()}
+        statuses={loadPrinterStatuses()}
+        onClose={() => setPrinterModalOpen(false)}
+        onSave={(config, statuses) => {
+          if (!config.devices.some(d => statuses[d.id] !== 'online')) setPrinterModalOpen(false);
+        }}
+      />
+
       <Modal
-        title="Thông tin người dùng"
+        title={t('layout_user_info_title')}
         open={userInfoVisible}
         onCancel={() => setUserInfoVisible(false)}
         footer={null}
@@ -1051,7 +1098,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
 
           <Button type="primary" block style={{ marginTop: 16 }} onClick={() => setUserInfoVisible(false)}>
-            Đóng
+            {t('close')}
           </Button>
         </div>
       </Modal>

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Modal, Form, Input, InputNumber, Select, Radio, TreeSelect } from 'antd';
 import { AppstoreOutlined, BranchesOutlined } from '@ant-design/icons';
-import { FunctionNodeDto } from '../../dtos/AuthorizationDto';
+import { FunctionNodeDto } from '../../dtos/AccessControlDto';
 import { FunctionNodeFormData } from './accessControlTypes';
 import { getLocalizedFunctionTitle } from '../../utils/accessControlPresets';
 import { accessControlService } from '../../services/accessControlService';
@@ -25,6 +26,7 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const { t } = useTranslation();
   const [form] = Form.useForm();
   const isEditing = !!editingNode;
   const [treeData, setTreeData] = useState<any[]>([]);
@@ -43,7 +45,7 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
     setTreeData(buildTreeSelectData(functionTree));
   }, [functionTree, editingNode, language]);
 
-  // Populate form via afterOpenChange (most reliable for Modal + Form)
+  // Form population handled exclusively by afterOpenChange for reliability
   const handleAfterOpenChange = (isOpen: boolean) => {
     if (isOpen) {
       if (editingNode) {
@@ -115,10 +117,10 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
           </div>
           <div>
             <div className="font-bold text-slate-800 text-sm sm:text-base">
-              {isEditing ? `Chỉnh sửa chức năng: ${editingNode?.functionCode}` : (parentNode ? `Thêm node con vào: ${parentNode.functionCode}` : 'Thêm chức năng / Module mới')}
+              {isEditing ? t('access_control_function_edit_modal_title', { code: editingNode?.functionCode }) : (parentNode ? t('access_control_function_add_child_title', { code: parentNode.functionCode }) : t('access_control_function_add_modal_title'))}
             </div>
             <div className="text-xs text-slate-500 font-normal">
-              {isEditing ? 'Cập nhật thông tin node cây chức năng' : 'Khai báo node phân quyền trong hệ thống'}
+              {isEditing ? t('access_control_function_edit_subtitle') : t('access_control_function_add_modal_subtitle')}
             </div>
           </div>
         </div>
@@ -127,8 +129,8 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
       onCancel={onClose}
       onOk={handleOk}
       afterOpenChange={handleAfterOpenChange}
-      okText={isEditing ? 'Lưu thay đổi' : 'Thêm node'}
-      cancelText="Hủy bỏ"
+      okText={isEditing ? t('access_control_function_edit_ok') : t('access_control_function_add_ok')}
+      cancelText={t('access_control_common_cancel')}
       width={600}
       destroyOnHidden
     >
@@ -143,17 +145,17 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Form.Item
               name="functionCode"
-              label={<span className="font-semibold text-slate-700 text-xs">Mã chức năng (Function Code)</span>}
+              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_code_label')}</span>}
               rules={[
-                { required: true, message: 'Vui lòng nhập mã chức năng!' },
+                { required: true, message: t('access_control_function_code_required') },
                 {
                   pattern: /^[A-Za-z0-9_]+$/,
-                  message: 'Mã chức năng chỉ chứa chữ cái, số và dấu gạch dưới!',
+                  message: t('access_control_function_code_pattern'),
                 },
               ]}
             >
               <Input
-                placeholder="VD: SALES_ORDERS_CREATE"
+                placeholder={t('access_control_function_code_placeholder')}
                 onChange={e => form.setFieldsValue({ functionCode: e.target.value.toUpperCase() })}
                 className="font-mono uppercase"
               />
@@ -161,17 +163,17 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
 
             <Form.Item
               name="type"
-              label={<span className="font-semibold text-slate-700 text-xs">Loại Node</span>}
+              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_type_label')}</span>}
               rules={[{ required: true }]}
             >
               <Select
                 options={[
-                  { value: 'MODULE', label: 'MODULE (Khối chức năng chính)' },
-                  { value: 'MENU', label: 'MENU (Mục menu điều hướng)' },
-                  { value: 'PAGE', label: 'PAGE / ROUTE (Trang màn hình)' },
-                  { value: 'ACTION', label: 'ACTION / BUTTON (Nút bấm thao tác)' },
-                  { value: 'SECTION', label: 'SECTION (Vùng giao diện / Tab)' },
-                  { value: 'FIELD', label: 'FIELD / COLUMN (Trường dữ liệu / Cột)' },
+                  { value: 'MODULE', label: t('access_control_function_type_module') },
+                  { value: 'MENU', label: t('access_control_function_type_menu') },
+                  { value: 'PAGE', label: t('access_control_function_type_page') },
+                  { value: 'ACTION', label: t('access_control_function_type_action') },
+                  { value: 'SECTION', label: t('access_control_function_type_section') },
+                  { value: 'FIELD', label: t('access_control_function_type_field') },
                 ]}
               />
             </Form.Item>
@@ -180,18 +182,18 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Form.Item
               name="titleVi"
-              label={<span className="font-semibold text-slate-700 text-xs">Tên hiển thị (Tiếng Việt)</span>}
-              rules={[{ required: true, message: 'Vui lòng nhập tên tiếng Việt!' }]}
+              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_title_vi_label')}</span>}
+              rules={[{ required: true, message: t('access_control_function_title_vi_required') }]}
             >
-              <Input placeholder="VD: Quản lý Đơn hàng..." />
+              <Input placeholder={t('access_control_function_title_vi_placeholder')} />
             </Form.Item>
 
             <Form.Item
               name="titleEn"
-              label={<span className="font-semibold text-slate-700 text-xs">Tên hiển thị (Tiếng Anh)</span>}
-              rules={[{ required: true, message: 'Vui lòng nhập tên tiếng Anh!' }]}
+              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_title_en_label')}</span>}
+              rules={[{ required: true, message: t('access_control_function_title_en_required') }]}
             >
-              <Input placeholder="VD: Orders Management..." />
+              <Input placeholder={t('access_control_function_title_en_placeholder')} />
             </Form.Item>
           </div>
 
@@ -200,13 +202,13 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
             label={
               <span className="font-semibold text-slate-700 text-xs flex items-center gap-1">
                 <BranchesOutlined className="text-blue-500" />
-                Node cha trực thuộc (Để trống = Cấp gốc Module)
+                {t('access_control_function_parent_label')}
               </span>
             }
           >
             <TreeSelect
               allowClear
-              placeholder="Chọn node cha (Để trống nếu là Module gốc)..."
+              placeholder={t('access_control_function_parent_placeholder')}
               treeData={treeData}
               treeDefaultExpandAll
               showSearch
@@ -216,23 +218,23 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Form.Item
               name="url"
-              label={<span className="font-semibold text-slate-700 text-xs">Đường dẫn URL / Route (Nếu có)</span>}
+              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_url_label')}</span>}
             >
-              <Input placeholder="VD: /sales/orders" className="font-mono" />
+              <Input placeholder={t('access_control_function_url_placeholder')} className="font-mono" />
             </Form.Item>
 
             <Form.Item
               name="icon"
-              label={<span className="font-semibold text-slate-700 text-xs">Mã Icon (Nếu có)</span>}
+              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_icon_label')}</span>}
             >
-              <Input placeholder="VD: shopping-cart, user, setting..." />
+              <Input placeholder={t('access_control_function_icon_placeholder')} />
             </Form.Item>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Form.Item
               name="sortOrder"
-              label={<span className="font-semibold text-slate-700 text-xs">Thứ tự hiển thị (sortOrder)</span>}
+              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_sort_order_label')}</span>}
               rules={[{ required: true }]}
             >
               <InputNumber min={1} max={999} className="w-full font-mono" />
@@ -240,15 +242,15 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
 
             <Form.Item
               name="status"
-              label={<span className="font-semibold text-slate-700 text-xs">Trạng thái</span>}
+              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_status_label')}</span>}
               rules={[{ required: true }]}
             >
               <Radio.Group>
                 <Radio value={1}>
-                  <span className="text-xs text-emerald-700 font-medium">Hoạt động (1)</span>
+                  <span className="text-xs text-emerald-700 font-medium">{t('access_control_function_status_active')}</span>
                 </Radio>
                 <Radio value={0}>
-                  <span className="text-xs text-slate-500 font-medium">Vô hiệu (0)</span>
+                  <span className="text-xs text-slate-500 font-medium">{t('access_control_function_status_inactive')}</span>
                 </Radio>
               </Radio.Group>
             </Form.Item>

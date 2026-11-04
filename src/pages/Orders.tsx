@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   Tag, 
   Space, 
@@ -16,7 +16,6 @@ import {
   DatePicker, 
   Avatar, 
   App, 
-  Tabs, 
   Pagination,
   Divider,
   Modal,
@@ -31,7 +30,6 @@ import {
   DownloadOutlined, 
   MoreOutlined,
   ReloadOutlined,
-  FileTextOutlined,
   PlusOutlined,
   PrinterOutlined,
   BarChartOutlined,
@@ -64,8 +62,7 @@ import {
     SALES_ORDERS_STATS_PRODUCTS, SALES_ORDERS_STATS_DISCOUNTS,
     SALES_ORDERS_SEARCH_PANEL, SALES_ORDERS_SEARCH_RESET, SALES_ORDERS_SEARCH_ADVANCED,
     SALES_ORDERS_SEARCH_SUBMIT,
-    SALES_ORDERS_LIST, SALES_ORDERS_LIST_TAB_ALL, SALES_ORDERS_LIST_TAB_UPLOAD,
-    SALES_ORDERS_LIST_TAB_SETTINGS, SALES_ORDERS_DETAIL,
+    SALES_ORDERS_LIST, SALES_ORDERS_LIST_TAB_UPLOAD, SALES_ORDERS_DETAIL,
     SALES_ORDERS_TABLE_VIEW, SALES_ORDERS_TABLE_DELETE, SALES_ORDERS_TABLE_EXPORT,
     SALES_ORDERS_TABLE_PRINT, SALES_ORDERS_TABLE_SYNC_SAP, SALES_ORDERS_TABLE_SYNC_BILL,
     SALES_ORDERS_TABLE_COPY, SALES_ORDERS_TABLE_DOWNLOAD_VAT, SALES_ORDERS_TABLE_EXPORT_VAT,
@@ -87,9 +84,9 @@ import { message } from '../services/toastMessage';
 import { DataSectionSkeleton } from '../components/DataSectionSkeleton';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 
-const FancyUpload = React.lazy(() => import('../components/FancyUpload'));
 const POSOrder = React.lazy(() => import('../components/POSOrder'));
 const PrintInvoiceModal = React.lazy(() => import('../components/PrintInvoiceModal'));
+const PdfPreviewModal = React.lazy(() => import('../components/PdfPreviewModal').then(m => ({ default: m.PdfPreviewModal })));
 const OrderDetailView = React.lazy(() =>
   import('../components/orders/OrderDetailView').then(({ OrderDetailView: component }) => ({ default: component }))
 );
@@ -195,7 +192,7 @@ export const Orders: React.FC = () => {
   // storage events via the hook. Sections/tabs/row-actions read from here.
 const ordersUiAccess = useFunctionAccessSet([
      SALES_ORDERS_STATS, SALES_ORDERS_SEARCH_PANEL, SALES_ORDERS_LIST, SALES_ORDERS_DETAIL,
-     SALES_ORDERS_LIST_TAB_UPLOAD, SALES_ORDERS_LIST_TAB_SETTINGS,
+     SALES_ORDERS_LIST_TAB_UPLOAD,
      SALES_ORDERS_TABLE_VIEW, SALES_ORDERS_TABLE_DELETE,
      SALES_ORDERS_TABLE_DOWNLOAD_VAT, SALES_ORDERS_TABLE_COPY,
      SALES_ORDERS_TABLE_SYNC_SAP, SALES_ORDERS_TABLE_SYNC_BILL, SALES_ORDERS_TABLE_EXPORT_VAT, SALES_ORDERS_TABLE_EXPORT,
@@ -213,27 +210,23 @@ const ordersUiAccess = useFunctionAccessSet([
   const routeParams = useParams<{ site?: string; receipt?: string; '*': string }>();
   const navigate = useNavigate();
 
-  // Tab điều khiển qua URL (?tab=1|2|3 theo thứ tự tab hiện) — load đúng tab, share link giữ tab
-  const tabParam = searchParams.get('tab');
-  const visibleTabKeys = [
-    ordersUiAccess[SALES_ORDERS_LIST] && 'all',
-    ordersUiAccess[SALES_ORDERS_LIST_TAB_UPLOAD] && 'upload',
-    ordersUiAccess[SALES_ORDERS_LIST_TAB_SETTINGS] && 'settings',
-  ].filter(Boolean) as string[];
-  const tabIndex = parseInt(tabParam || '', 10);
-  const activeTab = Number.isFinite(tabIndex) && tabIndex >= 1 && tabIndex <= visibleTabKeys.length
-    ? visibleTabKeys[tabIndex - 1]
-    : (visibleTabKeys[0] || 'all');
-  const handleTabChange = (key: string) => {
-    setSearchParams(prev => {
-      const next = new URLSearchParams(prev);
-      next.set('tab', String(visibleTabKeys.indexOf(key) + 1));
-      return next;
-    });
-  };
-
   // Derived search params
   const quickSearch = searchParams.get('q') || searchParams.get('keyword') || '';
+  const [quickSearchDraft, setQuickSearchDraft] = useState(quickSearch);
+  useEffect(() => setQuickSearchDraft(quickSearch), [quickSearch]);
+  useEffect(() => {
+    if (quickSearchDraft === quickSearch) return;
+    const timer = window.setTimeout(() => {
+      setSearchParams(prev => {
+        const next = new URLSearchParams(prev);
+        if (quickSearchDraft) next.set('keyword', quickSearchDraft); else next.delete('keyword');
+        next.delete('q');
+        next.set('page', '1');
+        return next;
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [quickSearchDraft, quickSearch, setSearchParams]);
   const page = parseInt(searchParams.get('page') || '1', 10);
   const pageSize = parseInt(searchParams.get('pageSize') || '10', 10);
   const normalizeStatsText = (value: unknown): string => {
@@ -285,13 +278,13 @@ const ordersUiAccess = useFunctionAccessSet([
     'phone', 'thucThuMin', 'minTotal', 'thucThuMax', 'maxTotal', 'tienTheMin', 'minCardPay',
     'tienPhieuMin', 'maHH', 'sku', 'maBC', 'barcode', 'chietKhauMin', 'minDiscount',
     'chietKhauMax', 'maxDiscount', 'loaiCK', 'discountType', 'status', 'forceRefresh',
-    'paymentKeyword', 'invoiceKeyword'
+    'paymentKeyword', 'invoiceKeyword', 'maLH', 'maVV', 'maNV', 'mst'
   ];
 
   const hasQueryParameters = useMemo(() => {
     return searchParamKeys.some(key => searchParams.has(key) && searchParams.get(key) !== '');
   }, [searchParams]);
-  // Signature CHỈ từ params dữ liệu (loại 'tab') — đổi tab không refetch API
+  // Signature CHỈ từ params dữ liệu trong allowlist — param lạ không bao giờ lọt vào API
   const dataSearchSignature = useMemo(() => {
     const p = new URLSearchParams();
     searchParamKeys.forEach(k => {
@@ -301,9 +294,24 @@ const ordersUiAccess = useFunctionAccessSet([
     return p.toString();
   }, [searchParams]);
 
+  // Lọc param lạ khỏi URL ngay khi vào trang (VD: ?tab=3&abc=h) — chỉ giữ key nghiệp vụ
+  // (tìm kiếm + xem chi tiết), còn lại xóa bằng replace để URL sạch, không rác history.
+  useEffect(() => {
+    const allowed = new Set([...searchParamKeys, 'site', 'siteCode', 'receipt', 'receiptNumber', 'detailOrderId']);
+    const next = new URLSearchParams(searchParams);
+    let changed = false;
+    Array.from(next.keys()).forEach(k => {
+      if (!allowed.has(k)) {
+        next.delete(k);
+        changed = true;
+      }
+    });
+    if (changed) setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // POST Search states
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const showOrdersLoadingSkeleton = useDelayedLoading(isLoading, 400);
   // Đã từng search xong 1 lần → các lần sau giữ bảng cũ + spinner, không blank skeleton
   const [hasSearched, setHasSearched] = useState<boolean>(false);
   const [postSearchResults, setPostSearchResults] = useState<DataType[]>([]);
@@ -375,10 +383,19 @@ const ordersUiAccess = useFunctionAccessSet([
     const tienPhieuMin = searchParams.get('tienPhieuMin') !== null && searchParams.get('tienPhieuMin') !== '' ? Number(searchParams.get('tienPhieuMin')) : undefined;
     const chietKhauMin = searchParams.get('chietKhauMin') !== null && searchParams.get('chietKhauMin') !== '' ? Number(searchParams.get('chietKhauMin')) : undefined;
     const chietKhauMax = searchParams.get('chietKhauMax') !== null && searchParams.get('chietKhauMax') !== '' ? Number(searchParams.get('chietKhauMax')) : undefined;
-    const paymentKeyword = searchParams.get('paymentKeyword') || undefined;
-    const invoiceKeyword = searchParams.get('invoiceKeyword') || undefined;
+    const paymentKeyword = searchParams.get('paymentKeyword')
+      ? searchParams.get('paymentKeyword')!.split(',').map(s => s.trim()).filter(Boolean)
+      : undefined;
+    const invoiceKeyword = searchParams.get('invoiceKeyword')
+      ? searchParams.get('invoiceKeyword')!.split(',').map(s => s.trim()).filter(Boolean)
+      : undefined;
+    const maLH = searchParams.get('maLH') || undefined;
+    const maVV = searchParams.get('maVV') || undefined;
+    const maNV = searchParams.get('maNV') || undefined;
+    const mst = searchParams.get('mst') || undefined;
 
     // Synchronize to Form UI
+    // (maLH/maVV/maNV là Select tags đơn (maxCount=1) nên value là mảng 1 phần tử)
     const formValues = {
       maSites,
       soCTus,
@@ -396,13 +413,17 @@ const ordersUiAccess = useFunctionAccessSet([
       chietKhauMin,
       chietKhauMax,
       paymentKeyword,
-      invoiceKeyword
+      invoiceKeyword,
+      maLH: maLH ? [maLH] : undefined,
+      maVV: maVV ? [maVV] : undefined,
+      maNV: maNV ? [maNV] : undefined,
+      mst
     };
 
     form.setFieldsValue(formValues);
 
     // Auto expand advanced filter panel if advanced fields are present
-    if (dienThoai || maHH || maBC || loaiCK || thucThuMin !== undefined || thucThuMax !== undefined || tienTheMin !== undefined || tienPhieuMin !== undefined || chietKhauMin !== undefined || chietKhauMax !== undefined || paymentKeyword || invoiceKeyword) {
+    if (dienThoai || maHH || maBC || loaiCK || thucThuMin !== undefined || thucThuMax !== undefined || tienTheMin !== undefined || tienPhieuMin !== undefined || chietKhauMin !== undefined || chietKhauMax !== undefined || paymentKeyword || invoiceKeyword || maLH || maVV || maNV || mst) {
       setIsAdvancedSearchOpen(true);
     }
 
@@ -428,6 +449,10 @@ const ordersUiAccess = useFunctionAccessSet([
       chietKhauMax,
       paymentKeyword,
       invoiceKeyword,
+      maLH,
+      maVV,
+      maNV,
+      mst,
       forceRefresh: searchParams.get('forceRefresh') === 'true' ? true : undefined
     });
 
@@ -617,8 +642,25 @@ const ordersUiAccess = useFunctionAccessSet([
     if (isValValid(rawForm.tienPhieuMin)) params.tienPhieuMin = rawForm.tienPhieuMin.toString();
     if (isValValid(rawForm.chietKhauMin)) params.chietKhauMin = rawForm.chietKhauMin.toString();
     if (isValValid(rawForm.chietKhauMax)) params.chietKhauMax = rawForm.chietKhauMax.toString();
-    if (rawForm.paymentKeyword && rawForm.paymentKeyword.trim() !== '') params.paymentKeyword = rawForm.paymentKeyword.trim();
-    if (rawForm.invoiceKeyword && rawForm.invoiceKeyword.trim() !== '') params.invoiceKeyword = rawForm.invoiceKeyword.trim();
+    if (rawForm.paymentKeyword && (Array.isArray(rawForm.paymentKeyword) ? rawForm.paymentKeyword.length > 0 : String(rawForm.paymentKeyword).trim() !== '')) {
+      params.paymentKeyword = Array.isArray(rawForm.paymentKeyword)
+        ? rawForm.paymentKeyword.filter(Boolean).join(',')
+        : rawForm.paymentKeyword.trim();
+    }
+    if (rawForm.invoiceKeyword && (Array.isArray(rawForm.invoiceKeyword) ? rawForm.invoiceKeyword.length > 0 : String(rawForm.invoiceKeyword).trim() !== '')) {
+      params.invoiceKeyword = Array.isArray(rawForm.invoiceKeyword)
+        ? rawForm.invoiceKeyword.filter(Boolean).join(',')
+        : rawForm.invoiceKeyword.trim();
+    }
+    // Select tags đơn (maxCount=1): value là mảng 1 phần tử, bóc ra rồi mới gửi
+    const singleValue = (v: any) => (Array.isArray(v) ? v[0] : v);
+    const maLHValue = singleValue(rawForm.maLH);
+    const maVVValue = singleValue(rawForm.maVV);
+    const maNVValue = singleValue(rawForm.maNV);
+    if (maLHValue && String(maLHValue).trim() !== '') params.maLH = String(maLHValue).trim();
+    if (maVVValue && String(maVVValue).trim() !== '') params.maVV = String(maVVValue).trim();
+    if (maNVValue && String(maNVValue).trim() !== '') params.maNV = String(maNVValue).trim();
+    if (rawForm.mst && rawForm.mst.trim() !== '') params.mst = rawForm.mst.trim();
 
     setSearchParams(params);
   };
@@ -648,9 +690,33 @@ const ordersUiAccess = useFunctionAccessSet([
     setSearchParams({ page: '1', pageSize: '10' });
   };
 
+  // VAT Preview Modal State
+  const [vatPreviewBlob, setVatPreviewBlob] = useState<Blob | null>(null);
+  const [vatPreviewFileName, setVatPreviewFileName] = useState<string>('');
+  const [isVatPreviewOpen, setIsVatPreviewOpen] = useState<boolean>(false);
+
+  const handlePreviewVat = useCallback((record: DataType) => {
+    if (!record.invoiceNo || record.invoiceNo === 'Chưa xuất') {
+      message.warning(t('otm_no_vat_invoice'));
+      return;
+    }
+    setDownloadingVatKey(record.key);
+    orderService.downLoadVAT(String(record.storeId), String(record.id))
+      .then(({ blob, fileName }) => {
+        setVatPreviewBlob(blob);
+        setVatPreviewFileName(fileName || `VAT_${record.invoiceNo}.pdf`);
+        setIsVatPreviewOpen(true);
+      })
+      .catch((err: any) => {
+        message.error(t('otm_vat_download_fail', { msg: err?.message || t('otm_unknown_error') }));
+      })
+      .finally(() => {
+        setDownloadingVatKey(null);
+      });
+  }, [t]);
+
   // Table columns definition (16 Columns according to requirements)
-  // Table columns definition (16 Columns according to requirements)
-  const columns = useOrderColumns({
+  const columns = useMemo(() => useOrderColumns({
     page,
     pageSize,
     ordersUiAccess,
@@ -662,8 +728,25 @@ const ordersUiAccess = useFunctionAccessSet([
     setIsPrintModalOpen,
     setDataSource,
     handleOpenDetail,
-    i18n
-  });
+    modal,
+    i18n,
+    onPreviewVat: handlePreviewVat,
+  }), [
+    page,
+    pageSize,
+    ordersUiAccess,
+    canPrintInvoice,
+    canCancelOrder,
+    downloadingVatKey,
+    setDownloadingVatKey,
+    setPrintOrder,
+    setIsPrintModalOpen,
+    setDataSource,
+    handleOpenDetail,
+    modal,
+    i18n,
+    handlePreviewVat,
+  ]);
 
   // Table Statistics calculation (derived strictly from current page table data)
   const tableStats: OrderStats = useMemo(() => {
@@ -772,8 +855,8 @@ const ordersUiAccess = useFunctionAccessSet([
     };
   }, [hasQueryParameters, postSearchResults, postTotalCount]);
 
-  const isLargeResultSet = postSearchResults.length > 200;
-  const useVirtualTable = isLargeResultSet;
+  const isLargeResultSet = postSearchResults.length > 50;
+  const useVirtualTable = isLargeResultSet && !isMobile;
   const tableScrollX = 2600;
   const tableTargetRows = Math.min(Math.max(pageSize, 10), 12);
   // Virtual table bắt buộc scroll.y là number (chuỗi clamp() sẽ warning và tắt virtual).
@@ -803,15 +886,8 @@ const ordersUiAccess = useFunctionAccessSet([
           <Input
             placeholder={t('search_placeholder')}
             prefix={<SearchOutlined className="hover:border-slate-400 whitespace-nowrap" />}
-            value={quickSearch}
-            onChange={(e) => {
-              const val = e.target.value;
-              setSearchParams(prev => {
-                if (val) prev.set('keyword', val);
-                else prev.delete('keyword');
-                return prev;
-              });
-            }}
+            value={quickSearchDraft}
+            onChange={(e) => setQuickSearchDraft(e.target.value)}
             allowClear
             className="rounded-lg w-40 sm:w-60"
             onPressEnter={(e: any) => handleSearch({ ...form.getFieldsValue(), keyword: e.target.value })}
@@ -838,7 +914,7 @@ const ordersUiAccess = useFunctionAccessSet([
       {/* Search API results display table.
           Lần đầu chưa có data → skeleton; đã có data → giữ bảng + spinner table. */}
       <div className="space-y-3">
-        {showOrdersLoadingSkeleton && !hasSearched ? (
+        {isLoading && !hasSearched ? (
           <DataSectionSkeleton rows={Math.min(tableTargetRows, 10)} titleKey="orders_loading_title" />
         ) : (
         <div className="overflow-hidden border border-slate-200/80 rounded-xl bg-white">
@@ -1065,57 +1141,27 @@ const ordersUiAccess = useFunctionAccessSet([
         </CollapsibleSection>
         )}
 
-        {/* 3. Main Content Tabs — gate từng TAB theo functionCode CARD con */}
+        {/* 3. Danh sách đơn — gate CARD SALES_ORDERS_LIST (giữ nguyên như tab 'all' cũ) */}
+        {ordersUiAccess[SALES_ORDERS_LIST] && (
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-3.5 sm:p-5">
-          <Tabs
-            activeKey={activeTab}
-            onChange={handleTabChange}
-            items={[
-              ordersUiAccess[SALES_ORDERS_LIST] && {
-                key: 'all',
-                label: getFunctionTitleByCode(SALES_ORDERS_LIST, t('all_orders'), i18n.language),
-                children: (
-                  <div className="pt-2 sm:pt-4 space-y-3">
-                    <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm">
-                          <TableOutlined />
-                        </div>
-                        <span className="font-bold text-slate-800 text-xs sm:text-sm">{t('ord_list_title')}</span>
-                      </div>
-                      {selectedRowKeys.length > 0 && (
-                        <span className="text-xs text-blue-600 font-semibold bg-blue-50 border border-blue-100 px-2.5 py-0.5 rounded-full animate-pulse">
-                          {t('ord_selected', { n: selectedRowKeys.length })}
-                        </span>
-                      )}
-                    </div>
-                    {tableContent}
-                  </div>
-                )
-              },
-              ordersUiAccess[SALES_ORDERS_LIST_TAB_UPLOAD] && {
-                key: 'upload',
-                label: getFunctionTitleByCode(SALES_ORDERS_LIST_TAB_UPLOAD, t('upload_docs'), i18n.language),
-                children: (
-                  <div className="pt-2 sm:pt-4">
-                    <FancyUpload multiple />
-                  </div>
-                )
-              },
-              ordersUiAccess[SALES_ORDERS_LIST_TAB_SETTINGS] && {
-                key: 'settings',
-                label: getFunctionTitleByCode(SALES_ORDERS_LIST_TAB_SETTINGS, t('order_settings'), i18n.language),
-                children: (
-                  <div className="pt-4 text-center py-10">
-                    <FileTextOutlined className="text-4xl text-slate-300" />
-                    <div className="mt-2 text-slate-500 text-xs">{t('ord_settings_hint')}</div>
-                  </div>
-                )
-              }
-            ].filter(Boolean) as any[]}
-            animated={{ inkBar: true, tabPane: true }}
-          />
+          <div className="pt-2 sm:pt-4 space-y-3">
+            <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm">
+                  <TableOutlined />
+                </div>
+                <span className="font-bold text-slate-800 text-xs sm:text-sm">{t('ord_list_title')}</span>
+              </div>
+              {selectedRowKeys.length > 0 && (
+                <span className="text-xs text-blue-600 font-semibold bg-blue-50 border border-blue-100 px-2.5 py-0.5 rounded-full animate-pulse">
+                  {t('ord_selected', { n: selectedRowKeys.length })}
+                </span>
+              )}
+            </div>
+            {tableContent}
+          </div>
         </div>
+        )}
       </div>
 
       <PrintInvoiceModal 
@@ -1124,6 +1170,34 @@ const ordersUiAccess = useFunctionAccessSet([
         order={printOrder} 
         detail={printOrder ? getOrderDetailFull(printOrder) : null} 
       />
+
+      <React.Suspense fallback={null}>
+        <PdfPreviewModal
+          open={isVatPreviewOpen}
+          blob={vatPreviewBlob}
+          fileName={vatPreviewFileName}
+          canDownload={!!ordersUiAccess[SALES_ORDERS_TABLE_DOWNLOAD_VAT]}
+          onClose={() => {
+            setIsVatPreviewOpen(false);
+            setVatPreviewBlob(null);
+          }}
+          onDownload={() => {
+            if (!ordersUiAccess[SALES_ORDERS_TABLE_DOWNLOAD_VAT]) {
+              message.error(t('otm_no_perm'));
+              return;
+            }
+            if (!vatPreviewBlob) return;
+            const url = window.URL.createObjectURL(vatPreviewBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = vatPreviewFileName;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+          }}
+        />
+      </React.Suspense>
     </PageContainer>
   );
 };

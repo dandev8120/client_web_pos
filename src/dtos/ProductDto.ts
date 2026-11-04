@@ -1,154 +1,103 @@
 /**
- * Data Transfer Objects (DTO) and Mapper for Product Domain
+ * Data Transfer Objects (DTO) and Mapper for Stock Domain (sales/products).
+ * Shape khớp BE PageResult<StockDto>: GET/POST /api/stock-center/* trả
+ * { success, data[], pageIndex, pageSize, totalPages, totalItems, ... }.
  */
 
-export interface ProductRequestDto {
-  id?: string; // SKU code
-  barcode?: string;
-  name: string;
-  category: string;
-  storeId?: string;
-  price: number;
-  costPrice?: number;
-  stock: number;
-  unit?: string;
-  vatRate?: number;
-  promotion?: string;
-  supplier?: string;
-  image?: string;
+export interface StockSearchPayload {
+  pageIndex: number;
+  pageSize: number;
+  maKho?: string[];
+  maSites?: string[];
+  maHH?: string[];
+  maBC?: string[];
+  maNhom?: string[];
+  donGiaMin?: number;
+  donGiaMax?: number;
+  keyword?: string;
 }
 
-export interface ProductResponseDto {
-  key: string;
-  id: string; // SKU
-  barcode: string;
-  name: string;
-  category: string;
-  storeId: string;
-  price: number;
-  costPrice: number;
-  stock: number;
-  unit: string;
-  vatRate: number;
-  promotion: string;
-  supplier: string;
-  createdDate: string;
-  sapStatus: number; // 1 = synced, 0 = pending
-  status: 'active' | 'low_stock' | 'out_of_stock' | 'discontinued';
-  image?: string;
+export interface StockItemDto {
+  key: string; // `${maSite}|${maKho}|${maHH}|${maBC}`
+  maSite: string;
+  maKho: string;
+  maHH: string;
+  tenHH: string;
+  maBC: string;
+  ma_BC: string;
+  maNhom: string;
+  tenNhom: string;
+  ma_Nhom: string;
+  dienDaiMaNhom: string;
+  donGia: number;
+  luongHeThong: number;
+  luongSap: number | null;
+  tienDau: number;
+  chietKhauHangCham: string;
+  dvt: string;
+  tenDVT: string;
+  ngayTaoMa?: string;
+  timeSapSync?: string;
 }
 
-export interface ProductStatsDto {
-  totalProducts: number;
-  activeProducts: number;
-  activeRate: number;
-  totalInventoryValue: number;
-  avgUnitPrice: number;
-  totalStockUnits: number;
-  lowStockCount: number;
-  lowStockRate: number;
-  promotedCount: number;
-  syncedSapCount: number;
-  categories: { name: string; count: number; color: string }[];
+export interface StockStats {
+  totalItems: number; // COUNT(DISTINCT MaHH)
+  totalRows: number;
+  totalStock: number; // SUM(LuongHeThong)
+  totalValue: number; // SUM(TienDau)
+  totalSap: number; // SUM(LuongSap ?? 0)
+  lowStockCount: number; // LuongHeThong < 2
+  promoCount: number; // ChietKhauHangCham khác rỗng
+  avgStockPerRow: number;
+  avgValuePerUnit: number;
 }
 
-export class ProductMapper {
-  static toResponseDto(raw: any, defaultKey?: string): ProductResponseDto {
-    const stock = Number(raw.stock ?? 0);
-    let status: ProductResponseDto['status'] = raw.status || 'active';
-    if (stock === 0) {
-      status = 'out_of_stock';
-    } else if (stock <= 20 && status !== 'discontinued') {
-      status = 'low_stock';
-    }
-
+export class StockMapper {
+  static fromBackendJsonb(raw: any, defaultKey?: string): StockItemDto {
+    const maSite = String(raw.maSite ?? '');
+    const maKho = String(raw.maKho ?? '');
+    const maHH = String(raw.maHH ?? '');
+    const maBC = String(raw.maBC ?? '');
     return {
-      key: String(raw.key || defaultKey || `prod-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`),
-      id: String(raw.id || raw.sku || `PROD-${Math.floor(1000 + Math.random() * 9000)}`),
-      barcode: String(raw.barcode || `89385${Math.floor(100000 + Math.random() * 900000)}`),
-      name: String(raw.name || raw.productName || 'Sản phẩm mới'),
-      category: String(raw.category || 'Giày dép'),
-      storeId: String(raw.storeId || 'ST-001'),
-      price: Number(raw.price ?? 0),
-      costPrice: Number(raw.costPrice ?? raw.cost ?? 0),
-      stock: stock,
-      unit: String(raw.unit || 'Cái'),
-      vatRate: Number(raw.vatRate ?? 8),
-      promotion: String(raw.promotion || 'Không'),
-      supplier: String(raw.supplier || 'Nhà cung cấp Việt Nam'),
-      createdDate: String(raw.createdDate || new Date().toISOString().replace('T', ' ').substring(0, 19)),
-      sapStatus: Number(raw.sapStatus ?? 1),
-      status: status,
-      image: raw.image || `https://picsum.photos/seed/${raw.id || 'prod'}/120/120`
+      key: String(raw.key || defaultKey || `${maSite}|${maKho}|${maHH}|${maBC}`),
+      maSite,
+      maKho,
+      maHH,
+      tenHH: String(raw.tenHH ?? ''),
+      maBC,
+      ma_BC: String(raw.ma_BC ?? ''),
+      maNhom: String(raw.maNhom ?? ''),
+      tenNhom: String(raw.tenNhom ?? ''),
+      ma_Nhom: String(raw.ma_Nhom ?? ''),
+      dienDaiMaNhom: String(raw.dienDaiMaNhom ?? ''),
+      donGia: Number(raw.donGia ?? 0),
+      luongHeThong: Number(raw.luongHeThong ?? 0),
+      luongSap: raw.luongSap === null || raw.luongSap === undefined ? null : Number(raw.luongSap),
+      tienDau: Number(raw.tienDau ?? 0),
+      chietKhauHangCham: String(raw.chietKhauHangCham ?? ''),
+      dvt: String(raw.dvt ?? ''),
+      tenDVT: String(raw.tenDVT ?? ''),
+      ngayTaoMa: raw.ngayTaoMa ? String(raw.ngayTaoMa) : undefined,
+      timeSapSync: raw.timeSapSync ? String(raw.timeSapSync) : undefined,
     };
   }
 
-  static fromRequestDto(dto: ProductRequestDto, existingKey?: string): ProductResponseDto {
-    const sku = dto.id || `PROD-${Math.floor(1000 + Math.random() * 9000)}`;
-    const barcode = dto.barcode || `89385${Math.floor(100000 + Math.random() * 900000)}`;
-    const stock = dto.stock ?? 0;
-    const status: ProductResponseDto['status'] = stock === 0 ? 'out_of_stock' : (stock <= 20 ? 'low_stock' : 'active');
-
+  static calculateStats(items: StockItemDto[]): StockStats {
+    const rows = (items || []).filter(Boolean);
+    const distinctHH = new Set(rows.map(r => r.maHH).filter(Boolean));
+    const totalStock = rows.reduce((acc, r) => acc + (Number(r.luongHeThong) || 0), 0);
+    const totalValue = rows.reduce((acc, r) => acc + (Number(r.tienDau) || 0), 0);
+    const totalSap = rows.reduce((acc, r) => acc + (Number(r.luongSap) || 0), 0);
     return {
-      key: existingKey || `prod-${Date.now()}`,
-      id: sku,
-      barcode: barcode,
-      name: dto.name,
-      category: dto.category,
-      storeId: dto.storeId || 'ST-001',
-      price: dto.price,
-      costPrice: dto.costPrice ?? 0,
-      stock: stock,
-      unit: dto.unit || 'Cái',
-      vatRate: dto.vatRate ?? 8,
-      promotion: dto.promotion || 'Không',
-      supplier: dto.supplier || 'Nhà cung cấp Việt Nam',
-      createdDate: new Date().toISOString().replace('T', ' ').substring(0, 19),
-      sapStatus: 1,
-      status: status,
-      image: dto.image || `https://picsum.photos/seed/${sku}/120/120`
-    };
-  }
-
-  static calculateStats(products: ProductResponseDto[]): ProductStatsDto {
-    const totalProducts = products.length;
-    const activeProducts = products.filter(p => p.status === 'active').length;
-    const activeRate = totalProducts > 0 ? Math.round((activeProducts / totalProducts) * 100) : 0;
-
-    const totalInventoryValue = products.reduce((acc, p) => acc + p.price * p.stock, 0);
-    const avgUnitPrice = totalProducts > 0 ? Math.round(products.reduce((acc, p) => acc + p.price, 0) / totalProducts) : 0;
-
-    const totalStockUnits = products.reduce((acc, p) => acc + p.stock, 0);
-    const lowStockCount = products.filter(p => p.stock <= 20).length;
-    const lowStockRate = totalProducts > 0 ? Math.round((lowStockCount / totalProducts) * 100) : 0;
-
-    const promotedCount = products.filter(p => p.promotion && p.promotion !== 'Không').length;
-    const syncedSapCount = products.filter(p => p.sapStatus === 1).length;
-
-    const catMap: Record<string, number> = {};
-    products.forEach(p => {
-      catMap[p.category] = (catMap[p.category] || 0) + 1;
-    });
-
-    const colors = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
-    const categories = Object.keys(catMap).map((catName, idx) => ({
-      name: catName,
-      count: catMap[catName],
-      color: colors[idx % colors.length]
-    }));
-
-    return {
-      totalProducts,
-      activeProducts,
-      activeRate,
-      totalInventoryValue,
-      avgUnitPrice,
-      totalStockUnits,
-      lowStockCount,
-      lowStockRate,
-      promotedCount,
-      syncedSapCount,
-      categories
+      totalItems: distinctHH.size,
+      totalRows: rows.length,
+      totalStock,
+      totalValue,
+      totalSap,
+      lowStockCount: rows.filter(r => (Number(r.luongHeThong) || 0) < 2).length,
+      promoCount: rows.filter(r => r.chietKhauHangCham && r.chietKhauHangCham.trim() !== '').length,
+      avgStockPerRow: rows.length > 0 ? totalStock / rows.length : 0,
+      avgValuePerUnit: totalStock > 0 ? Math.round(totalValue / totalStock) : 0,
     };
   }
 }
