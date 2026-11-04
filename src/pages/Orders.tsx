@@ -100,7 +100,8 @@ const CollapsibleSection: React.FC<{
   onToggle: () => void;
   children: React.ReactNode;
   extra?: React.ReactNode;
-}> = ({ title, icon, isOpen, onToggle, children, extra }) => {
+  keepMounted?: boolean;
+}> = ({ title, icon, isOpen, onToggle, children, extra, keepMounted = false }) => {
   return (
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm mb-4 transition-all duration-200 hover:border-slate-200">
       <div 
@@ -126,8 +127,8 @@ const CollapsibleSection: React.FC<{
           />
         </Space>
       </div>
-      {isOpen && (
-        <div className="px-4 sm:px-5 py-4 border-t border-slate-100 bg-white rounded-b-xl">
+      {(isOpen || keepMounted) && (
+        <div hidden={!isOpen} className="px-4 sm:px-5 py-4 border-t border-slate-100 bg-white rounded-b-xl">
           {children}
         </div>
       )}
@@ -346,7 +347,7 @@ const ordersUiAccess = useFunctionAccessSet([
 
     if (!hasQueryParameters) {
       // 1. Initial access without query params: DO NOT call API, clear table and reset form
-      form.resetFields();
+      if (ordersUiAccess[SALES_ORDERS_SEARCH_PANEL]) form.resetFields();
       setPostSearchResults([]);
       setPostTotalCount(0);
       setPostPayloadUsed(null);
@@ -420,7 +421,7 @@ const ordersUiAccess = useFunctionAccessSet([
       mst
     };
 
-    form.setFieldsValue(formValues);
+    if (ordersUiAccess[SALES_ORDERS_SEARCH_PANEL]) form.setFieldsValue(formValues);
 
     // Auto expand advanced filter panel if advanced fields are present
     if (dienThoai || maHH || maBC || loaiCK || thucThuMin !== undefined || thucThuMax !== undefined || tienTheMin !== undefined || tienPhieuMin !== undefined || chietKhauMin !== undefined || chietKhauMax !== undefined || paymentKeyword || invoiceKeyword || maLH || maVV || maNV || mst) {
@@ -1124,6 +1125,7 @@ const ordersUiAccess = useFunctionAccessSet([
           title={getFunctionTitleByCode(SALES_ORDERS_SEARCH_PANEL, t('search'), i18n.language)}
           icon={<SearchOutlined />}
           isOpen={isSearchOpen}
+          keepMounted
           onToggle={() => setIsSearchOpen(!isSearchOpen)}
         >
           <OrderFilterBar

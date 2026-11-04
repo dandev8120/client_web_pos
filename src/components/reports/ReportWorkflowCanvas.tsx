@@ -195,7 +195,15 @@ export const ReportWorkflowCanvas: React.FC<ReportWorkflowCanvasProps> = ({
 
   useEffect(() => () => { runRef.current = -1; }, []);
 
+  const onSelectionChange = useCallback((params: OnSelectionChangeParams) => {
+    setSelectedId(params.nodes?.[0]?.id ?? null);
+  }, []);
+
+  const selectedNode = useMemo(() => nodes.find((n) => n.id === selectedId) || null, [nodes, selectedId]);
+  const selectedKind = ((selectedNode?.data as any)?.kind as WorkflowNodeKind) || 'export';
+
   useEffect(() => {
+    if (selectedKind !== 'filter') return;
     const filters = schedule.filters;
     reportFilterForm.setFieldsValue({
       maSites: filters.maSites || [],
@@ -209,14 +217,7 @@ export const ReportWorkflowCanvas: React.FC<ReportWorkflowCanvasProps> = ({
       thucThuMin: filters.thucThuMin ?? undefined,
       thucThuMax: filters.thucThuMax ?? undefined,
     });
-  }, [schedule.key, schedule.reportKind, reportFilterForm]);
-
-  const onSelectionChange = useCallback((params: OnSelectionChangeParams) => {
-    setSelectedId(params.nodes?.[0]?.id ?? null);
-  }, []);
-
-  const selectedNode = useMemo(() => nodes.find((n) => n.id === selectedId) || null, [nodes, selectedId]);
-  const selectedKind = ((selectedNode?.data as any)?.kind as WorkflowNodeKind) || 'export';
+  }, [schedule.key, schedule.reportKind, reportFilterForm, selectedKind]);
 
   // Nodes hiển thị: bơm trạng thái chạy thử vào data (không đụng layout gốc)
   const displayNodes = useMemo(() => nodes.map((n) => {

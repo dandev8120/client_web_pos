@@ -1,75 +1,232 @@
-# POS CENTER
+# POS CENTER Portal
 
-**POS CENTER Portal** is the Bitis point-of-sale web client for order and inventory workflows, access control, reporting, email, audit monitoring, and VAT configuration.
+<div align="center">
+  <strong>Point of Sale · Retail Operations · Reporting</strong><br />
+  Internal web client for Biti's POS Center platform
+</div>
 
-[![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-7-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white)](https://vite.dev/)
-[![Ant Design](https://img.shields.io/badge/Ant_Design-6-1677ff?logo=antdesign&logoColor=white)](https://ant.design/)
+<br />
 
-## Requirements
+<div align="center">
+  <a href="https://react.dev/"><img alt="React 19" src="https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white"></a>
+  <a href="https://www.typescriptlang.org/"><img alt="TypeScript 7" src="https://img.shields.io/badge/TypeScript-7-3178c6?logo=typescript&logoColor=white"></a>
+  <a href="https://vite.dev/"><img alt="Vite 8" src="https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white"></a>
+  <a href="https://ant.design/"><img alt="Ant Design 6" src="https://img.shields.io/badge/Ant_Design-6-1677ff?logo=antdesign&logoColor=white"></a>
+  <img alt="pnpm 10" src="https://img.shields.io/badge/pnpm-10-f69220?logo=pnpm&logoColor=white">
+</div>
 
-- Node.js version supported by Vite 8
-- pnpm 10
-- Access to the configured POS Center APIs and OIDC provider
+---
 
-## Quick start
+## 📌 Overview
+
+POS CENTER Portal is a responsive React client for authenticated store and back-office workflows. It connects to POS Center and related services through a shared API layer, uses the identity provider for sign-in, and receives authorization codes and function titles from the backend.
+
+The application also contains a separate public VAT registration entry. The authenticated portal and the public VAT page build as separate HTML entries so public users do not download the full administration interface.
+
+### Product areas
+
+| Area | Purpose |
+| --- | --- |
+| Sales | Search and review orders; manage product and stock views |
+| Reports | Run reports and configure scheduled delivery workflows |
+| System | Access control, audit logs, email configuration, app configuration |
+| VAT | Public registration and authenticated VAT configuration |
+| Shared shell | Navigation, preferences, inbox, printer setup, session and error handling |
+
+Some routes are intentionally presented as **Coming Soon**. Route availability and visible navigation are driven by the current app route setup and backend permission tree.
+
+## 🧭 User interface
+
+- Responsive layouts for desktop, tablet, and mobile.
+- Vietnamese and English translations in `src/i18n.ts`; the public VAT entry has its own translation setup.
+- Light, dark, and system theme preferences. The authenticated app applies Ant Design tokens and shared dark styles.
+- Function names and page titles are resolved from the backend function tree where available.
+- Shared tables, filters, skeletons, drawers, and modals live under `src/components/`.
+
+## 🏛️ Architecture
+
+```mermaid
+flowchart LR
+  UI[Pages and components] --> S[Feature services]
+  S --> E[API endpoint groups]
+  E --> C[Shared API clients]
+  C --> H[HTTP client and interceptors]
+  H --> P[POS Center / related APIs]
+  H --> X[Same-origin Express proxy when configured]
+  X --> P
+  UI --> L[Local browser cache]
+  I[OIDC provider] --> A[Authenticated app]
+  B[Backend function tree and grants] --> A
+```
+
+### Request path
+
+1. A page or component calls a feature service.
+2. The service calls a typed endpoint group from `src/api/endpoints.ts`.
+3. The endpoint uses the configured `ApiClient` from `src/api/apiClient.ts`.
+4. The shared HTTP layer handles transport configuration, authentication headers, CSRF behavior, and response envelopes.
+5. Results are normalized into DTOs before they reach UI state.
+
+Keep each layer focused: pages render and coordinate interaction; services own client-side orchestration; endpoint groups own URL and DTO mapping; `ApiClient` owns HTTP transport.
+
+## 📂 Source map
+
+```text
+src/
+├── api/                 # API host/timeouts, endpoint groups, shared HTTP client
+├── components/          # Shared UI and feature-specific components
+│   ├── access-control/
+│   ├── audit/
+│   ├── orders/
+│   ├── products/
+│   ├── reports/
+│   └── skeletons/
+├── constants/           # Function codes, storage keys, shared constants
+├── dtos/                # API request/response DTOs
+├── hooks/               # Reusable React hooks
+├── layouts/             # Authenticated application shell
+├── pages/               # Route-level screens
+├── services/            # Feature services and local cache coordination
+├── utils/               # Formatters, permissions, logging, helpers
+├── vat-public/          # Separate public VAT application entry
+├── workers/             # Background audit-log worker
+├── App.tsx              # Providers, authentication, routing, app startup
+├── i18n.ts              # Main app translations
+└── main.tsx             # Authenticated application entry
+```
+
+Other root files:
+
+- `server.ts`: Express development/production host, proxy routes, local session/CSRF endpoints, and public VAT entry routing.
+- `vite.config.ts`: Vite setup, HTML metadata substitution, separate VAT entry, and production chunking.
+- `metadata.json`: App title, description, logo paths, footer, and SEO keywords.
+- `vat.html`: HTML entry for the public VAT application.
+
+## ⚙️ Requirements
+
+- Node.js compatible with Vite 8.
+- pnpm 10 (the repository pins `pnpm@10.15.0`).
+- Network access to the configured OIDC provider and backend APIs.
+- Local TLS certificate files only when `HTTPS_ENABLED=true`.
+
+Check installed versions:
+
+```bash
+node --version
+pnpm --version
+```
+
+## 🚀 Run locally
+
+Install dependencies and start the development host:
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-Configure the existing `.env.development`, `.env.production`, or `.env.local` for your environment. The development server URL and TLS settings depend on local certificates and `PORT`, `APP_URL`, and `HTTPS_ENABLED`.
+Configure `.env.development` or `.env.local` first. The current development profile uses `PORT=44374`; check the terminal output for the actual URL. For local HTTPS, provide the certificate referenced by `HTTPS_PFX_PATH` under `.certs/` and the passphrase through a private environment source.
 
-## Environment configuration
-
-Set API endpoints and OIDC values in `.env.local`. Never commit client secrets, certificates, passwords, or production credentials. Browser-visible `VITE_*` values are public configuration and must not contain secrets.
-
-Common settings include:
+### Environment variables
 
 | Variable | Purpose |
 | --- | --- |
-| `VITE_API_BASE_URL` | POS Center API base URL |
-| `VITE_OIDC_AUTHORITY` | OIDC authority URL |
-| `VITE_OIDC_CLIENT_ID` | Public OIDC client ID |
+| `PORT` | Express listen port |
+| `APP_URL` | Canonical app URL used by the host |
+| `HTTPS_ENABLED` | Enable HTTPS for the local Express server |
+| `HTTPS_PFX_PATH` | Path to the local PFX certificate |
+| `HTTPS_PFX_PASSPHRASE` | PFX passphrase; keep outside committed source/config |
+| `VITE_POS_CENTER_API_URL` | POS Center API host; blank may use the same-origin proxy |
+| `VITE_POS_CENTER_TIMEOUT` | POS Center request timeout in milliseconds |
+| `VITE_AUTH_SERVICE_API_URL` | Optional auth service host |
+| `VITE_CATALOG_SERVICE_API_URL` | Optional catalog service host |
+| `VITE_SAP_GATEWAY_API_URL` | Optional SAP gateway host |
+| `VITE_SF_API_URL` | Optional SF service host |
+| `VITE_OIDC_AUTHORITY` | OIDC issuer/authority URL |
+| `VITE_OIDC_CLIENT_ID` | Public OIDC client identifier; never place a client secret in `VITE_*` |
 | `VITE_OIDC_SCOPE` | Requested OIDC scopes |
-| `VITE_OIDC_REDIRECT_URI` | Sign-in callback URL |
-| `PORT` | Local web server port |
-| `HTTPS_ENABLED` | Enable local HTTPS when configured |
+| `VITE_OIDC_REDIRECT_URI` | Sign-in callback URI; runtime origin is used when configured origin differs |
+| `VITE_OIDC_POST_LOGOUT_REDIRECT_URI` | Sign-out callback URI |
+| `VITE_OIDC_NAME_CLAIM` | Claim used for the display name |
+| `VITE_OIDC_ROLE_CLAIM` | Claim used for role display/fallbacks |
 
-Refer to `src/api/config.ts`, `src/services/oidcConfig.ts`, and the environment-specific files for the current variable list.
+Vite exposes `VITE_*` values to browser code. Treat them as public. Never put passwords, private keys, client secrets, or service credentials in `VITE_*` variables. Use a local ignored env file or deployment secret manager for secrets.
 
-## Commands
+The full environment loading order is implemented in `vite.config.ts` and `server.ts`; inspect those files before changing how local env files are selected.
+
+## 🧪 Development commands
 
 ```bash
-pnpm dev       # Development server
-pnpm lint      # TypeScript check
-pnpm build     # Client and server production build
-pnpm start     # Run production build
+pnpm dev       # Express host with Vite middleware
+pnpm lint      # TypeScript check (tsc --noEmit)
+pnpm build     # Vite client build plus bundled Express server
+pnpm start     # Start the production server bundle
 pnpm clean     # Remove generated build output
 ```
 
-## Project map
+`predev` and `prebuild` generate `src/generated/version.ts` before the main command runs.
 
-```text
-src/
-├── api/           # HTTP client, API configuration, endpoint definitions
-├── components/    # Shared UI and feature components
-├── constants/     # Function codes, storage keys, shared constants
-├── dtos/          # Request and response DTOs
-├── layouts/       # Authenticated application shell
-├── pages/         # Route-level screens
-├── services/      # API and application services
-├── utils/         # Shared helpers
-└── i18n.ts        # Vietnamese and English translations
+## 🔐 Authentication and access control
+
+- Sign-in uses `react-oidc-context` and `oidc-client-ts`, configured in `src/services/oidcConfig.ts`.
+- Authenticated routes are composed in `src/App.tsx`; public VAT routes use `vat.html` and `src/vat-public/`.
+- The backend authorization APIs supply function codes and the function tree. The client caches these for responsive navigation and resolves visible functions from the returned data.
+- UI permission checks improve navigation and UX; they do not replace backend authorization. APIs must enforce their own permissions.
+- The Express host provides same-origin proxy support and session/CSRF endpoints for configured flows. Review `server.ts` before changing cookie, CSRF, TLS, or proxy behavior.
+
+## ⚡ Data loading and caching
+
+- Feature services are responsible for reading and refreshing their browser caches.
+- Startup warms independent reference-data APIs concurrently after authorization becomes ready.
+- Orders and Products render from their current URL/filter state; their search requests are page-owned and should not block unrelated screens.
+- Reuse existing service refresh methods instead of issuing duplicate fetches directly from components.
+- Do not cache authorization decisions as a security boundary; backend grants remain authoritative.
+
+For a slow screen, use browser DevTools Network and Performance panels to distinguish API wait time, downloaded chunk size, and main-thread rendering. Record the endpoint, transfer time, response size, and route before optimizing.
+
+## 🌐 Translations and page titles
+
+- Add UI strings to both `en.translation` and `vi.translation` in `src/i18n.ts`.
+- Use translation keys in components rather than inline user-facing copy.
+- Use backend function titles for permission-controlled navigation and page titles. Keep `metadata.json` for the application-level title and metadata.
+- The VAT public entry has a separate i18n module; add public VAT strings there when applicable.
+
+## 🧩 Adding a feature
+
+1. Define request/response DTOs under `src/dtos/`.
+2. Add typed paths under the appropriate group in `src/api/endpoints.ts`.
+3. Implement orchestration/cache handling in `src/services/`.
+4. Build page-specific UI under `src/components/<feature>/` and `src/pages/`.
+5. Add route configuration in `src/App.tsx` and permission codes from the backend function tree.
+6. Add Vietnamese and English text; verify loading, empty, error, and permission states.
+7. Run `pnpm lint` and `pnpm build` before submitting changes.
+
+Prefer existing Ant Design, React, and browser APIs. Keep DTOs and URL state explicit. Avoid adding dependencies for small utilities.
+
+## 📦 Production build
+
+```bash
+pnpm build
+pnpm start
 ```
 
-The client uses React Router, Ant Design, and OIDC. Function labels and access grants are loaded from the backend function tree and authorization APIs. Local storage is used for selected client caches; it is not an authorization boundary.
+The build creates the authenticated client, public VAT client, and `dist/server.cjs`. Configure production env values and TLS termination for the target deployment. If HTTPS terminates at a reverse proxy, confirm forwarded-protocol handling and secure-cookie behavior in `server.ts`.
 
-## Development notes
+## 🛠️ Troubleshooting
 
-- Add user-facing text to both locales in `src/i18n.ts`.
-- Keep API contracts in DTOs and endpoint definitions; keep request logic in services.
-- Keep authorization decisions backed by backend grants. Hiding a control in the client does not secure an API.
-- Avoid committing generated output, local environment files, secrets, or certificates.
+| Symptom | Check |
+| --- | --- |
+| OIDC redirect mismatch | Authority/client callback registration, current origin, and redirect URI env values |
+| API request fails or times out | API host, same-origin proxy routing, service health, timeout, and browser Network timing |
+| HTTPS server will not start | PFX file path, passphrase source, certificate validity, and port availability |
+| Page/menu missing | Backend function tree, granted function codes, active route, and user role |
+| Translation key shown verbatim | Key exists in both main locales or the separate VAT locale |
+| Dark colors appear inconsistent | Inline colors or feature CSS may bypass shared theme tokens; inspect the component styles |
+
+## 🔒 Security notes
+
+- Do not commit `.env.local`, production credentials, PFX files, signing keys, or private certificates.
+- Rotate any credential that was committed or shared outside an approved secret store.
+- `VITE_*` values are public after build.
+- Never trust client-side permission checks or local browser cache for API authorization.
+- Do not log access tokens, passwords, or sensitive personal data.

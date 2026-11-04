@@ -162,6 +162,7 @@ export const Reports: React.FC = () => {
 
   // URL -> Form (đồng bộ để share link/f5 giữ nguyên bộ lọc; trang chỉ xuất Excel nên không fetch)
   useEffect(() => {
+    if (!reportsUiAccess[REPORTS_SUMMARY_VIEW] || visibleTabs.length === 0) return;
     const hasFilter = searchParamKeys.some((key) => key !== 'tab' && searchParams.has(key) && searchParams.get(key) !== '');
     if (!hasFilter) {
       form.resetFields();
@@ -194,7 +195,7 @@ export const Reports: React.FC = () => {
       thucThuMax: numOrUndef('thucThuMax'),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataSearchSignature]);
+  }, [dataSearchSignature, reportsUiAccess[REPORTS_SUMMARY_VIEW], visibleTabs.length]);
 
   const doExport = async (values?: any) => {
     if (!canExport) {

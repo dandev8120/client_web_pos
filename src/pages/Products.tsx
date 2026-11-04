@@ -68,7 +68,8 @@ const CollapsibleSection: React.FC<{
   onToggle: () => void;
   children: React.ReactNode;
   extra?: React.ReactNode;
-}> = ({ title, icon, isOpen, onToggle, children, extra }) => {
+  keepMounted?: boolean;
+}> = ({ title, icon, isOpen, onToggle, children, extra, keepMounted = false }) => {
   return (
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm mb-4 transition-all duration-200 hover:border-slate-200">
       <div
@@ -94,8 +95,8 @@ const CollapsibleSection: React.FC<{
           />
         </Space>
       </div>
-      {isOpen && (
-        <div className="px-4 sm:px-5 py-4 border-t border-slate-100 bg-white rounded-b-xl">
+      {(isOpen || keepMounted) && (
+        <div hidden={!isOpen} className="px-4 sm:px-5 py-4 border-t border-slate-100 bg-white rounded-b-xl">
           {children}
         </div>
       )}
@@ -186,7 +187,7 @@ export const Products: React.FC = () => {
     const hasQuery = ['page', 'pageSize', 'q', 'maKho', 'maSites', 'maHH', 'maBC', 'maNhom', 'donGiaMin', 'donGiaMax', 'keyword']
       .some(k => { const v = searchParams.get(k); return v !== null && v !== ''; });
     if (!hasQuery) {
-      form.resetFields();
+      if (productsUiAccess[SALES_PRODUCTS_SEARCH_PANEL]) form.resetFields();
       setItems([]);
       setTotalCount(0);
       return;
@@ -203,7 +204,7 @@ export const Products: React.FC = () => {
       donGiaMin: numParam('donGiaMin'),
       donGiaMax: numParam('donGiaMax'),
     };
-    form.setFieldsValue({
+    if (productsUiAccess[SALES_PRODUCTS_SEARCH_PANEL]) form.setFieldsValue({
       q: payload.keyword,
       maKho: payload.maKho,
       maSites: payload.maSites,
@@ -490,6 +491,7 @@ export const Products: React.FC = () => {
           title={getFunctionTitleByCode(SALES_PRODUCTS_SEARCH_PANEL, t('sp_search'), i18n.language)}
           icon={<SearchOutlined />}
           isOpen={isSearchOpen}
+          keepMounted
           onToggle={() => setIsSearchOpen(!isSearchOpen)}
         >
           <StockFilterBar

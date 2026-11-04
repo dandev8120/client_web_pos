@@ -23,6 +23,9 @@
 .dark-theme .bg-white { background-color: #111a2b !important; }
 .dark-theme .bg-slate-100,
 .dark-theme .bg-gray-100 { background-color: #1b2638 !important; }
+.dark-theme [class*="bg-slate-50"] { background-color: #172337 !important; }
+.dark-theme [class~="bg-[#f8fafc]"] { background-color: #172337 !important; }
+.dark-theme [class*="bg-blue-50"] { background-color: #162b47 !important; }
 .dark-theme .text-slate-900,
 .dark-theme .text-slate-800,
 .dark-theme .text-slate-700,
@@ -33,6 +36,41 @@
 .dark-theme .border-slate-100,
 .dark-theme .border-slate-200,
 .dark-theme .border-gray-200 { border-color: #29364a !important; }
+
+.dark-theme .smart-table .ant-table-thead > tr > th,
+.dark-theme .smart-table .ant-table-thead .ant-table-cell-fix-left,
+.dark-theme .smart-table .ant-table-thead .ant-table-cell-fix-right {
+  background: #1b293d !important;
+  color: #dce6f3 !important;
+  border-color: #2a3950 !important;
+}
+.dark-theme .smart-table .ant-table-cell-fix-left,
+.dark-theme .smart-table .ant-table-cell-fix-right,
+.dark-theme .smart-table .ant-table-expanded-row > .ant-table-cell,
+.dark-theme .smart-table-expanded-grid,
+.dark-theme .smart-table-expanded-item {
+  background: #111a2b !important;
+  border-color: #2a3950 !important;
+}
+.dark-theme .smart-table-expanded-value { color: #dce6f3; }
+.dark-theme .smart-table-expanded-label { color: #9eacc0; }
+.dark-theme .ant-input,
+.dark-theme .ant-input-affix-wrapper,
+.dark-theme .ant-input-number,
+.dark-theme .ant-select .ant-select-selector,
+.dark-theme .ant-picker {
+  background: #0e1726 !important;
+  border-color: #31415a !important;
+  color: #e5eaf2 !important;
+}
+.dark-theme .ant-input::placeholder,
+.dark-theme .ant-select-selection-placeholder,
+.dark-theme .ant-picker-input > input::placeholder { color: #8190a6 !important; }
+.dark-theme .ant-table-tbody > tr.ant-table-row:hover > td,
+.dark-theme .ant-table-tbody > tr > td.ant-table-cell-row-hover { background: #1b293d !important; }
+.dark-theme .ant-dropdown-menu,
+.dark-theme .ant-select-dropdown,
+.dark-theme .ant-picker-dropdown .ant-picker-panel-container { background: #172337 !important; }
 
 /* Custom scrollbar for some containers */
 .custom-scrollbar::-webkit-scrollbar {

@@ -616,7 +616,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         display: 'flex',
         alignItems: 'center',
         justifyContent: (isCollapsed && isSidebar) ? 'center' : 'flex-start',
-        background: isSidebar ? (themeMode === 'dark' ? '#141414' : '#f8f9fa') : 'transparent',
+        background: isSidebar ? (themeMode === 'dark' ? '#111a2b' : '#f8f9fa') : 'transparent',
         borderRadius: 12,
         padding: (isCollapsed && isSidebar) ? 0 : '0 16px',
         flexShrink: 0,
@@ -752,7 +752,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               variant="borderless"
               style={{
                 borderRadius: 8,
-                background: themeMode === 'dark' ? '#262626' : '#f5f5f5',
+                background: themeMode === 'dark' ? '#0e1726' : '#f5f5f5',
                 fontSize: 12
               }}
               value={searchValue}
@@ -769,7 +769,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div style={{ 
             borderTop: `1px solid ${token.colorBorderSecondary}`, 
             padding: '12px 14px',
-            background: themeMode === 'dark' ? '#141414' : '#fafafa'
+            background: themeMode === 'dark' ? '#111a2b' : '#fafafa'
           }}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -825,7 +825,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         closable={false}
       >
         <div 
-          style={{ height: '100%', background: themeMode === 'dark' ? '#001529' : '#fff' }} 
+          style={{ height: '100%', background: themeMode === 'dark' ? '#0b1220' : '#fff' }} 
         >
           {getSidebarContent(true)}
         </div>

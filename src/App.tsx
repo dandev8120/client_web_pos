@@ -575,8 +575,19 @@ export default function App() {
         theme={{
           algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
           token: {
-            colorPrimary: '#1677ff',
-            borderRadius: 6,
+            colorPrimary: '#4f9cff',
+            borderRadius: 8,
+            ...(isDark ? {
+              colorBgBase: '#0b1220',
+              colorBgLayout: '#0b1220',
+              colorBgContainer: '#111a2b',
+              colorBgElevated: '#172337',
+              colorFillAlter: '#1b293d',
+              colorBorder: '#2a3950',
+              colorBorderSecondary: '#243249',
+              colorText: '#e5eaf2',
+              colorTextSecondary: '#a7b3c5',
+            } : {}),
           },
         }}
       >
