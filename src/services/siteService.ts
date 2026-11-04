@@ -3,6 +3,7 @@ import { STORAGE_KEYS } from '../constants/storageKeys';
 
 export const TENANT_BRANCHES_STORAGE_KEY = STORAGE_KEYS.TENANT_BRANCHES;
 export const TENANT_BRANCHES_UPDATED_EVENT = 'tenant-branches-updated';
+let tenantBranchesRefresh: Promise<TenantBranch[]> | null = null;
 
 export interface TenantBranchGroup {
   maNhomSite?: string | null;
@@ -126,14 +127,17 @@ export function saveTenantBranches(branches: TenantBranch[]) {
 }
 
 export async function refreshTenantBranches() {
-  const response = await apiPos.get<TenantBranch[]>('/api/sites/all');
-  if (!response.success) {
-    throw new Error(response.message || 'Không thể tải danh sách cửa hàng');
-  }
-
-  const branches = normalizeBranches(response.data);
-  saveTenantBranches(branches);
-  return branches;
+  if (tenantBranchesRefresh) return tenantBranchesRefresh;
+  tenantBranchesRefresh = (async () => {
+    const response = await apiPos.get<TenantBranch[]>('/api/sites/all');
+    if (!response.success) {
+      throw new Error(response.message || 'Không thể tải danh sách cửa hàng');
+    }
+    const branches = normalizeBranches(response.data);
+    saveTenantBranches(branches);
+    return branches;
+  })();
+  try { return await tenantBranchesRefresh; } finally { tenantBranchesRefresh = null; }
 }
 
 export const siteService = {

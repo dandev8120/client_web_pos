@@ -272,6 +272,22 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const [aclRevision, setAclRevision] = useState(0);
 
+  // Browser tab title follows the backend-owned function tree. Match the
+  // deepest route so detail pages inherit their parent page title.
+  React.useEffect(() => {
+    const pathname = location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+    const candidates: FunctionNodeDto[] = [];
+    const visit = (nodes: FunctionNodeDto[]) => nodes.forEach(node => {
+      const url = String(node.url || '').split('?')[0].replace(/\/+$/, '').toLowerCase() || '/';
+      if (url !== '/' && (pathname === url || pathname.startsWith(`${url}/`))) candidates.push(node);
+      if (node.children?.length) visit(node.children);
+    });
+    visit(accessControlService.getFunctionTree());
+    const pageNode = candidates.sort((a, b) => String(b.url || '').length - String(a.url || '').length)[0];
+    const pageTitle = pageNode ? getLocalizedFunctionTitle(pageNode, i18n.language) : '';
+    document.title = pageTitle ? `${appMetadata.title} | ${pageTitle}` : appMetadata.title;
+  }, [location.pathname, i18n.language, aclRevision]);
+
   // Live State for activeUserSession — bám theo user OIDC (memory), không đọc blob session nữa.
   const [activeUser, setActiveUser] = useState<any>(() => user);
 
