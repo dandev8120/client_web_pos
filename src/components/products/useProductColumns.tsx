@@ -1,3 +1,4 @@
+import { copyToClipboard } from '../../utils/clipboard';
 import React, { useState } from 'react';
 import { Dropdown, MenuProps, Button, App } from 'antd';
 import {
@@ -56,8 +57,7 @@ const ProductActionCell: React.FC<ProductActionCellProps> = React.memo(({
     } else if (key === 'sync_sap') {
       message.success(i18n.t('sp_sync_sent', { id: record.maHH }));
     } else if (key === 'copy_row') {
-      navigator.clipboard.writeText(JSON.stringify(record, null, 2));
-      message.success(i18n.t('sp_row_copied', { id: record.maHH }));
+      void copyToClipboard(JSON.stringify(record, null, 2), i18n.t('sp_row_copied', { id: record.maHH }));
     } else if (key === 'export_excel') {
       handleExportRowCsv(record);
     } else if (key === 'delete') {
@@ -128,6 +128,7 @@ export const useProductColumns = ({
       align: 'center' as const,
       searchable: true,
       searchFields: ['maSite'],
+      searchText: (record: StockItemDto) => [record.maKho || '—', '/', record.maSite || '—'],
       render: (text: string, record: StockItemDto) => (
         <span className="font-mono font-bold text-xs text-slate-800 whitespace-nowrap">{text || '—'}/{record.maSite || '—'}</span>
       )
@@ -141,6 +142,7 @@ export const useProductColumns = ({
       align: 'center' as const,
       searchable: true,
       searchFields: ['maBC', 'tenHH'],
+      searchText: (record: StockItemDto) => [record.maHH, record.maBC],
       render: (text: string, record: StockItemDto) => (
         <div className="space-y-1 py-0.5">
           <div className="flex items-center justify-center gap-1">
@@ -156,8 +158,7 @@ export const useProductColumns = ({
                 className="cursor-pointer text-slate-400 hover:text-blue-600 text-[10px] shrink-0"
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigator.clipboard.writeText(record.maHH);
-                  message.success(i18n.t('sp_copied_sku', { code: record.maHH }));
+                  void copyToClipboard(record.maHH, i18n.t('sp_copied_sku', { code: record.maHH }));
                 }}
               />
             )}
@@ -171,8 +172,7 @@ export const useProductColumns = ({
                 className="cursor-pointer text-slate-400 hover:text-blue-600 text-[10px]"
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigator.clipboard.writeText(record.maBC);
-                  message.success(i18n.t('sp_copied_bc', { code: record.maBC }));
+                  void copyToClipboard(record.maBC, i18n.t('sp_copied_bc', { code: record.maBC }));
                 }}
               />
             )}
@@ -188,30 +188,13 @@ export const useProductColumns = ({
       align: 'center' as const,
       searchable: true,
       searchFields: ['tenNhom', 'maNhom'],
+      searchText: (record: StockItemDto) => [record.tenHH, record.tenNhom || record.maNhom, ' • ', i18n.t('sp_uom_short'), ' ', record.tenDVT || record.dvt],
       render: (text: string, record: StockItemDto) => (
         <div className="overflow-hidden py-1 text-center">
           <div className="font-semibold text-xs text-slate-800 truncate" title={text}>{text}</div>
           <div className="text-[11px] text-slate-500 truncate mt-0.5">
             {record.tenNhom || record.maNhom} • {i18n.t('sp_uom_short')} <strong className="text-slate-700">{record.tenDVT || record.dvt}</strong>
           </div>
-        </div>
-      )
-    },
-    {
-      title: i18n.t('sp_col_sys'),
-      dataIndex: 'luongHeThong',
-      key: 'luongHeThong',
-      width: 130,
-      align: 'center' as const,
-      sorter: (a: StockItemDto, b: StockItemDto) => a.luongHeThong - b.luongHeThong,
-      render: (val: number, record: StockItemDto) => (
-        <div className="space-y-1 text-center">
-          <div className="font-mono font-bold text-xs text-slate-800">{fmtQty(val)} {record.tenDVT}</div>
-          {(val ?? 0) < 2 && (
-            <span className="inline-block px-1.5 py-0.2 rounded text-[10px] bg-amber-50 text-amber-700 border border-amber-200 font-medium leading-none">
-              {i18n.t('sp_low_stock')}
-            </span>
-          )}
         </div>
       )
     },

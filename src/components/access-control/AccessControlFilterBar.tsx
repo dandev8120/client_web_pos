@@ -1,21 +1,17 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Form, Row, Col, Input, Select, Button, Space, Tooltip, Tag } from 'antd';
+import { Form, Row, Col, Input, Select, Button, Tooltip } from 'antd';
 import {
   SearchOutlined,
   ReloadOutlined,
   UpOutlined,
   DownOutlined,
   TeamOutlined,
-  AppstoreOutlined,
   SafetyCertificateOutlined,
-  ClearOutlined,
   FilterOutlined,
 } from '@ant-design/icons';
-import { RoleResponseDto } from '../../dtos/AccessControlDto';
 import {
   SYSTEM_ACCESS_CONTROL_SEARCH,
-  SYSTEM_ACCESS_CONTROL_REFRESH,
   SYSTEM_ACCESS_CONTROL_RESET_FILTER,
 } from '../../constants/accessControl';
 import { getFunctionTitleByCode } from '../../utils/accessControlPresets';

@@ -2,11 +2,9 @@
 import {
   Form,
   Input,
-  Select,
   Switch,
   Button,
   Space,
-  Popconfirm,
   Tooltip,
   Tag,
   Modal,
@@ -19,7 +17,6 @@ import {
   DeleteOutlined,
   EyeOutlined,
   PlusOutlined,
-  SaveOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { emailService } from '../../services/emailService';

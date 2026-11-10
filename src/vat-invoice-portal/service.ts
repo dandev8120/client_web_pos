@@ -1,12 +1,12 @@
 /**
- * vat-public/service.ts — nghiệp vụ VAT public, chỉ dùng `./types` + `./api`.
- * Tách khỏi `src/vat/vatRegistrationService.ts` (vốn import `src/api/endpoints`
+ * vat-invoice-portal/service.ts — nghiệp vụ VAT public, chỉ dùng `./types` + `./api`.
+ * Tách khỏi `src/services/vatRegistrationService.ts` (vốn import `src/api/endpoints`
  * → kéo cả Order/Authorization/Audit DTO + apiClient/httpClient vào bundle).
  */
 
 // Không import từ src/generated/version để tránh lộ file TS khác trong devtools.
 // BE chỉ dùng `v` để log/telemetry, không validate nghiệp vụ.
-const VAT_PUBLIC_CLIENT_VERSION = 'vat-public-1.0';
+const VAT_INVOICE_PORTAL_CLIENT_VERSION = 'vat-public-1.0';
 
 import {
   VatInvoiceMapper,
@@ -16,9 +16,10 @@ import {
   VatRegistrationLinkRequest,
   VatRegistrationSubmitEnvelope,
 } from './types';
-import { vatPublicApi } from './api';
+import { vatInvoicePortalApi } from './api';
 
-const LINK_SESSION_KEY = '@@VAT_LINK_SESSION';
+const LINK_SESSION_KEY = 'vatLinkSession';
+const LEGACY_LINK_SESSION_KEY = '@@VAT_LINK_SESSION';
 const FALLBACK_PUBLIC_KEY = 'hmac-2026-01';
 
 function linkKeyOf(site: string, receipt: string, o: string) {
@@ -28,6 +29,7 @@ function linkKeyOf(site: string, receipt: string, o: string) {
 function saveLinkSession(session: VatLinkSessionCache) {
   try {
     localStorage.setItem(LINK_SESSION_KEY, JSON.stringify(session));
+    localStorage.removeItem(LEGACY_LINK_SESSION_KEY);
   } catch { /* private mode → vẫn cho đi tiếp */ }
 }
 
@@ -65,7 +67,7 @@ async function sha256Hex(input: string): Promise<string> {
 }
 
 export async function buildRegistrationUrl(req: VatRegistrationLinkRequest): Promise<string> {
-  const result = await vatPublicApi.requestRegistrationLink(req);
+  const result = await vatInvoicePortalApi.requestRegistrationLink(req);
   const { ok, json, payload } = readPayload(result);
   if (!ok || !payload || payload.success === false) {
     throw beError(json?.code, json?.message || result.message, 'Không tạo được liên kết đăng ký VAT.');
@@ -89,8 +91,8 @@ export async function verifyRegistrationLink(
     return { status: 'invalid', reason: 'missing-params' };
   }
 
-  const result = await vatPublicApi.verifyRegistrationLink({
-    site, receipt, amount, o, sig, v: VAT_PUBLIC_CLIENT_VERSION,
+  const result = await vatInvoicePortalApi.verifyRegistrationLink({
+    site, receipt, amount, o, sig, v: VAT_INVOICE_PORTAL_CLIENT_VERSION,
   });
   const { ok, json, payload } = readPayload(result);
   if (!ok || !payload || typeof payload !== 'object' || !payload.status) {
@@ -99,7 +101,7 @@ export async function verifyRegistrationLink(
   if (payload.status !== 'invalid') {
     const session: VatLinkSessionCache = {
       linkKey: linkKeyOf(site, receipt, o),
-      version: String(payload.version || VAT_PUBLIC_CLIENT_VERSION),
+      version: String(payload.version || VAT_INVOICE_PORTAL_CLIENT_VERSION),
       lang: 'vi',
       pkceVerifier: String(payload.security?.pkceVerifier || ''),
       publicKey: String(payload.security?.publicKey || FALLBACK_PUBLIC_KEY),
@@ -124,7 +126,17 @@ export async function verifyRegistrationLink(
 
 export function getLinkSessionCache(): VatLinkSessionCache | null {
   try {
-    const raw = localStorage.getItem(LINK_SESSION_KEY);
+    let raw = localStorage.getItem(LINK_SESSION_KEY);
+    if (raw === null) {
+      raw = localStorage.getItem(LEGACY_LINK_SESSION_KEY);
+      if (raw !== null) {
+        // Chỉ dọn key cũ sau khi lưu thành công, vẫn đọc được khi hết quota.
+        try {
+          localStorage.setItem(LINK_SESSION_KEY, raw);
+          localStorage.removeItem(LEGACY_LINK_SESSION_KEY);
+        } catch { /* giữ key cũ để lần sau thử lại */ }
+      }
+    }
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -149,7 +161,7 @@ export async function submitVatRegistration(input: {
     mac,
   } as VatRegistrationSubmitEnvelope;
 
-  const result = await vatPublicApi.submitRegistration({
+  const result = await vatInvoicePortalApi.submitRegistration({
     ...envelope,
     pkceVerifier: session?.pkceVerifier,
     linkKey: input.linkKey,
@@ -166,7 +178,7 @@ export async function submitVatRegistration(input: {
   };
 }
 
-export const vatPublicService = {
+export const vatInvoicePortalService = {
   buildRegistrationUrl,
   verifyRegistrationLink,
   getLinkSessionCache,

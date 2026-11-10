@@ -1,3 +1,5 @@
+import { API_CONFIG } from '../api/config';
+import { resolveStockImageUrl } from '../utils/stockImageUrl';
 import seedProductsJson from '../seed/seedProducts.json';
 import { StockItemDto, StockMapper, StockSearchPayload, StockStats } from '../dtos/ProductDto';
 import { cleanPayload } from '../utils/cleanPayload';
@@ -11,6 +13,11 @@ export interface StockSearchResponse {
   total: number;
   rawResponse: any;
 }
+
+const mapStockItem = (raw: any, key: string): StockItemDto => {
+  const item = StockMapper.fromBackendJsonb(raw, key);
+  return { ...item, images: item.images.map(image => resolveStockImageUrl(image, API_CONFIG.posHost)).filter(Boolean) };
+};
 
 const mapSeedItems = (): StockItemDto[] => {
   const raw: any[] = Array.isArray((seedProductsJson as any)?.data) ? (seedProductsJson as any).data : [];
@@ -37,7 +44,7 @@ export class ProductService {
 
     const rawItems: any[] = Array.isArray(json?.data) ? json.data : [];
     const totalCount = Number(json?.totalItems ?? rawItems.length);
-    const items = rawItems.map((item, idx) => StockMapper.fromBackendJsonb(item, String(idx + 1)));
+    const items = rawItems.map((item, idx) => mapStockItem(item, String(idx + 1)));
     return { items, total: totalCount, rawResponse: json };
   }
 
@@ -46,15 +53,15 @@ export class ProductService {
    * Lưu ý BE dùng field MaSites (số nhiều, theo GetStockRequest).
    * Gọi API 100% — không thấy thì trả null để UI báo.
    */
-  public async getStockDetail(maSite: string, maKho: string, maHH: string, maBC: string): Promise<StockItemDto | null> {
+  public async getStockDetail(maSite: string, maKho: string, maHH: string, maBC: string, forceRefresh: boolean = false): Promise<StockItemDto | null> {
     accessControlService.requireAccess(SALES_PRODUCTS_DETAIL);
-    const result = await stockEndpoints.getStock({ maSites: maSite, maKho, maHH, maBC });
+    const result = await stockEndpoints.getStock({ maSites: maSite, maKho, maHH, maBC, forceRefresh });
     const json: any = result.data ?? null;
-    if (!result.success) return null;
+    if (!result.success) throw toApiResponseError(result);
     const payload = json?.data !== undefined && json?.data !== null ? json.data : json;
     const raw = Array.isArray(payload) ? payload[0] : payload;
     if (!raw || typeof raw !== 'object') return null;
-    return StockMapper.fromBackendJsonb(raw, `${maSite}|${maKho}|${maHH}|${maBC}`);
+    return mapStockItem(raw, `${maSite}|${maKho}|${maHH}|${maBC}`);
   }
 
   /**

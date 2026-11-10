@@ -1,3 +1,4 @@
+import { copyToClipboard } from '../utils/clipboard';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, Collapse, DatePicker, Empty, Input, Modal, Select, Space, Spin, Tabs, Tag, Tooltip, Typography } from 'antd';
 import type { SmartTableColumn } from '../components/SmartTable';
@@ -215,8 +216,9 @@ const AuditLogs: React.FC = () => {
         return;
       }
       auditWorker.flush();
-      const { sent, failed } = await auditService.pushAll();
-      if (failed) message.warning(`Đã phát lệnh toàn hệ thống. Thiết bị này gửi ${sent}, còn ${failed} log lỗi.`);
+      const { sent, failed, error } = await auditService.pushAll();
+      if (error && !failed) message.warning(`Không thể đồng bộ hàng đợi trên thiết bị này. ${error}`);
+      else if (failed) message.warning(`Đã phát lệnh toàn hệ thống. Thiết bị này gửi ${sent}, còn ${failed} log chưa được xác nhận.${error ? ` ${error}` : ''}`);
       else message.success(`Đã phát lệnh đồng bộ tới các phiên đang hoạt động. Thiết bị này gửi ${sent} log.`);
       await refreshLogs();
     } finally {
@@ -263,7 +265,7 @@ const AuditLogs: React.FC = () => {
   };
 
   const actionOptions = useMemo(
-    () => Array.from(new Set(logs.map(log => log.action))).sort().map(action => ({ label: action, value: action })),
+    () => Array.from(new Set(logs.map(log => log.action))).sort((a, b) => a.localeCompare(b)).map(action => ({ label: action, value: action })),
     [logs]
   );
 
@@ -523,8 +525,7 @@ const AuditLogs: React.FC = () => {
             <Button
               onClick={() => {
                 if (!selectedLog) return;
-                void navigator.clipboard.writeText(JSON.stringify(selectedLog.toJSON(), null, 2));
-                message.success('Đã copy JSON audit log.');
+                void copyToClipboard(JSON.stringify(selectedLog.toJSON(), null, 2), 'Đã copy JSON audit log.');
               }}
             >
               Copy JSON

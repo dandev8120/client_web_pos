@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Table, Tag, Button, Card, Typography, Avatar, Space, Input, Tooltip, Form, Select, Modal, App, Badge, Dropdown, Divider, Row, Col } from 'antd';
+import React, { useState, useEffect } from 'react';
+import { Tag, Button, Card, Typography, Avatar, Space, Input, Tooltip, Form, Select, App, Dropdown, Row, Col } from 'antd';
 import { 
   UserOutlined, 
   MailOutlined, 
@@ -13,7 +13,7 @@ import {
   MoreOutlined,
   EyeOutlined
 } from '@ant-design/icons';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import PageContainer from '../components/PageContainer';
@@ -25,7 +25,7 @@ import { SmartTable } from '../components/SmartTable';
 import { getFunctionTitleByCode } from '../utils/accessControlPresets';
 import { useFunctionAccess } from '../components/FunctionGate';
 import { customerService } from '../services/customerService';
-import { CustomerResponseDto, CustomerRequestDto, CustomerMapper } from '../dtos/CustomerDto';
+import { CustomerResponseDto } from '../dtos/CustomerDto';
 import { message } from '../services/toastMessage';
 
 export type CustomerRecord = CustomerResponseDto;

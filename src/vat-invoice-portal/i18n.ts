@@ -1,6 +1,6 @@
 /**
- * vat-public/i18n.ts — i18next ĐỘC LẬP cho trang VAT public.
- * Copy từ `src/vat/i18n.ts`, chỉ dùng package npm (i18next + detector),
+ * vat-invoice-portal/i18n.ts — i18next ĐỘC LẬP cho trang VAT public.
+ * Chỉ dùng package npm (i18next + detector),
  * không import bất kỳ file TS nào của admin.
  */
 import { createInstance } from 'i18next';
@@ -67,9 +67,9 @@ const resources = {
 }
 };
 
-const vatI18n = createInstance();
+const vatInvoicePortalI18n = createInstance();
 
-vatI18n
+vatInvoicePortalI18n
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
@@ -81,7 +81,7 @@ vatI18n
     detection: {
       order: ['querystring', 'localStorage', 'navigator'],
       lookupQuerystring: 'lang',
-      lookupLocalStorage: 'i18nextLngVatPublic',
+      lookupLocalStorage: 'i18nextLngVatInvoicePortal',
       caches: ['localStorage'],
     },
     interpolation: {
@@ -89,8 +89,8 @@ vatI18n
     }
   });
 
-export const setVatLang = (lang: 'vi' | 'en') => {
-  if (vatI18n.language !== lang) vatI18n.changeLanguage(lang);
+export const setVatInvoicePortalLanguage = (lang: 'vi' | 'en') => {
+  if (vatInvoicePortalI18n.language !== lang) vatInvoicePortalI18n.changeLanguage(lang);
 };
 
-export default vatI18n;
+export default vatInvoicePortalI18n;

@@ -1,17 +1,10 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Row, Col, Card, Tooltip, Tag } from 'antd';
+import { Row, Col, Card, Tag } from 'antd';
 import { motion } from 'motion/react';
 import {
-  SafetyCertificateOutlined,
-  AppstoreOutlined,
-  KeyOutlined,
   CheckCircleOutlined,
-  SyncOutlined,
-  LockOutlined,
-  UnlockOutlined,
   ApiOutlined,
-  BranchesOutlined,
 } from '@ant-design/icons';
 import { AccessControlStats } from './accessControlTypes';
 import {

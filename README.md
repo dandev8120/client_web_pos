@@ -88,7 +88,7 @@ src/
 ├── pages/               # Route-level screens
 ├── services/            # Feature services and local cache coordination
 ├── utils/               # Formatters, permissions, logging, helpers
-├── vat-public/          # Separate public VAT application entry
+├── vat-invoice-portal/          # Separate public VAT application entry
 ├── workers/             # Background audit-log worker
 ├── App.tsx              # Providers, authentication, routing, app startup
 ├── i18n.ts              # Main app translations
@@ -97,7 +97,7 @@ src/
 
 Other root files:
 
-- `server.ts`: Express development/production host, proxy routes, local session/CSRF endpoints, and public VAT entry routing.
+- `server.ts`: Express development/production host, proxy routes, Bearer-authenticated printer endpoints, and public VAT entry routing.
 - `vite.config.ts`: Vite setup, HTML metadata substitution, separate VAT entry, and production chunking.
 - `metadata.json`: App title, description, logo paths, footer, and SEO keywords.
 - `vat.html`: HTML entry for the public VAT application.
@@ -169,10 +169,10 @@ pnpm clean     # Remove generated build output
 ## 🔐 Authentication and access control
 
 - Sign-in uses `react-oidc-context` and `oidc-client-ts`, configured in `src/services/oidcConfig.ts`.
-- Authenticated routes are composed in `src/App.tsx`; public VAT routes use `vat.html` and `src/vat-public/`.
+- Authenticated routes are composed in `src/App.tsx`; public VAT routes use `vat.html` and `src/vat-invoice-portal/`.
 - The backend authorization APIs supply function codes and the function tree. The client caches these for responsive navigation and resolves visible functions from the returned data.
 - UI permission checks improve navigation and UX; they do not replace backend authorization. APIs must enforce their own permissions.
-- The Express host provides same-origin proxy support and session/CSRF endpoints for configured flows. Review `server.ts` before changing cookie, CSRF, TLS, or proxy behavior.
+- The Express host provides same-origin proxy support and Bearer forwarding for configured flows. Printer requests are verified with the configured Identity Server userinfo endpoint; review `server.ts` and `server/printerAuthorization.ts` before changing authentication, TLS, or proxy behavior.
 
 ## ⚡ Data loading and caching
 

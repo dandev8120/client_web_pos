@@ -1,8 +1,8 @@
+import { copyToClipboard } from '../utils/clipboard';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Navigate } from 'react-router-dom';
 import { Card, Typography, Switch, Table, Input, Checkbox, Button, App, Row, Col, Tabs, Space, Divider, Alert, Tooltip, Badge, Modal, Form, Select, Dropdown } from 'antd';
-import { SaveOutlined, ReloadOutlined, EyeOutlined, InfoCircleOutlined, SafetyCertificateOutlined, BuildOutlined, UserOutlined, SettingOutlined, PlusOutlined, DeleteOutlined, CodeOutlined, CopyOutlined, UpOutlined, DownOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, ShopOutlined, HomeOutlined, FileTextOutlined } from '@ant-design/icons';
-import { motion } from 'motion/react';
+import { SaveOutlined, ReloadOutlined, EyeOutlined, InfoCircleOutlined, BuildOutlined, UserOutlined, SettingOutlined, PlusOutlined, DeleteOutlined, CodeOutlined, CopyOutlined, UpOutlined, DownOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, ShopOutlined, HomeOutlined, FileTextOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import PageContainer from '../components/PageContainer';
 import { errorPath } from './error/ErrorPages';
@@ -535,9 +535,9 @@ export default function VatConfig() {
 
   const renderTypePanel = (typeKey: string) => {
     const typeConfig = getType(typeKey);
-    if (!typeConfig) return <Alert type="warning" showIcon message={t('vat_config_type_not_found')} />;
+    if (!typeConfig) return <Alert type="warning" showIcon title={t('vat_config_type_not_found')} />;
     if (!canViewType(typeKey)) {
-      return <Alert type="info" showIcon message={t('vat_config_no_permission_view_type', { typeKey })} className="rounded-lg text-xs" />;
+      return <Alert type="info" showIcon title={t('vat_config_no_permission_view_type', { typeKey })} className="rounded-lg text-xs" />;
     }
     const typeIndex = (config.types || []).findIndex(x => x.type === typeKey);
     const activeLabel = typeDisplayName(typeConfig);
@@ -811,8 +811,7 @@ export default function VatConfig() {
                         icon={<CopyOutlined className="text-slate-300 text-xs" />}
                         onClick={(e) => {
                           e.stopPropagation();
-                          navigator.clipboard.writeText(JSON.stringify(config, null, 2));
-                          message.success(t('vat_config_jsonb_copied'));
+                          void copyToClipboard(JSON.stringify(config, null, 2), t('vat_config_jsonb_copied'));
                         }}
                         className="text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-mono border border-slate-700/80 rounded px-2"
                       >
@@ -878,7 +877,7 @@ export default function VatConfig() {
                       {(!activeType?.enabled) ? (
                         <Alert
                           type="warning"
-                          message={previewLang === 'en' ? t('vat_config_preview_disabled') : t('vat_config_preview_disabled')}
+                          title={t('vat_config_preview_disabled')}
                           description={previewLang === 'en' ? t('vat_config_preview_disabled_desc_en') : t('vat_config_preview_disabled_desc_vi')}
                           className="rounded-lg text-xs"
                         />
@@ -946,7 +945,7 @@ export default function VatConfig() {
               )}
             </Card>
             ) : (
-              <Alert type="info" showIcon message={t('vat_config_no_permission_preview')} className="sticky top-6 rounded-xl" />
+              <Alert type="info" showIcon title={t('vat_config_no_permission_preview')} className="sticky top-6 rounded-xl" />
             )}
           </div>
         </Col>

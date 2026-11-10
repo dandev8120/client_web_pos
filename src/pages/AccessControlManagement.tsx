@@ -8,9 +8,7 @@ import {
   Row,
   Col,
   App,
-  Button,
   Segmented,
-  Input,
 } from 'antd';
 import {
   SafetyCertificateOutlined,
@@ -45,6 +43,7 @@ import {
   SYSTEM_ACCESS_CONTROL_CREATE_ROLE,
   SYSTEM_ACCESS_CONTROL_EDIT_ROLE,
   SYSTEM_ACCESS_CONTROL_DELETE_ROLE,
+  SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER,
   SYSTEM_ACCESS_CONTROL_SAVE,
   SYSTEM_ACCESS_CONTROL_EDIT_TREE,
   SYSTEM_ACCESS_CONTROL_CREATE_TREE,
@@ -63,14 +62,8 @@ import {
 type FunctionTreeNode = FunctionNodeDto;
 type StoredRole = RoleResponseDto;
 
-const OWNER_ROLES = [
-  'IdentityBitisAdminAdministrator',
-  'SkorubaIdentityAdminAdministrator',
-];
-
-function isOwnerRole(roleCode?: string): boolean {
-  if (!roleCode) return false;
-  return OWNER_ROLES.some(r => r.toLowerCase() === roleCode.toLowerCase());
+function isOwnerRole(role?: string | Pick<RoleResponseDto, 'grantsAll' | 'functionCodes'>): boolean {
+  return typeof role !== 'string' && Boolean(role?.grantsAll || role?.functionCodes?.includes('*'));
 }
 
 function getStoredFunctionTree(): FunctionTreeNode[] {
@@ -248,6 +241,7 @@ export const AccessControlManagement: React.FC = () => {
     SYSTEM_ACCESS_CONTROL_CREATE_ROLE,
     SYSTEM_ACCESS_CONTROL_EDIT_ROLE,
     SYSTEM_ACCESS_CONTROL_DELETE_ROLE,
+    SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER,
     SYSTEM_ACCESS_CONTROL_SAVE,
     SYSTEM_ACCESS_CONTROL_EDIT_TREE,
     SYSTEM_ACCESS_CONTROL_CREATE_TREE,
@@ -359,7 +353,7 @@ export const AccessControlManagement: React.FC = () => {
   const stageRoleFromBe = useCallback(async (roleCode: string) => {
     const detail = await accessControlService.fetchRoleByCode(roleCode);
     const savedCodes = detail?.functionCodes || [];
-    const baseline = (isOwnerRole(detail?.code) || savedCodes.includes('*'))
+    const baseline = (isOwnerRole(detail ?? undefined) || savedCodes.includes('*'))
       ? allTreeKeys
       : savedCodes.filter(code => allTreeKeysSet.has(code) || code === '*');
     setStagedCheckedKeys(baseline.filter(code => code !== '*'));
@@ -464,10 +458,10 @@ export const AccessControlManagement: React.FC = () => {
   // Stats calculation
   const stats = useMemo((): AccessControlStats => {
     const activeRoles = roles.filter(r => r.status === 'active').length;
-    const ownerRoles = roles.filter(r => r.isSystemRole).length;
-    const customRoles = roles.filter(r => !r.isSystemRole).length;
+    const ownerRoles = roles.filter(isOwnerRole).length;
+    const customRoles = roles.filter(r => !isOwnerRole(r)).length;
 
-    const isOwner = isOwnerRole(selectedRoleCode);
+    const isOwner = isOwnerRole(selectedRole);
     const grantedCount = isOwner ? allTreeKeys.length : stagedCheckedKeys.length;
     const totalCount = allTreeKeys.length;
     const grantedRate = totalCount > 0 ? Math.round((grantedCount / totalCount) * 100) : 0;
@@ -792,7 +786,7 @@ export const AccessControlManagement: React.FC = () => {
     }
     // --- Nhánh vai trò (giữ nguyên flow cũ) ---
     if (!selectedRole) return;
-    if (isOwnerRole(selectedRole.code)) {
+    if (isOwnerRole(selectedRole)) {
       message.warning(t('access_control_owner_warning'));
       return;
     }
@@ -860,7 +854,7 @@ export const AccessControlManagement: React.FC = () => {
         return;
       }
       if (!selectedRole) return;
-      if (isOwnerRole(selectedRole.code)) {
+      if (isOwnerRole(selectedRole)) {
         message.warning(t('access_control_owner_cannot_change'));
         return;
       }
@@ -924,7 +918,8 @@ export const AccessControlManagement: React.FC = () => {
 
   const handleDeleteRole = useCallback(
     async (roleCode: string) => {
-      if (isOwnerRole(roleCode)) {
+      const role = roles.find(item => item.code === roleCode);
+      if (role?.isSystemRole || isOwnerRole(role)) {
         message.error(t('access_control_delete_owner_role_warning'));
         return;
       }
@@ -939,7 +934,7 @@ export const AccessControlManagement: React.FC = () => {
         message.success(t('access_control_delete_role_success', { code: roleCode }));
       });
     },
-    [selectedRoleCode, acAccess, runGuarded, loadRolesPage]
+    [roles, selectedRoleCode, acAccess, runGuarded, loadRolesPage]
   );
 
   const handleBulkDeleteRoles = useCallback(
@@ -958,6 +953,29 @@ export const AccessControlManagement: React.FC = () => {
       });
     },
     [acAccess, runGuarded, loadRolesPage, selectedRoleCode]
+  );
+
+  const handleChangeRolesOwner = useCallback(
+    async (promoteRoleCodes: string[], demoteRoleCodes: string[]) => {
+      if (!acAccess[SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER]) {
+        message.error(t('access_control_role_promote_owner_error'));
+        return;
+      }
+      await runGuarded(async () => {
+        const result = await accessControlService.changeRolesOwner(promoteRoleCodes, demoteRoleCodes);
+        await loadRolesPage();
+        const changedCodes = [...(result.promoted?.upgradedRoleCodes ?? []), ...(result.demoted?.downgradedRoleCodes ?? [])];
+        if (selectedRoleCode && changedCodes.includes(selectedRoleCode)) {
+          await stageRoleFromBe(selectedRoleCode);
+        }
+        if (changedCodes.length > 0) {
+          message.success(t('access_control_roles_owner_change_success', { promoted: result.promoted?.upgradedRoleCodes.length ?? 0, demoted: result.demoted?.downgradedRoleCodes.length ?? 0 }));
+        } else {
+          message.info(t('access_control_roles_owner_change_noop'));
+        }
+      });
+    },
+    [acAccess, t, runGuarded, loadRolesPage, selectedRoleCode, stageRoleFromBe]
   );
 
   // Function Node CRUD Handlers
@@ -1072,10 +1090,8 @@ export const AccessControlManagement: React.FC = () => {
       return;
     }
     await runGuarded(async () => {
-      await accessControlService.updateFunctionNode(node.functionCode, {
-        status: willBeActive ? 1 : 0,
-      });
-      const refreshed = await accessControlService.fetchFunctionTree();
+      await accessControlService.toggleFunctionNodeStatus(node.functionCode, willBeActive ? 1 : 0);
+      const refreshed = accessControlService.getFunctionTree();
       setFunctionTree(refreshed);
       const activeCodes = new Set<string>();
       const collectActive = (nodes: FunctionNodeDto[]) => {
@@ -1094,6 +1110,30 @@ export const AccessControlManagement: React.FC = () => {
       }));
     });
   }, [acAccess, runGuarded]);
+
+  const handleReorderFunctionNodes = useCallback(async (sourceCode: string, targetCode: string) => {
+    if (!acAccess[SYSTEM_ACCESS_CONTROL_EDIT_TREE]) {
+      message.error(t('access_control_edit_tree_no_permission'));
+      return;
+    }
+    await runGuarded(async () => {
+      try {
+        await accessControlService.reorderFunctionNodes(sourceCode, targetCode);
+        setFunctionTree(accessControlService.getFunctionTree());
+        message.success(t('access_control_tree_reorder_success'));
+      } catch (error) {
+        // If the server returns an empty/failed tree during recovery, keep the
+        // currently rendered tree instead of replacing it with a blank panel.
+        try {
+          const refreshed = await accessControlService.fetchFunctionTree();
+          if (refreshed.length > 0) setFunctionTree(refreshed);
+        } catch {
+          // Preserve the current tree; runGuarded reports the original error.
+        }
+        throw error;
+      }
+    });
+  }, [acAccess, runGuarded, t]);
 
   // Kẹp trang hiện tại trong tổng số trang server trả để không rơi trang trống.
   const safeRolePage = useMemo(() => {
@@ -1336,6 +1376,7 @@ export const AccessControlManagement: React.FC = () => {
                     }}
                     onDeleteRole={handleDeleteRole}
                     onBulkDeleteRoles={handleBulkDeleteRoles}
+                    onChangeRolesOwner={handleChangeRolesOwner}
                     onRefresh={handleRefresh}
                     onExportRoles={handleExportRoles}
                     isLoading={isLoading}
@@ -1369,7 +1410,7 @@ export const AccessControlManagement: React.FC = () => {
                     functionTree={displayFunctionTree as unknown as FunctionNodeDto[]}
                     stagedCheckedKeys={stagedCheckedKeys}
                     isDirty={isDirty}
-                    isOwner={subjectKind === 'role' && isOwnerRole(selectedRoleCode)}
+                    isOwner={subjectKind === 'role' && isOwnerRole(selectedRole)}
                     language={language}
                     acAccess={subjectKind === 'user' ? { ...acAccess, [SYSTEM_ACCESS_CONTROL_SAVE]: canEditUser } : acAccess}
                     onCheckChange={handleTreeCheckChange}
@@ -1392,6 +1433,7 @@ export const AccessControlManagement: React.FC = () => {
                     }}
                     onDeleteNode={handleDeleteFunctionNode}
                     onToggleNodeStatus={handleToggleNodeStatus}
+                    onReorderNodes={handleReorderFunctionNodes}
                     onRefreshPermissions={() => void handleRefreshPermissions()}
                     onDeleteNodes={handleDeleteFunctionNodes}
                     onExportTree={handleExportFunctionTree}

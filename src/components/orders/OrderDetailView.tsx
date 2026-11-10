@@ -1,6 +1,9 @@
+import { copyToClipboard } from '../../utils/clipboard';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Divider, Tooltip } from 'antd';
-import { motion, AnimatePresence } from 'motion/react';
+import { Button, Divider, Tooltip, theme } from 'antd';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { getBezierPath, Position } from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
 import {
   FileTextOutlined,
   CopyOutlined,
@@ -44,45 +47,6 @@ const WORKFLOW_WIRE_MS = 450;
 // Key toast loading khi chạy thử (dùng để dismiss chắc chắn, không trông chờ update cùng id).
 const WF_TOAST_RUNNING_KEY = 'wf-run';
 const WF_TOAST_DONE_KEY = 'wf-done';
-
-/**
- * Một nửa đoạn dây nối giữa 2 node.
- * Mỗi đoạn dây chia làm 2 nửa: nửa dưới nằm trong hàng của node phía trên,
- * nửa trên nằm trong hàng của node phía dưới. Chia đôi như vậy thì dây vẫn khớp
- * dù các card cao thấp khác nhau (số dòng subItems khác nhau), không cần đo chiều cao.
- * Trong lúc chạy, nửa dây này phủ màu xám lên sợi cáp gradient; khi tín hiệu đi qua
- * thì lớp phủ co dần từ trên xuống để lộ gradient, kèm một hạt sáng chạy theo.
- */
-const WireHalf: React.FC<{
-  position: 'upper' | 'lower';
-  lit: boolean;
-  traveling: boolean;
-}> = ({ position, lit, traveling }) => {
-  const halfSec = WORKFLOW_WIRE_MS / 2000;
-  const delay = position === 'upper' ? halfSec : 0;
-  return (
-    <div
-      className={`absolute left-5 w-[5px] -translate-x-1/2 z-[5] pointer-events-none ${
-        position === 'lower' ? 'top-[calc(50%+20px)] -bottom-3' : '-top-3 bottom-[calc(50%+20px)]'
-      }`}
-    >
-      <motion.div
-        className="absolute inset-0 origin-bottom rounded-full bg-slate-200"
-        initial={{ opacity: 0, scaleY: 1 }}
-        animate={{ opacity: 1, scaleY: lit ? 0 : 1 }}
-        transition={lit ? { duration: halfSec, delay, ease: 'linear' } : { duration: 0.15 }}
-      />
-      {traveling && (
-        <motion.span
-          className="absolute left-1/2 -ml-[5px] w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_10px_3px_rgba(255,255,255,0.95)]"
-          initial={{ top: '0%', opacity: 0 }}
-          animate={{ top: '100%', opacity: 1 }}
-          transition={{ duration: halfSec, delay, ease: 'linear', opacity: { duration: 0, delay } }}
-        />
-      )}
-    </div>
-  );
-};
 
 export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint }) => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -144,6 +108,42 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
   const [workflowRunning, setWorkflowRunning] = useState(false);
   const [workflowFrom, setWorkflowFrom] = useState(1);
   const workflowRunIdRef = useRef(0);
+  const workflowContainerRef = useRef<HTMLDivElement>(null);
+  const [workflowConnections, setWorkflowConnections] = useState<{ segment: number; path: string }[]>([]);
+  const reduceMotion = useReducedMotion();
+  const { token: workflowToken } = theme.useToken();
+
+  useEffect(() => {
+    const container = workflowContainerRef.current;
+    if (!container) return;
+    const nodes = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-workflow-node]'));
+    const pointOf = (node: HTMLElement, bottom: boolean) => {
+      let x = node.offsetWidth / 2;
+      let y = bottom ? node.offsetHeight + 2 : -2;
+      let current: HTMLElement | null = node;
+      while (current && current !== container) {
+        x += current.offsetLeft;
+        y += current.offsetTop;
+        current = current.offsetParent as HTMLElement | null;
+      }
+      return { x, y };
+    };
+    const measure = () => {
+      const next = nodes.slice(0, -1).map((node, index) => {
+        const from = pointOf(node, true);
+        const to = pointOf(nodes[index + 1], false);
+        const [path] = getBezierPath({ sourceX: from.x, sourceY: from.y, targetX: to.x, targetY: to.y, sourcePosition: Position.Bottom, targetPosition: Position.Top });
+        return { segment: Number(node.dataset.workflowNode), path };
+      });
+      setWorkflowConnections(previous => previous.length === next.length && previous.every((item, index) => item.path === next[index].path) ? previous : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    nodes.forEach(node => { if (node.parentElement?.parentElement) observer.observe(node.parentElement.parentElement); });
+    return () => observer.disconnect();
+  }, [collapsedCards.logs, detailAccess[SALES_ORDERS_DETAIL_ACTIVITY_LOGS], order.id]);
+
 
   // Rời trang giữa lúc đang chạy thì dừng vòng lặp, không set state nữa.
   useEffect(() => () => { workflowRunIdRef.current = -1; }, []);
@@ -352,12 +352,12 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div
               className="flex justify-between items-center px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-100 cursor-pointer select-none"
-              onClick={() => toggleCard('invoiceMeta')}
+
             >
-              <div className="flex items-center gap-2">
+              <button className="flex items-center gap-2 flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer" type="button" aria-expanded={!collapsedCards.invoiceMeta} onClick={() => toggleCard('invoiceMeta')}>
                 <FileTextOutlined className="text-blue-600 text-base" />
                 <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">{getFunctionTitleByCode(SALES_ORDERS_DETAIL_INVOICE_INFO, t('od_invoice_info'), lang)}</span>
-              </div>
+              </button>
               <Button
                 type="text"
                 size="small"
@@ -510,12 +510,12 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div
               className="flex justify-between items-center px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-100 cursor-pointer select-none"
-              onClick={() => toggleCard('products')}
+
             >
-              <div className="flex items-center gap-2">
+              <button className="flex items-center gap-2 flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer" type="button" aria-expanded={!collapsedCards.products} onClick={() => toggleCard('products')}>
                 <TableOutlined className="text-blue-600 text-base" />
                 <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">{getFunctionTitleByCode(SALES_ORDERS_DETAIL_PRODUCTS, t('od_products'), lang)}</span>
-              </div>
+              </button>
               <Button
                 type="text"
                 size="small"
@@ -733,12 +733,12 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div
               className="flex justify-between items-center px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-100 cursor-pointer select-none"
-              onClick={() => toggleCard('management')}
+
             >
-              <div className="flex items-center gap-2">
+              <button className="flex items-center gap-2 flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer" type="button" aria-expanded={!collapsedCards.management} onClick={() => toggleCard('management')}>
                 <TeamOutlined className="text-blue-600 text-base" />
                 <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">{getFunctionTitleByCode(SALES_ORDERS_DETAIL_SHIFT_INFO, t('od_shift_info'), lang)}</span>
-              </div>
+              </button>
               <Button
                 type="text"
                 size="small"
@@ -773,12 +773,12 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div
               className="flex justify-between items-center px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-100 cursor-pointer select-none"
-              onClick={() => toggleCard('logs')}
+
             >
-              <div className="flex items-center gap-2">
+              <button className="flex items-center gap-2 flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer" type="button" aria-expanded={!collapsedCards.logs} onClick={() => toggleCard('logs')}>
                 <NodeIndexOutlined className="text-blue-600 text-base" />
                 <span className="font-bold text-slate-800 text-xs uppercase tracking-wider">{getFunctionTitleByCode(SALES_ORDERS_DETAIL_ACTIVITY_LOGS, t('od_activity_logs'), lang)}</span>
-              </div>
+              </button>
               <Button
                 type="text"
                 size="small"
@@ -811,7 +811,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           key: 'receipt',
                           num: 1,
                           title: t('od_wf_1'),
-                          nodeType: 'n8n Webhook Trigger',
+                          nodeType: t('od_wf_order_received'),
                           headerBg: 'bg-[#EA4B35]',
                           badgeText: 'TRIGGER',
                           icon: (
@@ -830,7 +830,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           key: 'payment',
                           num: 2,
                           title: t('od_wf_2'),
-                          nodeType: 'HTTP Request (Payment)',
+                          nodeType: t('od_wf_payment_processing'),
                           headerBg: 'bg-blue-600',
                           badgeText: 'ACTION',
                           icon: (
@@ -851,7 +851,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           key: 'invoice',
                           num: 3,
                           title: t('od_wf_3'),
-                          nodeType: 'E-Invoice API Connector',
+                          nodeType: t('od_wf_invoice_processing'),
                           headerBg: 'bg-purple-600',
                           badgeText: 'ACTION',
                           icon: (
@@ -876,7 +876,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           key: 'billPrinting',
                           num: 4,
                           title: t('od_wf_4'),
-                          nodeType: 'Print Service Queue',
+                          nodeType: t('od_wf_print_processing'),
                           headerBg: 'bg-cyan-600',
                           badgeText: 'ACTION',
                           icon: (
@@ -897,7 +897,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           key: 'sapSync',
                           num: 5,
                           title: t('od_wf_5'),
-                          nodeType: 'SAP Enterprise Node',
+                          nodeType: t('od_wf_stock_processing'),
                           headerBg: (sapSync.status === true || order.sapStatus === 'sync') ? 'bg-emerald-600' : 'bg-rose-600',
                           badgeText: 'INTEGRATION',
                           icon: (
@@ -925,26 +925,26 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                         activeWireSegment === seg;
 
                       return (
-                        <div className="relative max-w-2xl mx-auto py-2">
-                          {/* n8n Connected Cable Line - Starts at Center of Node 1 (top-7 = 28px) and ends at Center of Node 5 (bottom-7 = 28px), aligned at dead-center x=20px */}
-                          <div className="absolute left-[20px] top-[28px] bottom-[28px] w-[5px] -translate-x-1/2 z-0 rounded-full overflow-hidden bg-slate-200 shadow-inner">
-                            {/* n8n Wire Gradient */}
-                            <div className="absolute inset-0 bg-[linear-gradient(to_bottom,#EA4B35,#2563EB,#9333EA,#0891B2,#059669)] opacity-90" />
-
-                            {/* Hạt tín hiệu chạy nền khi nghỉ; lúc test chạy thì nhường cho hạt theo từng đoạn dây */}
-                            {!workflowRunning && (
-                              <motion.div
-                                className="absolute left-0 right-0 h-10 bg-white rounded-full shadow-[0_0_12px_rgba(255,255,255,1)] z-10"
-                                initial={{ top: '-15%' }}
-                                animate={{ top: ['-15%', '115%'] }}
-                                transition={{
-                                  duration: 3.0,
-                                  repeat: Infinity,
-                                  ease: 'easeInOut'
-                                }}
-                              />
-                            )}
-                          </div>
+                        <div ref={workflowContainerRef} className="relative max-w-2xl mx-auto py-2">
+                          <svg className="absolute inset-0 w-full h-full overflow-visible pointer-events-none" aria-hidden="true">
+                            {workflowConnections.map(connection => {
+                              const lit = isSegmentLit(connection.segment);
+                              const traveling = activeWireSegment === connection.segment;
+                              return <g key={connection.segment} className={`react-flow__edge${!workflowRunning || lit ? ' animated' : ''}`}>
+                                <path
+                                  d={connection.path}
+                                  className="react-flow__edge-path"
+                                  style={{
+                                    fill: 'none',
+                                    stroke: lit ? workflowToken.colorPrimary : workflowToken.colorBorder,
+                                    strokeWidth: traveling ? 4 : lit ? 2.5 : 2,
+                                    pointerEvents: 'none',
+                                    animation: reduceMotion ? 'none' : undefined,
+                                  }}
+                                />
+                              </g>;
+                            })}
+                          </svg>
 
                           {/* Render n8n Node Cards Stack */}
                           <div className="space-y-6 relative z-10">
@@ -960,26 +960,13 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                                   transition={{ duration: 0.25 }}
                                   className="relative flex items-center gap-4 group"
                                 >
-                                  {/* Lớp phủ dây: nửa trên (nối với node phía trên) và nửa dưới (nối với node phía dưới) */}
-                                  {workflowRunning && step.num > 1 && (
-                                    <WireHalf
-                                      position="upper"
-                                      lit={isSegmentLit(step.num - 1)}
-                                      traveling={activeWireSegment === step.num - 1}
-                                    />
-                                  )}
-                                  {workflowRunning && step.num < steps.length && (
-                                    <WireHalf
-                                      position="lower"
-                                      lit={isSegmentLit(step.num)}
-                                      traveling={activeWireSegment === step.num}
-                                    />
-                                  )}
-
                                   {/* Left Node Handle Pin & Icon */}
                                   <div className="relative shrink-0 z-20">
                                     <Tooltip title={t('od_wf_run', { n: step.num })} placement="right">
                                       <button
+                                        type="button"
+                                        data-workflow-node={step.num}
+                                        aria-label={t('od_wf_run', { n: step.num })}
                                         onClick={() => void handleRunFromStep(step.num)}
                                         disabled={workflowRunning && !isExecuting}
                                         className={`w-10 h-10 rounded-xl ${step.headerBg} flex items-center justify-center cursor-pointer shadow-md hover:scale-110 active:scale-95 transition-all duration-200 border-2 disabled:opacity-60 disabled:hover:scale-100 disabled:cursor-not-allowed ${isExecuting ? 'border-amber-300 ring-4 ring-amber-200 animate-pulse' : 'border-white'}`}
@@ -1052,9 +1039,9 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div
               className="flex justify-between items-center px-4 sm:px-5 py-3.5 bg-slate-900 text-white cursor-pointer select-none"
-              onClick={() => toggleCard('terminal')}
+
             >
-              <div className="flex items-center gap-2.5">
+              <button className="flex items-center gap-2.5 flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer" type="button" aria-expanded={!collapsedCards.terminal} onClick={() => toggleCard('terminal')}>
                 <div className="flex items-center gap-1.5 mr-1">
                   <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
@@ -1062,7 +1049,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                 </div>
                 <CodeOutlined className="text-emerald-400 text-base" />
                 <span className="font-bold text-slate-100 text-xs uppercase tracking-wider font-mono">{getFunctionTitleByCode(SALES_ORDERS_DETAIL_JSON_DATA, t('od_json_data'), lang)}</span>
-              </div>
+              </button>
               <div className="flex items-center gap-2">
                 <Button
                   size="small"
@@ -1071,8 +1058,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                   onClick={(e) => {
                     e.stopPropagation();
                     const jsonStr = JSON.stringify(detail.rawJsonb || order, null, 2);
-                    navigator.clipboard.writeText(jsonStr);
-                    message.success(t('od_json_copied'));
+                    void copyToClipboard(jsonStr, t('od_json_copied'));
                   }}
                   className="text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-mono border border-slate-700/80 rounded px-2"
                 >

@@ -48,6 +48,7 @@ export interface FunctionNodeDto {
   children?: FunctionNodeDto[];
 }
 
+
 export interface MeAuthorizationResponseDto {
   functionCodes: string[];
   functionTree: FunctionNodeDto[];
@@ -59,6 +60,20 @@ export interface RoleRequestDto {
   name: string;
   description: string;
   functionCodes?: string[];
+}
+
+export interface RoleOwnerUpgradeRequestDto {
+  roleCodes: string[];
+}
+
+export interface RoleOwnerUpgradeResponseDto {
+  upgradedRoleCodes: string[];
+  alreadyOwnerRoleCodes: string[];
+}
+
+export interface RoleOwnerDowngradeResponseDto {
+  downgradedRoleCodes: string[];
+  alreadyRoleRoleCodes: string[];
 }
 
 export interface RoleResponseDto {

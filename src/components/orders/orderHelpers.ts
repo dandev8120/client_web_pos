@@ -6,9 +6,8 @@ import {
   BackendApiResponse,
   BackendFullDetailJson,
   OrderItem,
-  BackendLineItem,
   PaymentSplit,
-  BackendPaymentDetailItem
+  BackendPaymentDetailItem,
 } from './orderTypes';
 
 export function cleanSiteCode(rawSite?: any): string {

@@ -22,10 +22,6 @@ import { ReportFilterBar } from '../components/reports/ReportFilterBar';
 import {
   REPORT_TAB_ORDER,
   ReportTabKey,
-  ReceiptReportPayload,
-  InvoiceReportPayload,
-  PaymentReportPayload,
-  VoucherReportPayload,
   ReceiptReportType,
   InvoiceReportType,
 } from '../dtos/ReportDto';

@@ -1,52 +1,27 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { 
-  Tag, 
-  Space, 
-  Button, 
-  Input, 
-  InputNumber, 
-  Typography, 
-  Tooltip, 
-  Dropdown, 
-  MenuProps, 
-  Form, 
-  Row, 
-  Col, 
-  Select, 
-  DatePicker, 
-  Avatar, 
-  App, 
-  Pagination,
+import { buildOrderSearchParams } from '../components/orders/orderSearchParams';
+import { CollapsibleSection } from '../components/CollapsibleSection';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  Space,
+  Button,
+  Input,
+  Typography,
+  Tooltip,
+  Form,
+  App,
   Divider,
-  Modal,
   Empty,
-  Alert
+  Alert,
 } from 'antd';
-import { 
-  SearchOutlined, 
+import {
+  SearchOutlined,
   ArrowLeftOutlined,
-  EyeOutlined, 
-  DeleteOutlined, 
-  DownloadOutlined, 
-  MoreOutlined,
   ReloadOutlined,
   PlusOutlined,
-  PrinterOutlined,
   BarChartOutlined,
   TableOutlined,
-  UpOutlined,
-  DownOutlined,
-  FilterOutlined,
-  LockOutlined,
-  CopyOutlined,
-  EditOutlined,
-  SyncOutlined,
-  CheckCircleOutlined,
-  FileExcelOutlined,
-  QrcodeOutlined
 } from '@ant-design/icons';
 
-import { motion } from 'motion/react';
 import { useSearchParams, useParams, useNavigate, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
@@ -54,6 +29,8 @@ import dayjs from 'dayjs';
 import PageContainer from '../components/PageContainer';
 import { errorPath } from './error/ErrorPages';
 import { SmartTable } from '../components/SmartTable';
+import { TablePageSizeControl } from '../components/TablePageSizeControl';
+import type { TableProps } from 'antd';
 import { getFunctionTitleByCode } from '../utils/accessControlPresets';
 import { useFunctionAccessSet } from '../components/FunctionGate';
 import { accessControlService } from '../services/accessControlService';
@@ -74,10 +51,8 @@ import { API_CONFIG } from '../api/config';
 
 // Import Modular Components & Types
 import { DataType, OrderStats } from '../components/orders/orderTypes';
-import { initialDataSource, getOrderDetailFull, mapBackendOrderToDataType, OrderMapper, sampleBackendJsonbOrder, formatOrderRowToText, parseDiscountCodesToLines, parsePaymentDetails, cleanSiteCode } from '../components/orders/orderHelpers';
-import { StatusIndicator } from '../components/orders/StatusIndicator';
+import { initialDataSource, getOrderDetailFull, OrderMapper, parsePaymentDetails, cleanSiteCode } from '../components/orders/orderHelpers';
 import { OrderStatsOverview } from '../components/orders/OrderStatsOverview';
-import { OrderMobileCard } from '../components/orders/OrderMobileCard';
 import { OrderFilterBar } from '../components/orders/OrderFilterBar';
 import { useOrderColumns } from '../components/orders/useOrderColumns';
 import { message } from '../services/toastMessage';
@@ -92,49 +67,9 @@ const OrderDetailView = React.lazy(() =>
 );
 
 const { Text } = Typography;
+const EMPTY_ORDERS: DataType[] = [];
 
-const CollapsibleSection: React.FC<{
-  title: string;
-  icon: React.ReactNode;
-  isOpen: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-  extra?: React.ReactNode;
-  keepMounted?: boolean;
-}> = ({ title, icon, isOpen, onToggle, children, extra, keepMounted = false }) => {
-  return (
-    <div className="bg-white rounded-xl border border-slate-100 shadow-sm mb-4 transition-all duration-200 hover:border-slate-200">
-      <div 
-        className="flex justify-between items-center px-4 py-3 cursor-pointer bg-slate-50/50 select-none rounded-t-xl"
-        onClick={onToggle}
-      >
-        <Space size={10} className="flex-1">
-          <Tooltip title={title} placement="right">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-base hover:bg-blue-100 transition-colors">
-              {icon}
-            </div>
-          </Tooltip>
-          <span className="font-bold text-slate-800 text-xs sm:text-sm">{title}</span>
-        </Space>
-        <Space size={12} onClick={(e) => e.stopPropagation()}>
-          {extra}
-          <Button 
-            type="text" 
-            size="small" 
-            icon={isOpen ? <UpOutlined /> : <DownOutlined />} 
-            onClick={onToggle}
-            className="text-slate-400 hover:text-slate-600"
-          />
-        </Space>
-      </div>
-      {(isOpen || keepMounted) && (
-        <div hidden={!isOpen} className="px-4 sm:px-5 py-4 border-t border-slate-100 bg-white rounded-b-xl">
-          {children}
-        </div>
-      )}
-    </div>
-  );
-};
+
 
 export const Orders: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -313,30 +248,20 @@ const ordersUiAccess = useFunctionAccessSet([
 
   // POST Search states
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  // Đã từng search xong 1 lần → các lần sau giữ bảng cũ + spinner, không blank skeleton
-  const [hasSearched, setHasSearched] = useState<boolean>(false);
   const [postSearchResults, setPostSearchResults] = useState<DataType[]>([]);
   const [postTotalCount, setPostTotalCount] = useState<number>(0);
   const [postPayloadUsed, setPostPayloadUsed] = useState<OrderSearchPayloadDto | null>(null);
   const [postSearchSignatureUsed, setPostSearchSignatureUsed] = useState<string>('');
 
-  // Custom flexible Page Size input state
-  const [customPageSizeInput, setCustomPageSizeInput] = useState<number | null>(pageSize);
 
-  useEffect(() => {
-    setCustomPageSizeInput(pageSize);
-  }, [pageSize]);
-
-  const handleApplyCustomPageSize = () => {
-    if (customPageSizeInput && customPageSizeInput > 0) {
-      setSearchParams(prev => {
-        const next = new URLSearchParams(prev);
-        next.set('page', '1');
-        next.set('pageSize', customPageSizeInput.toString());
-        return next;
-      });
-    }
-  };
+  const handleApplyCustomPageSize = useCallback((size: number) => {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.set('page', '1');
+      next.set('pageSize', size.toString());
+      return next;
+    });
+  }, [setSearchParams]);
 
   // URL State Synchronization: URL is Single Source of Truth
   useEffect(() => {
@@ -469,7 +394,6 @@ const ordersUiAccess = useFunctionAccessSet([
           setPostTotalCount(res.total);
           setPostPayloadUsed(res.payload);
           setPostSearchSignatureUsed(requestSignature);
-          setHasSearched(true);
           setIsLoading(false);
         }
       })
@@ -480,7 +404,6 @@ const ordersUiAccess = useFunctionAccessSet([
           setPostSearchResults([]);
           setPostTotalCount(0);
           setPostSearchSignatureUsed('');
-          setHasSearched(true);
           setIsLoading(false);
         }
       });
@@ -590,11 +513,11 @@ const ordersUiAccess = useFunctionAccessSet([
     };
   }, [siteParam, receiptParam, forceRefreshParam]);
 
-  const handleOpenDetail = (record: DataType) => {
+  const handleOpenDetail = useCallback((record: DataType) => {
     const site = cleanSiteCode(record.storeId || (record as any).siteCode);
     const receipt = record.id || (record as any).receiptNumber || '';
     navigate(`/sales/orders/detail/${encodeURIComponent(site)}/${encodeURIComponent(receipt)}?forceRefresh=false`);
-  };
+  }, [navigate]);
 
   const handleCloseDetail = () => {
     if (window.history.length > 2) {
@@ -609,59 +532,7 @@ const ordersUiAccess = useFunctionAccessSet([
     setIsSearchOpen(true);
     const rawForm = values || form.getFieldsValue();
 
-    const params: Record<string, string> = {
-      page: '1',
-      pageSize: (searchParams.get('pageSize') || '10')
-    };
-
-    const isValValid = (v: any) => v !== undefined && v !== null && String(v).trim() !== '';
-
-    if (rawForm.keyword && rawForm.keyword.trim() !== '') params.keyword = rawForm.keyword.trim();
-    if (rawForm.maSites && (Array.isArray(rawForm.maSites) ? rawForm.maSites.length > 0 : String(rawForm.maSites).trim() !== '')) {
-      params.maSites = Array.isArray(rawForm.maSites) ? rawForm.maSites.join(',') : rawForm.maSites;
-    }
-    if (rawForm.soCTus && (Array.isArray(rawForm.soCTus) ? rawForm.soCTus.length > 0 : String(rawForm.soCTus).trim() !== '')) {
-      params.soCTus = Array.isArray(rawForm.soCTus) ? rawForm.soCTus.join(',') : rawForm.soCTus;
-    }
-    if (rawForm.maKH && rawForm.maKH.trim() !== '') params.maKH = rawForm.maKH.trim();
-    if (rawForm.dateRange && rawForm.dateRange.length === 2 && rawForm.dateRange[0] && rawForm.dateRange[1]) {
-      params.fromDate = rawForm.dateRange[0].format('YYYY-MM-DD');
-      params.toDate = rawForm.dateRange[1].format('YYYY-MM-DD');
-    }
-    if (rawForm.dienThoai && rawForm.dienThoai.trim() !== '') params.dienThoai = rawForm.dienThoai.trim();
-    if (rawForm.maHH && (Array.isArray(rawForm.maHH) ? rawForm.maHH.length > 0 : String(rawForm.maHH).trim() !== '')) {
-      params.maHH = Array.isArray(rawForm.maHH) ? rawForm.maHH.join(',') : rawForm.maHH.trim();
-    }
-    if (rawForm.maBC && (Array.isArray(rawForm.maBC) ? rawForm.maBC.length > 0 : String(rawForm.maBC).trim() !== '')) {
-      params.maBC = Array.isArray(rawForm.maBC) ? rawForm.maBC.join(',') : rawForm.maBC.trim();
-    }
-    if (rawForm.loaiCK && rawForm.loaiCK.trim() !== '') params.loaiCK = rawForm.loaiCK;
-
-    if (isValValid(rawForm.thucThuMin)) params.thucThuMin = rawForm.thucThuMin.toString();
-    if (isValValid(rawForm.thucThuMax)) params.thucThuMax = rawForm.thucThuMax.toString();
-    if (isValValid(rawForm.tienTheMin)) params.tienTheMin = rawForm.tienTheMin.toString();
-    if (isValValid(rawForm.tienPhieuMin)) params.tienPhieuMin = rawForm.tienPhieuMin.toString();
-    if (isValValid(rawForm.chietKhauMin)) params.chietKhauMin = rawForm.chietKhauMin.toString();
-    if (isValValid(rawForm.chietKhauMax)) params.chietKhauMax = rawForm.chietKhauMax.toString();
-    if (rawForm.paymentKeyword && (Array.isArray(rawForm.paymentKeyword) ? rawForm.paymentKeyword.length > 0 : String(rawForm.paymentKeyword).trim() !== '')) {
-      params.paymentKeyword = Array.isArray(rawForm.paymentKeyword)
-        ? rawForm.paymentKeyword.filter(Boolean).join(',')
-        : rawForm.paymentKeyword.trim();
-    }
-    if (rawForm.invoiceKeyword && (Array.isArray(rawForm.invoiceKeyword) ? rawForm.invoiceKeyword.length > 0 : String(rawForm.invoiceKeyword).trim() !== '')) {
-      params.invoiceKeyword = Array.isArray(rawForm.invoiceKeyword)
-        ? rawForm.invoiceKeyword.filter(Boolean).join(',')
-        : rawForm.invoiceKeyword.trim();
-    }
-    // Select tags đơn (maxCount=1): value là mảng 1 phần tử, bóc ra rồi mới gửi
-    const singleValue = (v: any) => (Array.isArray(v) ? v[0] : v);
-    const maLHValue = singleValue(rawForm.maLH);
-    const maVVValue = singleValue(rawForm.maVV);
-    const maNVValue = singleValue(rawForm.maNV);
-    if (maLHValue && String(maLHValue).trim() !== '') params.maLH = String(maLHValue).trim();
-    if (maVVValue && String(maVVValue).trim() !== '') params.maVV = String(maVVValue).trim();
-    if (maNVValue && String(maNVValue).trim() !== '') params.maNV = String(maNVValue).trim();
-    if (rawForm.mst && rawForm.mst.trim() !== '') params.mst = rawForm.mst.trim();
+    const params = buildOrderSearchParams(rawForm, searchParams.get('pageSize') || '10');
 
     setSearchParams(params);
   };
@@ -746,90 +617,73 @@ const ordersUiAccess = useFunctionAccessSet([
     handleOpenDetail,
     modal,
     i18n,
+    i18n.language,
     handlePreviewVat,
   ]);
 
   // Table Statistics calculation (derived strictly from current page table data)
   const tableStats: OrderStats = useMemo(() => {
-    const statsData = (hasQueryParameters ? postSearchResults : []).filter(Boolean);
-    const totalOrders = statsData.length;
-
-    // 1. Total orders with invoice
-    const totalWithInvoice = statsData.filter(curr => 
-      curr && curr.invoiceNo && curr.invoiceNo !== 'Chưa xuất' && curr.invoiceNo.trim() !== ''
-    ).length;
-    const invoiceRate = totalOrders > 0 ? Math.round((totalWithInvoice / totalOrders) * 100) : 0;
-
-    // 2. Payment Methods Breakdown (Voucher, Tiền mặt, QR, ATM/CK)
-    // Only counted if transactionStatus = SUCCESS
+    const statsData = hasQueryParameters ? postSearchResults : EMPTY_ORDERS;
+    let totalOrders = 0;
+    let totalWithInvoice = 0;
     let totalCashOrders = 0;
     let totalAtmCkOrders = 0;
     let totalQrOrders = 0;
     let totalVoucherOrders = 0;
+    let totalAmount = 0;
+    let totalQuantity = 0;
+    let totalDiscounts = 0;
+    let discountedOrdersCount = 0;
+    let syncedCount = 0;
+    let pendingSapCount = 0;
 
-    statsData.forEach(curr => {
-      if (!curr) return;
+    // Derive all card totals in one pass over the currently displayed page.
+    for (const curr of statsData) {
+      if (!curr) continue;
+      totalOrders++;
+      if (curr.invoiceNo && curr.invoiceNo !== 'Chưa xuất' && curr.invoiceNo.trim() !== '') totalWithInvoice++;
+      totalAmount += curr.total || 0;
+      totalQuantity += curr.quantity || 0;
+
+      const discount = curr.totalDiscount !== undefined && curr.totalDiscount !== null
+        ? curr.totalDiscount
+        : (curr.lineDiscount ?? curr.discount ?? 0);
+      if (typeof discount === 'number' && !Number.isNaN(discount)) totalDiscounts += discount;
+      if (discount > 0 || (curr.discountsList && curr.discountsList.length > 0) || (curr.promotion && curr.promotion !== 'Không')) {
+        discountedOrdersCount++;
+      }
+
+      const isSynced = curr.sapStatus === 'sync' || curr.sapStatus === 1 || curr.sapStatus === true;
+      if (isSynced) syncedCount++; else pendingSapCount++;
+
       const pay = parsePaymentDetails(curr);
       const pm = normalizeStatsText(pay.paymentMethod || (curr as any).paymentMethod || (curr.rawJsonb?.paymentMethod) || (curr.rawJsonb?.payment?.paymentMethod));
       const st = normalizeStatsText(pay.transactionStatus || (curr as any).transactionStatus || (curr as any).paymentStatus || (curr.rawJsonb?.transactionStatus) || (curr.rawJsonb?.payment?.transactionStatus));
 
-      // Check transactionStatus = SUCCESS
       const isSuccess = st === 'SUCCESS' || st.includes('SUCCESS') || (!st && curr.status !== 'cancelled');
-      if (!isSuccess) return;
-
-      const pmParts = pm.split('/').map((p: string) => p.trim());
-
-      for (const part of pmParts) {
-        if (part === 'TM') {
-          totalCashOrders++;
-        } else if (part === 'VOUCHER') {
-          totalVoucherOrders++;
-        } else if (part === 'CK' || part === 'ATM') {
-          totalAtmCkOrders++;
-        } else if (
-          part.includes('QR') || part.includes('ZALOPAY') || part.includes('VNPAY') ||
-          (curr.qrTransactionId && curr.qrTransactionId !== 'N/A')
-        ) {
-          totalQrOrders++;
-        } else {
-          totalCashOrders++; // fallback
+      if (isSuccess) {
+        for (const part of pm.split('/')) {
+          const method = part.trim();
+          if (method === 'TM') totalCashOrders++;
+          else if (method === 'VOUCHER') totalVoucherOrders++;
+          else if (method === 'CK' || method === 'ATM') totalAtmCkOrders++;
+          else if (
+            method.includes('QR') || method.includes('ZALOPAY') || method.includes('VNPAY') ||
+            (curr.qrTransactionId && curr.qrTransactionId !== 'N/A')
+          ) totalQrOrders++;
+          else totalCashOrders++;
         }
       }
-    });
+    }
 
+    const invoiceRate = totalOrders > 0 ? Math.round((totalWithInvoice / totalOrders) * 100) : 0;
     const qrRate = totalOrders > 0 ? Math.round((totalQrOrders / totalOrders) * 100) : 0;
     const cashRate = totalOrders > 0 ? Math.round((totalCashOrders / totalOrders) * 100) : 0;
     const atmCkRate = totalOrders > 0 ? Math.round((totalAtmCkOrders / totalOrders) * 100) : 0;
     const voucherRate = totalOrders > 0 ? Math.round((totalVoucherOrders / totalOrders) * 100) : 0;
 
-    // 3. Total Amount & Average Order Value
-    const totalAmount = statsData.reduce((acc, curr) => acc + (curr?.total || 0), 0);
     const avgOrderValue = totalOrders > 0 ? Math.round(totalAmount / totalOrders) : 0;
-
-    // 4. Total Quantity
-    const totalQuantity = statsData.reduce((acc, curr) => acc + (curr?.quantity || 0), 0);
-
-    // 5. Total Discounts & Discounted Orders count (Exact match with "Chiết khấu" table column)
-    const totalDiscounts = statsData.reduce((acc, curr) => {
-      if (!curr) return acc;
-      const val = curr.totalDiscount !== undefined && curr.totalDiscount !== null
-        ? curr.totalDiscount
-        : (curr.lineDiscount ?? curr.discount ?? 0);
-      return acc + (typeof val === 'number' && !isNaN(val) ? val : 0);
-    }, 0);
-
-    const discountedOrdersCount = statsData.filter(curr => {
-      if (!curr) return false;
-      const val = curr.totalDiscount !== undefined && curr.totalDiscount !== null
-        ? curr.totalDiscount
-        : (curr.lineDiscount ?? curr.discount ?? 0);
-      return val > 0 || (curr.discountsList && curr.discountsList.length > 0) || (curr.promotion && curr.promotion !== 'Không');
-    }).length;
-
-    // 6. SAP Sync Status
-    const syncedCount = statsData.filter(curr => curr && (curr.sapStatus === 'sync' || curr.sapStatus === 1 || curr.sapStatus === true)).length;
     const syncRate = totalOrders > 0 ? Math.round((syncedCount / totalOrders) * 100) : 0;
-    const pendingSapCount = statsData.filter(curr => curr && (curr.sapStatus !== 'sync' && curr.sapStatus !== 1 && curr.sapStatus !== true)).length;
     const pendingSapRate = totalOrders > 0 ? Math.round((pendingSapCount / totalOrders) * 100) : 0;
 
     return {
@@ -854,10 +708,15 @@ const ordersUiAccess = useFunctionAccessSet([
       pendingSapRate,
       syncRate,
     };
-  }, [hasQueryParameters, postSearchResults, postTotalCount]);
+  }, [hasQueryParameters, postSearchResults]);
+
+  const hiddenOrderStatsCards = useMemo(() => [
+    SALES_ORDERS_STATS_TOTAL, SALES_ORDERS_STATS_SAP,
+    SALES_ORDERS_STATS_PRODUCTS, SALES_ORDERS_STATS_DISCOUNTS,
+  ].filter(code => !ordersUiAccess[code]), [ordersUiAccess]);
 
   const isLargeResultSet = postSearchResults.length > 50;
-  const useVirtualTable = isLargeResultSet && !isMobile;
+  const useVirtualTable = isLargeResultSet;
   const tableScrollX = 2600;
   const tableTargetRows = Math.min(Math.max(pageSize, 10), 12);
   // Virtual table bắt buộc scroll.y là number (chuỗi clamp() sẽ warning và tắt virtual).
@@ -871,9 +730,38 @@ const ordersUiAccess = useFunctionAccessSet([
   const tableScrollY = isLargeResultSet
     ? Math.min(1180, Math.max(720, viewportH - 220))
     : `clamp(720px, calc(100vh - 220px), ${tableTargetRows * 112}px)`;
-  const tableDataSource = postSearchSignatureUsed === dataSearchSignature
-    ? postSearchResults
-    : [];
+  const tableDataSource = postSearchSignatureUsed === dataSearchSignature ? postSearchResults : EMPTY_ORDERS;
+
+  const tableRowSelection = useMemo<TableProps<DataType>['rowSelection']>(() => ({
+    selectedRowKeys,
+    onChange: setSelectedRowKeys,
+    columnWidth: 48,
+    fixed: true,
+  }), [selectedRowKeys]);
+  const tableScroll = useMemo(() => ({ x: tableScrollX, y: tableScrollY }), [tableScrollX, tableScrollY]);
+  const tablePagination = useMemo<NonNullable<Exclude<TableProps<DataType>['pagination'], false>>>(() => ({
+    placement: isMobile ? ['bottomCenter'] : ['bottomEnd'],
+    current: page,
+    pageSize: pageSize,
+    total: postTotalCount,
+    showSizeChanger: !isMobile,
+    showQuickJumper: !isMobile,
+    pageSizeOptions: Array.from(new Set(['25', '50', '75', '100', pageSize.toString()])).sort((a, b) => Number(a) - Number(b)),
+    showTotal: (total, range) => (
+      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-slate-600 text-xs py-1 max-w-full">
+        <span className="whitespace-nowrap">{t('ord_showing')} <b className="text-slate-800">{range[0]}-{range[1]}</b> / <b className="text-slate-800">{total}</b> {t('ord_range_orders')}</span>
+        <TablePageSizeControl pageSize={pageSize} onApply={handleApplyCustomPageSize} />
+      </div>
+    ),
+    onChange: (p, ps) => {
+      setSearchParams(prev => {
+        const next = new URLSearchParams(prev);
+        next.set('page', ps !== pageSize ? '1' : p.toString());
+        next.set('pageSize', ps.toString());
+        return next;
+      });
+    }
+  }), [page, pageSize, postTotalCount, isMobile, t, handleApplyCustomPageSize, setSearchParams]);
 
   const orderIdOptions = useMemo(() => {
     return Array.from(new Set((dataSource || []).filter(Boolean).map(d => d?.id).filter(Boolean))).map(id => ({ value: id, label: id }));
@@ -912,77 +800,28 @@ const ordersUiAccess = useFunctionAccessSet([
         </Space>
       </div>
 
-      {/* Search API results display table.
-          Lần đầu chưa có data → skeleton; đã có data → giữ bảng + spinner table. */}
+      {/* Giữ bảng mounted, dùng spinner cho mọi lần tìm kiếm. */}
       <div className="space-y-3">
-        {isLoading && !hasSearched ? (
-          <DataSectionSkeleton rows={Math.min(tableTargetRows, 10)} titleKey="orders_loading_title" />
-        ) : (
         <div className="overflow-hidden border border-slate-200/80 rounded-xl bg-white">
           <SmartTable
+            immutableRows
+            rowHoverable={false}
+            className="smart-table-css-hover"
             loading={isLoading}
-            rowSelection={{
-              selectedRowKeys,
-              onChange: setSelectedRowKeys,
-              columnWidth: 48,
-              fixed: true,
-            }}
+            rowSelection={tableRowSelection}
             selectedRowKeys={selectedRowKeys}
             rowDraggable={false}
             rowKey="key"
             columns={columns as any}
             dataSource={tableDataSource}
-            scroll={{ x: tableScrollX, y: tableScrollY }}
+            scroll={tableScroll}
             sticky
             tableLayout="fixed"
             virtual={useVirtualTable}
             responsiveExpanded={isMobile}
-            pagination={{
-              placement: isMobile ? ['bottomCenter'] : ['bottomEnd'],
-              current: page,
-              pageSize: pageSize,
-              total: postTotalCount,
-              showSizeChanger: !isMobile,
-              showQuickJumper: !isMobile,
-              pageSizeOptions: Array.from(new Set(['25', '50', '75', '100', pageSize.toString()])).sort((a, b) => Number(a) - Number(b)),
-              showTotal: (total, range) => (
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-slate-600 text-xs py-1 max-w-full">
-                  <span className="whitespace-nowrap">{t('ord_showing')} <b className="text-slate-800">{range[0]}-{range[1]}</b> / <b className="text-slate-800">{total}</b> {t('ord_range_orders')}</span>
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 sm:ml-2 bg-slate-100/90 px-2 py-1 rounded-md border border-slate-200/80 max-w-full">
-                    <span className="text-slate-600 font-medium whitespace-nowrap">{t('ord_rows')}</span>
-                    <InputNumber
-                      min={1}
-                      max={10000}
-                      size="small"
-                      placeholder="1000..."
-                      value={customPageSizeInput}
-                      onChange={(val) => setCustomPageSizeInput(val)}
-                      onPressEnter={handleApplyCustomPageSize}
-                      className="w-16 sm:w-20 font-mono text-xs"
-                    />
-                    <Button 
-                      type="primary" 
-                      size="small" 
-                      onClick={handleApplyCustomPageSize}
-                      className="text-xs px-2 sm:px-2.5 h-6 bg-blue-600 hover:bg-blue-700"
-                    >
-                      {t('ord_apply')}
-                    </Button>
-                  </div>
-                </div>
-              ),
-              onChange: (p, ps) => {
-                setSearchParams(prev => {
-                  const next = new URLSearchParams(prev);
-                  next.set('page', ps !== pageSize ? '1' : p.toString());
-                  next.set('pageSize', ps.toString());
-                  return next;
-                });
-              }
-            }}
+            pagination={tablePagination}
           />
         </div>
-        )}
       </div>
     </div>
   );
@@ -1026,7 +865,7 @@ const ordersUiAccess = useFunctionAccessSet([
                   <Alert
                     type={detailElapsedSeconds >= 10 ? "warning" : "info"}
                     showIcon
-                    message={
+                    title={
                       detailElapsedSeconds >= 10
                         ? t('ord_slow_a')
                         : t('ord_slow_b')
@@ -1047,12 +886,16 @@ const ordersUiAccess = useFunctionAccessSet([
               }} 
             />
 
-            <PrintInvoiceModal 
-              open={isPrintModalOpen} 
-              onClose={() => setIsPrintModalOpen(false)} 
-              order={printOrder} 
-              detail={printOrder ? getOrderDetailFull(printOrder) : null} 
-            />
+            {isPrintModalOpen && printOrder && (
+              <React.Suspense fallback={null}>
+                <PrintInvoiceModal 
+                  open={isPrintModalOpen} 
+                  onClose={() => setIsPrintModalOpen(false)} 
+                  order={printOrder} 
+                  detail={getOrderDetailFull(printOrder)} 
+                />
+              </React.Suspense>
+            )}
           </>
         ) : (
           <div className="p-12 text-center bg-white rounded-xl shadow-sm border border-slate-200 my-4 flex flex-col items-center justify-center gap-4">
@@ -1111,10 +954,7 @@ const ordersUiAccess = useFunctionAccessSet([
         >
           <OrderStatsOverview
             stats={tableStats}
-            hiddenCards={[
-              SALES_ORDERS_STATS_TOTAL, SALES_ORDERS_STATS_SAP,
-              SALES_ORDERS_STATS_PRODUCTS, SALES_ORDERS_STATS_DISCOUNTS,
-            ].filter(code => !ordersUiAccess[code])}
+            hiddenCards={hiddenOrderStatsCards}
           />
         </CollapsibleSection>
         )}
@@ -1166,39 +1006,45 @@ const ordersUiAccess = useFunctionAccessSet([
         )}
       </div>
 
-      <PrintInvoiceModal 
-        open={isPrintModalOpen} 
-        onClose={() => setIsPrintModalOpen(false)} 
-        order={printOrder} 
-        detail={printOrder ? getOrderDetailFull(printOrder) : null} 
-      />
+      {isPrintModalOpen && printOrder && (
+        <React.Suspense fallback={null}>
+          <PrintInvoiceModal 
+            open={isPrintModalOpen} 
+            onClose={() => setIsPrintModalOpen(false)} 
+            order={printOrder} 
+            detail={getOrderDetailFull(printOrder)} 
+          />
+        </React.Suspense>
+      )}
 
       <React.Suspense fallback={null}>
-        <PdfPreviewModal
-          open={isVatPreviewOpen}
-          blob={vatPreviewBlob}
-          fileName={vatPreviewFileName}
-          canDownload={!!ordersUiAccess[SALES_ORDERS_TABLE_DOWNLOAD_VAT]}
-          onClose={() => {
-            setIsVatPreviewOpen(false);
-            setVatPreviewBlob(null);
-          }}
-          onDownload={() => {
-            if (!ordersUiAccess[SALES_ORDERS_TABLE_DOWNLOAD_VAT]) {
-              message.error(t('otm_no_perm'));
-              return;
-            }
-            if (!vatPreviewBlob) return;
-            const url = window.URL.createObjectURL(vatPreviewBlob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = vatPreviewFileName;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.URL.revokeObjectURL(url);
-          }}
-        />
+        {isVatPreviewOpen && (
+          <PdfPreviewModal
+            open={isVatPreviewOpen}
+            blob={vatPreviewBlob}
+            fileName={vatPreviewFileName}
+            canDownload={!!ordersUiAccess[SALES_ORDERS_TABLE_DOWNLOAD_VAT]}
+            onClose={() => {
+              setIsVatPreviewOpen(false);
+              setVatPreviewBlob(null);
+            }}
+            onDownload={() => {
+              if (!ordersUiAccess[SALES_ORDERS_TABLE_DOWNLOAD_VAT]) {
+                message.error(t('otm_no_perm'));
+                return;
+              }
+              if (!vatPreviewBlob) return;
+              const url = window.URL.createObjectURL(vatPreviewBlob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = vatPreviewFileName;
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+              window.URL.revokeObjectURL(url);
+            }}
+          />
+        )}
       </React.Suspense>
     </PageContainer>
   );

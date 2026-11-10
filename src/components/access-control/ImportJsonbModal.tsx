@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Modal, Input, Button, Space, Alert, Typography, Radio } from 'antd';
-import { FileTextOutlined, ImportOutlined, CheckCircleOutlined } from '@ant-design/icons';
+import { Modal, Input, Button, Alert, Typography, Radio } from 'antd';
+import { FileTextOutlined, ImportOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { message } from '../../services/toastMessage';
 import { ImportJsonbPayload } from './accessControlTypes';
@@ -118,12 +118,12 @@ export const ImportJsonbModal: React.FC<ImportJsonbModalProps> = ({ open, onClos
         <Alert
           type="info"
           showIcon
-          message={t('access_control_import_jsonb_alert')}
+          title={t('access_control_import_jsonb_alert')}
           className="text-xs"
         />
 
         {errorMsg && (
-          <Alert type="error" showIcon message={errorMsg} className="text-xs" />
+          <Alert type="error" showIcon title={errorMsg} className="text-xs" />
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2">

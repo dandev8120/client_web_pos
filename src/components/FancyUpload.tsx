@@ -1,15 +1,11 @@
 import React, { useState } from 'react';
 import { Upload, Button, List, Space, Typography, Image, Card, App, Tooltip, Avatar, Divider } from 'antd';
-import { 
-  UploadOutlined, 
-  DeleteOutlined, 
-  EyeOutlined, 
-  SwapOutlined, 
+import {
+  DeleteOutlined,
+  EyeOutlined,
+  SwapOutlined,
   FileOutlined,
   InboxOutlined,
-  FilePdfOutlined,
-  FileImageOutlined,
-  FileTextOutlined
 } from '@ant-design/icons';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';

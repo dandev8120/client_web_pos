@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Button, Input, Space, Tag, Tooltip, Modal, Dropdown, Table } from 'antd';
+import { Button, Input, Space, Tag, Modal, Dropdown, Table } from 'antd';
 import type { ColumnsType, TableProps } from 'antd/es/table';
 import {
   PlusOutlined,

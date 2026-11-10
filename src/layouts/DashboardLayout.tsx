@@ -1,10 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { oidcAuthority } from '../services/oidcConfig';
-import { Layout, Menu, Button, Avatar, Dropdown, Space, Typography, theme, Badge, Input, Popover, Divider, AutoComplete, Modal } from 'antd';
+import { Layout, Menu, Button, Avatar, Dropdown, Space, Typography, theme, Badge, Input, Popover, Divider, AutoComplete, Modal, FloatButton } from 'antd';
 import {
   DesktopOutlined,
   BookOutlined,
-  FileOutlined,
   PieChartOutlined,
   TeamOutlined,
   UserOutlined,
@@ -23,11 +22,9 @@ import {
   MailOutlined,
   FormatPainterOutlined,
   LayoutOutlined,
-  GlobalOutlined,
   CheckOutlined,
   HistoryOutlined,
   PlusOutlined,
-  FolderOpenOutlined,
   SafetyCertificateOutlined,
   MoonOutlined,
   SunOutlined,
@@ -35,7 +32,6 @@ import {
   HomeOutlined,
   FileTextOutlined,
   GiftOutlined,
-  ExclamationCircleOutlined,
   EyeOutlined,
   FilterOutlined,
   ExportOutlined,
@@ -47,7 +43,6 @@ import {
   SyncOutlined,
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation, Link, Navigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { Breadcrumb, Drawer, Radio, Tooltip, Tag } from 'antd';
 import TopLoadingBar from '../components/TopLoadingBar';
@@ -376,23 +371,24 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   // Flatten menu for search
   const searchableModules = useMemo(() => {
     const modules: { key: string; value: string; label: string; path: string }[] = [];
-    const walk = (items: any[]) => {
+    const walk = (items: FunctionNodeDto[]) => {
       items.forEach(item => {
-        if (item.children) {
+        if (item.children?.length) {
           walk(item.children);
-        } else {
+        } else if (item.url) {
+          const title = getLocalizedFunctionTitle(item, i18n.language || 'vi');
           modules.push({ 
-            key: item.key, 
-            value: item.label, 
-            label: `${item.label} (${item.key})`, 
-            path: item.key 
+            key: item.url,
+            value: item.url,
+            label: title,
+            path: item.url,
           });
         }
       });
     };
-    walk(filteredMenuItems);
+    walk(accessControlService.getVisibleNavTree(userRoles));
     return modules;
-  }, [filteredMenuItems, i18n.language]);
+  }, [userRoles, aclRevision, i18n.language]);
 
   const breadcrumbs = useMemo(() => {
     const pathSnippets = location.pathname.split('/').filter(i => i);
@@ -735,6 +731,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <AutoComplete
             ref={searchInputRef}
             options={searchableModules}
+            value={searchValue}
+            onChange={setSearchValue}
             style={{ width: '100%' }}
             onSelect={(value, option) => {
               navigate(option.path);
@@ -742,11 +740,11 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               if (isDrawer) setMobileMenuVisible(false);
             }}
             filterOption={(inputValue, option) =>
-              option!.label.toUpperCase().indexOf(inputValue.toUpperCase()) !== -1
+              Boolean(option?.label.toLocaleLowerCase().includes(inputValue.toLocaleLowerCase()))
             }
           >
             <Input
-              placeholder={isCollapsed ? "..." : "Tìm nhanh (Ctrl+K)..."}
+              placeholder={isCollapsed ? "..." : t('quick_search_placeholder')}
               prefix={<SearchOutlined style={{ color: '#8c8c8c' }} />}
               suffix={!isCollapsed && <Tag className="text-[10px] bg-slate-100 text-slate-500 font-mono border-slate-200 m-0">Ctrl K</Tag>}
               variant="borderless"
@@ -755,8 +753,6 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 background: themeMode === 'dark' ? '#0e1726' : '#f5f5f5',
                 fontSize: 12
               }}
-              value={searchValue}
-              onChange={(e) => setSearchValue(e.target.value)}
             />
           </AutoComplete>
         </div>
@@ -815,6 +811,13 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {getSidebarContent(false)}
         </Sider>
       )}
+
+      <FloatButton.BackTop
+        visibilityHeight={300}
+        tooltip={{ title: t('back_to_top') }}
+        aria-label={t('back_to_top')}
+        style={{ insetInlineEnd: isMobile ? 16 : 24, insetBlockEnd: 24 }}
+      />
 
       <Drawer
         placement="left"

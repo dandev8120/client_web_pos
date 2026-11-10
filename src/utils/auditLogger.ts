@@ -10,15 +10,13 @@
  * Trường text/value chỉ dùng cho log UI (nhãn điều khiển + giá trị nhập);
  * log API KHÔNG lặp lại chúng vì request/response đã chứa hết.
  *
- * Flow: append() -> IndexedDB (bền, full body) + enqueue id sang worker
- * (batch 5s -> axios push có token/CSRF). pagehide -> sendBeacon kéo nốt.
+ * Flow: append() -> IndexedDB (bền, full body); worker 5s đọc pending để gửi
+ * bằng Bearer HTTP, kể cả log còn lại sau reload. pagehide -> beacon không ack.
  *
  * KHÔNG mask nội dung; chỉ mask mật khẩu khi ghi log input.
  */
 import { auditService } from '../services/auditService';
-import { auditWorker } from '../workers/auditWorkerClient';
 import {
-  AuditLog,
   AuditUser,
   AuditMeta,
   AuditRequest,
@@ -32,7 +30,7 @@ const AUDIT_PAGE_PREFIX = '/system/audit-logs';
 const INTERNAL_AUDIT_API = '/api/audit/';
 // KHÔNG audit luồng auth/infra: body token (access_token, id_token...) rất lớn và
 // vô nghĩa với nghiệp vụ; chặn cả để tránh vòng lặp khi chính trang audit gọi BE.
-const SKIP_FETCH_PATH_PREFIXES = ['/oidc-proxy/', '/connect/', '/.well-known/', '/api/session', '/api/v1/audit-logs'];
+const SKIP_FETCH_PATH_PREFIXES = ['/oidc-proxy/', '/connect/', '/.well-known/', '/api/v1/audit-logs'];
 const SKIP_ROUTE_PREFIXES = ['/signin-oidc', '/signout-callback', '/signout-oidc'];
 
 // ---------- context builders ----------
@@ -120,7 +118,7 @@ export const logAction = (
     request: opts.request ?? null,
     response: opts.response ?? null,
   });
-  void auditService.append(log).finally(() => auditWorker.enqueue(log));
+  void auditService.append(log);
 };
 
 const redactAuditValue = (value: unknown): unknown => {

@@ -1,3 +1,4 @@
+import { subscribeLocalStorage } from '../utils/subscribeLocalStorage';
 import { getAxiosErrorMessage, httpClient } from '../api/httpClient';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 
@@ -47,6 +48,11 @@ export function newDevice(kind: PrinterKind = 'K80'): PrinterDevice {
 }
 
 const CONFIG_KEY = STORAGE_KEYS.PRINTER_CONFIG;
+export const PRINTER_CONFIG_UPDATED_EVENT = 'printer-config-updated';
+
+export function subscribePrinterConfig(onChange: () => void): () => void {
+  return subscribeLocalStorage([CONFIG_KEY], onChange, PRINTER_CONFIG_UPDATED_EVENT);
+}
 
 function sanitizeDevice(raw: any, index: number): PrinterDevice | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -107,6 +113,7 @@ export function savePrinterConfig(config: PrinterConfig, statuses?: Record<strin
     copyCount: config.copyCount,
     ...(statuses ? { statuses } : {}),
   }));
+  window.dispatchEvent(new Event(PRINTER_CONFIG_UPDATED_EVENT));
 }
 
 // Trạng thái Online/Lỗi lưu chung để mọi màn hình (bill, theme settings)

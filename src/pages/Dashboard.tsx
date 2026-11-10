@@ -1,26 +1,18 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams, Navigate } from 'react-router-dom';
-import { Row, Col, Card, Table, Tag, Typography, Space, Tooltip, Button, List, Avatar, Progress, theme, Divider, Select, Rate, Radio, Form, DatePicker } from 'antd';
-import { 
-  ArrowUpOutlined, 
-  ArrowDownOutlined, 
-  ShoppingCartOutlined, 
-  UserOutlined, 
-  DollarOutlined, 
-  AppstoreOutlined, 
-  InfoCircleOutlined,
-  HistoryOutlined,
+import { Row, Col, Card, Tag, Typography, Space, Button, List, Avatar, theme, Divider, Select, Rate, Form, DatePicker } from 'antd';
+import {
+  ArrowUpOutlined,
+  ArrowDownOutlined,
+  UserOutlined,
   RiseOutlined,
-  ThunderboltOutlined,
   FireOutlined,
   ReloadOutlined,
   ShopOutlined,
-  TeamOutlined,
-  StarOutlined,
   CalendarOutlined,
   CheckOutlined,
   CrownOutlined,
-  SearchOutlined
+  SearchOutlined,
 } from '@ant-design/icons';
 import Highcharts from 'highcharts';
 import { HighchartsReact } from 'highcharts-react-official';
@@ -32,8 +24,6 @@ import { errorPath } from './error/ErrorPages';
 import { useFunctionAccessSet } from '../components/FunctionGate';
 import { DASHBOARD_VIEW, DASHBOARD_FILTER } from '../constants/accessControl';
 import { Revenue3D, Order3D, User3D, Product3D } from '../components/Interactive3DIcon';
-import { orderService } from '../services/orderService';
-import { customerService } from '../services/customerService';
 import {
   siteService,
   TENANT_BRANCHES_STORAGE_KEY,

@@ -8,11 +8,6 @@ import { ApiResponse } from './response';
 
 export const CLIENT_APP_NAME = 'POS-CLIENT-APP';
 const AUDIT_EVENT = 'pos:audit-http';
-export const CSRF_COOKIE_NAME = 'csrf_token';
-export const CSRF_HEADER_NAME = 'X-CSRF-Token';
-
-const UNSAFE_METHODS = new Set(['post', 'put', 'patch', 'delete']);
-
 function getStoredToken() {
   if (typeof window === 'undefined') return '';
   return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
@@ -39,67 +34,6 @@ function setHeader(config: InternalAxiosRequestConfig, key: string, value: strin
   } as any;
 }
 
-function getCookie(name: string) {
-  if (typeof document === 'undefined') return '';
-
-  return document.cookie
-    .split(';')
-    .map(part => part.trim())
-    .find(part => part.startsWith(`${name}=`))
-    ?.slice(name.length + 1) || '';
-}
-
-function getCsrfTokenFromCookie() {
-  const value = getCookie(CSRF_COOKIE_NAME);
-  return value ? decodeURIComponent(value) : '';
-}
-
-function isUnsafeMethod(method?: string) {
-  return UNSAFE_METHODS.has((method || 'get').toLowerCase());
-}
-
-function isSameOriginRequest(config: InternalAxiosRequestConfig) {
-  if (typeof window === 'undefined') return false;
-
-  const requestUrl = new URL(config.url || '', config.baseURL || window.location.href);
-  return requestUrl.origin === window.location.origin;
-}
-
-function isCsrfExemptRequest(config: InternalAxiosRequestConfig) {
-  const requestUrl = new URL(config.url || '', config.baseURL || window.location.href);
-  return requestUrl.pathname === '/api/session' && (config.method || 'get').toLowerCase() === 'post';
-}
-
-async function fetchCsrfToken() {
-  if (typeof window === 'undefined') return '';
-
-  try {
-    const response = await axios.get('/api/csrf-token', {
-      withCredentials: true,
-      headers: {
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      },
-    });
-
-    const token = response.data?.data?.csrfToken;
-    return typeof token === 'string' ? token : getCsrfTokenFromCookie();
-  } catch {
-    return getCsrfTokenFromCookie();
-  }
-}
-
-async function attachCsrfHeader(config: InternalAxiosRequestConfig) {
-  if (!isUnsafeMethod(config.method) || !isSameOriginRequest(config) || isCsrfExemptRequest(config)) {
-    return;
-  }
-
-  const token = getCsrfTokenFromCookie() || await fetchCsrfToken();
-  if (token) {
-    setHeader(config, CSRF_HEADER_NAME, token);
-  }
-}
-
 export function getDefaultHeaders() {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -120,19 +54,21 @@ export function getDefaultHeaders() {
 }
 
 export function createHttpClient(config: AxiosRequestConfig = {}) {
+  const defaultHeaders = getDefaultHeaders();
+  // Token/device thay đổi theo phiên: chỉ gắn lúc gửi, không giữ token cũ trong axios defaults.
+  delete defaultHeaders.Authorization;
+  delete defaultHeaders['X-Device-Id'];
   const client = axios.create({
     timeout: API_CONFIG.timeout,
-    withCredentials: true,
-    xsrfCookieName: CSRF_COOKIE_NAME,
-    xsrfHeaderName: CSRF_HEADER_NAME,
+    withCredentials: false,
     ...config,
     headers: {
-      ...getDefaultHeaders(),
+      ...defaultHeaders,
       ...(config.headers || {}),
     },
   });
 
-  client.interceptors.request.use(async (requestConfig) => {
+  client.interceptors.request.use((requestConfig) => {
     Object.entries(getDefaultHeaders()).forEach(([key, value]) => {
       // FormData phải để browser tự sinh Content-Type kèm boundary của
       // multipart; ép application/json sẽ khiến BE không đọc được file.
@@ -141,7 +77,6 @@ export function createHttpClient(config: AxiosRequestConfig = {}) {
       }
       setHeader(requestConfig, key, value);
     });
-    await attachCsrfHeader(requestConfig);
     const traceId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
       : `trace-${Date.now()}-${Math.random().toString(16).slice(2)}`;

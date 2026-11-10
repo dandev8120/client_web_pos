@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 import fs from 'fs';
 import { defineConfig, loadEnv } from 'vite';
@@ -51,7 +52,23 @@ export default defineConfig(({ mode }) => {
 
   return {
     envDir,
-    plugins: [react(), tailwindcss(), htmlPlugin()],
+    plugins: [react(), tailwindcss(), htmlPlugin(), VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src/workers',
+      // Giữ URL đăng ký cũ để các tab đang mở tiếp tục nhận bản cập nhật.
+      filename: 'service-worker.js',
+      integration: {
+        beforeBuildServiceWorker(options) {
+          options.swSrc = path.resolve(import.meta.dirname, 'src/workers/app-update.worker.ts');
+        },
+      },
+      injectRegister: null,
+      registerType: 'autoUpdate',
+      manifest: false,
+      // Manifest chỉ nhận diện build thay đổi; service worker không cache/request API hay HTML.
+      injectManifest: { globPatterns: ['index.html', 'assets/**/*.{js,css}'], maximumFileSizeToCacheInBytes: 12 * 1024 * 1024 },
+      devOptions: { enabled: false },
+    })],
     build: {
       chunkSizeWarningLimit: 2000,
       rollupOptions: {

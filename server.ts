@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { requirePrinterAuthorization } from "./server/printerAuthorization";
 import dns from "dns";
 import express from "express";
 import compression from "compression";
@@ -20,134 +21,8 @@ const cspHeader = buildContentSecurityPolicy();
 
 const jsonBodyParser = express.json({ limit: "10mb" });
 const formBodyParser = express.urlencoded({ extended: true, limit: "10mb" });
-const sessionCookieName = process.env.APP_SESSION_COOKIE_NAME || "session_id";
-const csrfCookieName = process.env.APP_CSRF_COOKIE_NAME || "csrf_token";
-const csrfHeaderName = "x-csrf-token";
-const sessionMaxAgeSeconds = Number(process.env.APP_SESSION_MAX_AGE_SECONDS || 12 * 60 * 60);
-const appSessions = new Map<string, AppSession>();
 const allowSelfSignedLocalApi =
   String(process.env.POS_CENTER_API_ALLOW_SELF_SIGNED || "").toLowerCase() === "true";
-
-interface AppSession {
-  id: string;
-  csrfToken: string;
-  accessToken?: string;
-  idToken?: string;
-  user: Record<string, unknown>;
-  createdAt: number;
-  lastSeenAt: number;
-  expiresAt: number;
-}
-
-function parseCookies(req: express.Request) {
-  const rawCookie = req.headers.cookie;
-  if (!rawCookie) return {};
-
-  return rawCookie.split(";").reduce<Record<string, string>>((cookies, part) => {
-    const separatorIndex = part.indexOf("=");
-    if (separatorIndex === -1) return cookies;
-
-    const key = part.slice(0, separatorIndex).trim();
-    const value = part.slice(separatorIndex + 1).trim();
-    if (key) {
-      try {
-        cookies[key] = decodeURIComponent(value);
-      } catch {
-        cookies[key] = value;
-      }
-    }
-    return cookies;
-  }, {});
-}
-
-function serializeCookie(
-  name: string,
-  value: string,
-  maxAgeSeconds: number,
-  secure: boolean,
-  options: { httpOnly?: boolean; sameSite?: "Strict" | "Lax" | "None" } = {}
-) {
-  const parts = [
-    `${name}=${encodeURIComponent(value)}`,
-    "Path=/",
-    `SameSite=${options.sameSite || "Lax"}`,
-    `Max-Age=${maxAgeSeconds}`,
-  ];
-
-  if (options.httpOnly !== false) parts.push("HttpOnly");
-  if (secure) parts.push("Secure");
-  return parts.join("; ");
-}
-
-function serializeSessionCookie(session: AppSession, secure: boolean) {
-  return serializeCookie(sessionCookieName, session.id, sessionMaxAgeSeconds, secure, {
-    httpOnly: true,
-    sameSite: "Lax",
-  });
-}
-
-function serializeCsrfCookie(session: AppSession, secure: boolean) {
-  return serializeCookie(csrfCookieName, session.csrfToken, sessionMaxAgeSeconds, secure, {
-    httpOnly: false,
-    sameSite: "Lax",
-  });
-}
-
-function getSessionCookies(session: AppSession, secure: boolean) {
-  return [
-    serializeSessionCookie(session, secure),
-    serializeCsrfCookie(session, secure),
-  ];
-}
-
-function clearCookie(name: string, secure: boolean, httpOnly: boolean) {
-  return serializeCookie(name, "", 0, secure, {
-    httpOnly,
-    sameSite: "Lax",
-  });
-}
-
-function getClearSessionCookies(secure: boolean) {
-  return [
-    clearCookie(sessionCookieName, secure, true),
-    clearCookie(csrfCookieName, secure, false),
-  ];
-}
-
-function sweepExpiredSessions() {
-  const now = Date.now();
-  appSessions.forEach((session, sessionId) => {
-    if (session.expiresAt <= now) {
-      appSessions.delete(sessionId);
-    }
-  });
-}
-
-function getAppSession(req: express.Request) {
-  const sessionId = parseCookies(req)[sessionCookieName];
-  if (!sessionId) return null;
-
-  const session = appSessions.get(sessionId);
-  if (!session) return null;
-
-  if (session.expiresAt <= Date.now()) {
-    appSessions.delete(sessionId);
-    return null;
-  }
-
-  session.lastSeenAt = Date.now();
-  return session;
-}
-
-function toSessionResponse(session: AppSession) {
-  return {
-    id: session.id,
-    user: session.user,
-    createdAt: new Date(session.createdAt).toISOString(),
-    lastSeenAt: new Date(session.lastSeenAt).toISOString(),
-    expiresAt: new Date(session.expiresAt).toISOString(),
-  };
-}
 
 function createTraceId() {
   return crypto.randomUUID();
@@ -165,7 +40,7 @@ function getRequestIp(req: express.Request) {
 function setCorsHeaders(res: express.Response) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "X-Requested-With, Content-Type, Authorization, X-CSRF-Token");
+  res.setHeader("Access-Control-Allow-Headers", "X-Requested-With, Content-Type, Authorization");
 }
 
 function originOf(raw: string | undefined) {
@@ -181,10 +56,14 @@ function originOf(raw: string | undefined) {
 // dev HMR (react-refresh/@vite/client inline) sẽ vỡ nếu bật.
 function buildContentSecurityPolicy() {
   if (appEnv === "production") {
+    const posCenterOrigin = originOf(
+      process.env.VITE_POS_CENTER_API_URL || process.env.VITE_API_POS_HOST || process.env.VITE_API_BASE_URL || process.env.POS_CENTER_API_URL
+    );
+    const imageOrigins = ["'self'", "data:", "https://flagcdn.com", posCenterOrigin].filter(Boolean).join(" ");
     const connectOrigins = [
       "'self'",
       "https://flagcdn.com",
-      originOf(process.env.VITE_POS_CENTER_API_URL || process.env.POS_CENTER_API_URL),
+      posCenterOrigin,
       originOf(process.env.VITE_SF_API_URL),
       originOf(process.env.VITE_AUTH_SERVICE_API_URL),
       originOf(process.env.VITE_CATALOG_SERVICE_API_URL),
@@ -196,7 +75,7 @@ function buildContentSecurityPolicy() {
       "script-src 'self'",
       // antd/goey-toast inject <style> runtime → bắt buộc unsafe-inline cho style.
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https://flagcdn.com",
+      `img-src ${imageOrigins}`,
       "font-src 'self' data:",
       `connect-src ${connectOrigins}`,
       "frame-ancestors 'none'",
@@ -222,56 +101,6 @@ function setSecurityHeaders(req: express.Request, res: express.Response, next: e
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
   next();
-}
-
-function isUnsafeMethod(method: string) {
-  return ["POST", "PUT", "PATCH", "DELETE"].includes(method.toUpperCase());
-}
-
-function isCsrfExempt(req: express.Request) {
-  if (req.method.toUpperCase() === "POST" && req.path === "/api/session") {
-    return true;
-  }
-
-  return req.path.startsWith("/oidc-proxy/");
-}
-
-function timingSafeEquals(left: string, right: string) {
-  const leftBuffer = Buffer.from(left);
-  const rightBuffer = Buffer.from(right);
-  return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
-}
-
-function verifyCsrfToken(req: express.Request, res: express.Response, next: express.NextFunction) {
-  if (!isUnsafeMethod(req.method) || isCsrfExempt(req)) {
-    next();
-    return;
-  }
-
-  const session = getAppSession(req);
-  if (!session) {
-    next();
-    return;
-  }
-
-  const csrfHeader = String(req.headers[csrfHeaderName] || "");
-  const csrfCookie = parseCookies(req)[csrfCookieName] || "";
-
-  if (
-    csrfHeader &&
-    csrfCookie &&
-    timingSafeEquals(csrfHeader, session.csrfToken) &&
-    timingSafeEquals(csrfCookie, session.csrfToken)
-  ) {
-    next();
-    return;
-  }
-
-  return res.status(403).json({
-    success: false,
-    code: 403,
-    message: "Token không hợp lệ hoặc đã hết hạn.",
-  });
 }
 
 function listenOnConfiguredPort(server: http.Server | https.Server, port: number, protocol: string) {
@@ -446,19 +275,6 @@ async function isAllowedPrinterHost(host: string): Promise<boolean> {
   }
 }
 
-// API máy in yêu cầu đã đăng nhập (có app session) — không cho ẩn danh gọi.
-function requirePrinterSession(req: express.Request, res: express.Response): boolean {
-  if (!getAppSession(req)) {
-    res.status(401).json({
-      success: false,
-      code: 401,
-      message: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.",
-    });
-    return false;
-  }
-  return true;
-}
-
 async function getPrinterRequest(req: express.Request) {
   const host = String(req.body?.host || req.body?.printerIp || "").trim();
   const port = Number(req.body?.port || req.body?.printerPort || 9100);
@@ -563,7 +379,8 @@ class ProxyService {
     res: express.Response,
     baseUrl: string,
     targetPath: string,
-    extraHeaders: Record<string, string> = {}
+    extraHeaders: Record<string, string> = {},
+    forwardAuthorization = true
   ) {
     const cleanBaseUrl = baseUrl.replace(/\/+$/, "");
     const targetUrl = `${cleanBaseUrl}${targetPath}`;
@@ -586,9 +403,7 @@ class ProxyService {
       }
 
       const authHeader = req.headers.authorization;
-      const appSession = getAppSession(req);
-      const sessionAuthHeader = appSession?.accessToken ? `Bearer ${appSession.accessToken}` : "";
-      if (authHeader || sessionAuthHeader) headers.Authorization = String(authHeader || sessionAuthHeader);
+      if (forwardAuthorization && authHeader) headers.Authorization = String(authHeader);
 
       const response = await this.request(targetUrl, req.method, headers, buildRequestBody(req));
 
@@ -623,7 +438,7 @@ async function startServer() {
     process.env.IDENTITY_SERVER_BASE_URL ||
     "https://identityserver.bitisgroup.vn"
   ).replace(/\/+$/, "");
-  const posCenterBaseUrl = process.env.VITE_POS_CENTER_API_URL || process.env.POS_CENTER_API_URL || "";
+  const posCenterBaseUrl = process.env.VITE_POS_CENTER_API_URL || process.env.VITE_API_POS_HOST || process.env.VITE_API_BASE_URL || process.env.POS_CENTER_API_URL || "";
   const httpsEnabled = String(process.env.HTTPS_ENABLED || "").toLowerCase() === "true";
   const hmrEnabled = process.env.VITE_DEV_HMR_ENABLED === "true";
   let server: http.Server | https.Server;
@@ -648,6 +463,17 @@ async function startServer() {
   }
 
   app.use(setSecurityHeaders);
+  app.use((req, res, next) => {
+    const retiredCookies = [
+      process.env.APP_SESSION_COOKIE_NAME || "session_id",
+      process.env.APP_CSRF_COOKIE_NAME || "csrf_token",
+    ];
+    const cookieNames = new Set((req.headers.cookie || "").split(";").map(value => value.trim().split("=", 1)[0]));
+    for (const name of retiredCookies) {
+      if (cookieNames.has(name)) res.clearCookie(name, { path: "/" });
+    }
+    next();
+  });
   app.use(
     compression({
       threshold: 1024,
@@ -670,13 +496,11 @@ async function startServer() {
 
   app.get("/api/audit/client-context", (req, res) => {
     const forwardedFor = String(req.headers["x-forwarded-for"] || "");
-    const session = getAppSession(req);
 
     return res.json({
       success: true,
       context: {
         traceId: createTraceId(),
-        sessionId: session?.id,
         ipAddress: getRequestIp(req),
         forwardedFor: forwardedFor || undefined,
         userAgent: req.headers["user-agent"] || "",
@@ -688,99 +512,10 @@ async function startServer() {
     });
   });
 
-  app.post("/api/session", (req, res) => {
-    const authorization = String(req.headers.authorization || "");
-    const bearerToken = authorization.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : "";
-
-    if (!bearerToken) {
-      return res.status(401).json({
-        success: false,
-        message: "Missing OIDC access token.",
-      });
-    }
-
-    sweepExpiredSessions();
-
-    const now = Date.now();
-    const sessionId = crypto.randomUUID();
-    const session: AppSession = {
-      id: sessionId,
-      csrfToken: crypto.randomBytes(32).toString("base64url"),
-      accessToken: bearerToken,
-      idToken: typeof req.body?.idToken === "string" ? req.body.idToken : undefined,
-      user: typeof req.body?.user === "object" && req.body.user ? req.body.user : {},
-      createdAt: now,
-      lastSeenAt: now,
-      expiresAt: now + sessionMaxAgeSeconds * 1000,
-    };
-
-    appSessions.set(sessionId, session);
-    res.setHeader("Set-Cookie", getSessionCookies(session, httpsEnabled));
-
-    return res.json({
-      success: true,
-      session: toSessionResponse(session),
-    });
-  });
-
-  app.get("/api/csrf-token", (req, res) => {
-    const session = getAppSession(req);
-
-    if (!session) {
-      res.setHeader("Set-Cookie", getClearSessionCookies(httpsEnabled));
-      return res.status(401).json({
-        success: false,
-        code: 401,
-        message: "Session expired or not found.",
-      });
-    }
-
-    res.setHeader("Set-Cookie", serializeCsrfCookie(session, httpsEnabled));
-    return res.json({
-      success: true,
-      code: 200,
-      data: {
-        csrfToken: session.csrfToken,
-        headerName: "X-CSRF-Token",
-      },
-    });
-  });
-
-  app.get("/api/session", (req, res) => {
-    const session = getAppSession(req);
-
-    if (!session) {
-      res.setHeader("Set-Cookie", getClearSessionCookies(httpsEnabled));
-      return res.status(401).json({
-        success: false,
-        message: "Session expired or not found.",
-      });
-    }
-
-    session.expiresAt = Date.now() + sessionMaxAgeSeconds * 1000;
-    res.setHeader("Set-Cookie", getSessionCookies(session, httpsEnabled));
-
-    return res.json({
-      success: true,
-      session: toSessionResponse(session),
-    });
-  });
-
-  app.use(verifyCsrfToken);
-
-  app.delete("/api/session", (req, res) => {
-    const sessionId = parseCookies(req)[sessionCookieName];
-    if (sessionId) {
-      appSessions.delete(sessionId);
-    }
-
-    res.setHeader("Set-Cookie", getClearSessionCookies(httpsEnabled));
-    return res.json({ success: true });
-  });
+  app.use("/api/printer", requirePrinterAuthorization(identityServerBaseUrl));
 
   app.post("/api/printer/info", async (req, res) => {
     try {
-      if (!requirePrinterSession(req, res)) return;
       const host = String(req.body?.host || "").trim();
       const port = Number(req.body?.port || 9100);
       if (!host) {
@@ -817,7 +552,6 @@ async function startServer() {
 
   app.post("/api/printer/test", async (req, res) => {
     try {
-      if (!requirePrinterSession(req, res)) return;
       const printer = await getPrinterRequest(req);
       const payload = buildEscPosPayload(printer.content, printer.autoCut, true);
       const result = await sendToNetworkPrinter(printer.host, printer.port, payload);
@@ -837,7 +571,6 @@ async function startServer() {
 
   app.post("/api/printer/print", async (req, res) => {
     try {
-      if (!requirePrinterSession(req, res)) return;
       const printer = await getPrinterRequest(req);
       let bytesWritten = 0;
 
@@ -877,6 +610,10 @@ async function startServer() {
   });
 
   if (posCenterBaseUrl) {
+    // Public catalog images use expiring opaque IDs; an img request has no device header.
+    app.get(/^\/api\/stock-center\/images\/[a-f0-9]{64}$/i, (req, res) => {
+      proxyService.forward(req, res, posCenterBaseUrl, req.path, {}, false);
+    });
     app.use("/api/receipts-center", (req, res) => {
       proxyService.forward(req, res, posCenterBaseUrl, `/api/receipts-center${req.url}`, {
         "X-Client-App": "POS-CENTER-BITIS",
@@ -937,7 +674,7 @@ export function createHotContext() {
       appType: "custom",
     });
     app.use(vite.middlewares);
-    // Trang public /vat PHẢI trả vat.html (entry src/vat-public/main.tsx),
+    // Trang public /vat PHẢI trả vat.html (entry src/vat-invoice-portal/main.tsx),
     // KHÔNG trả index.html — nếu trả index.html thì browser sẽ boot cả
     // App admin (auditLogger/accessControl/auditWorker/...) gây rò rỉ bundle.
     const isVatPublicPath = (requestPath: string) =>
@@ -964,13 +701,23 @@ export function createHotContext() {
     });
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, {
+      setHeaders(res, filePath) {
+        if (filePath.endsWith('.html') || /(?:service-worker|sw)\.js$/.test(filePath)) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      },
+    }));
     // /vat và /vat.html → bundle public độc lập (dist/vat.html),
     // mọi route còn lại mới fallback về index.html (admin).
     app.get(["/vat", "/vat/", "/vat.html"], (_req, res) => {
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       res.sendFile(path.join(distPath, "vat.html"));
     });
     app.get(/.*/, (_req, res) => {
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       res.sendFile(path.join(distPath, "index.html"));
     });
   }

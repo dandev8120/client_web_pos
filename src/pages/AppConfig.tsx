@@ -1,3 +1,4 @@
+import { copyToClipboard } from '../utils/clipboard';
 import { useEffect, useState } from 'react';
 import { Alert, App, Button, Card, Checkbox, Form, Input, Select, Space, Switch, Typography } from 'antd';
 import { PlusOutlined, ReloadOutlined, SaveOutlined, DeleteOutlined, CopyOutlined } from '@ant-design/icons';
@@ -100,7 +101,7 @@ export default function AppConfig() {
           <Form.Item label="Device ID (phiên đăng nhập hiện tại)" extra="Dùng để giới hạn feature flag cho phiên này; quyền vào trang được kiểm tra riêng.">
             <Space.Compact style={{ width: '100%' }}>
               <Input value={deviceId || 'JWT thiếu sid'} readOnly />
-              <Button icon={<CopyOutlined />} disabled={!deviceId} onClick={() => void navigator.clipboard.writeText(deviceId)}>Copy</Button>
+              <Button icon={<CopyOutlined />} disabled={!deviceId} onClick={() => void copyToClipboard(deviceId)}>Copy</Button>
             </Space.Compact>
           </Form.Item>
         </div>

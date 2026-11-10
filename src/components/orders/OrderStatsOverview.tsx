@@ -221,7 +221,7 @@ const SparkleRaysBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) 
 // MAIN COMPONENT WITH REAL DATA VISUALIZATIONS
 // ==========================================
 
-export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats, hiddenCards }) => {
+export const OrderStatsOverview = React.memo<OrderStatsOverviewProps>(({ stats, hiddenCards }) => {
   const [hoveredCard, setHoveredCard] = useState<number | null>(null);
   const { t, i18n } = useTranslation();
   const lang = i18n?.language;
@@ -661,5 +661,5 @@ export const OrderStatsOverview: React.FC<OrderStatsOverviewProps> = ({ stats, h
       </Col>}
     </Row>
   );
-};
+});
 

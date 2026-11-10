@@ -1,26 +1,27 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  Steps, Card, Form, Input, Select, InputNumber, Button, Table, Space, Tag, Tabs, 
-  Popconfirm, Alert, Row, Col, Typography, App, Switch, Tooltip, Segmented,
-  Modal, Progress, Divider, List, Popover, Badge, Dropdown, Checkbox,
-  DatePicker, TimePicker
+import { useTranslation } from 'react-i18next';
+import {
+  Steps, Card, Form, Input, Select, InputNumber, Button, Table, Space, Tag, Tabs,
+  Alert, Row, Col, Typography, App, Switch, Segmented,
+  Modal, Progress, Divider, Popover, Badge, Dropdown, Checkbox,
+  DatePicker, TimePicker,
 } from 'antd';
 import dayjs from 'dayjs';
-import { 
-  GiftOutlined, EditOutlined, DeleteOutlined, PlusOutlined, SettingOutlined,
-  PlaySquareOutlined, FolderAddOutlined, BulbOutlined, ReloadOutlined,
+import {
+  EditOutlined, DeleteOutlined, PlusOutlined, SettingOutlined,
+  BulbOutlined, ReloadOutlined,
   CrownOutlined, NotificationOutlined, LaptopOutlined, EyeOutlined,
-  DownloadOutlined, FileTextOutlined, PrinterOutlined, SearchOutlined, DownOutlined,
+  DownloadOutlined, PrinterOutlined, SearchOutlined, DownOutlined,
   ArrowLeftOutlined, CalendarOutlined, ArrowDownOutlined, AppstoreOutlined,
-  ClockCircleOutlined, CheckCircleOutlined, UpOutlined, QuestionCircleOutlined,
-  DeploymentUnitOutlined, CopyOutlined
+  ClockCircleOutlined, UpOutlined,
+  CopyOutlined,
 } from '@ant-design/icons';
-import { 
-  Gift, Zap, Sparkles, Award, CornerDownRight, PartyPopper, Laptop, 
-  Tv, Tags, ShoppingCart, Users, Percent, Briefcase, ShieldCheck, 
-  Trash2, FolderPlus, Palette, Settings, CheckCircle2, FileText, ChevronRight, HelpCircle,
-  Calendar, ArrowDown, Layers, Clock, ChevronDown, ChevronUp,
-  Heart, Star, Bell, ShieldAlert, Shield, Check, X, Info
+import {
+  Gift, Zap, Sparkles, Award, CornerDownRight, PartyPopper, Laptop,
+  Tv, Tags, ShoppingCart, Users, Percent, Briefcase, ShieldCheck,
+  Palette, Settings, CheckCircle2, FileText,
+  Calendar, Clock, ChevronDown, ChevronUp,
+  Heart, Star, Bell, ShieldAlert, Shield, Check, X, Info,
 } from 'lucide-react';
 
 const { Title, Text, Paragraph } = Typography;
@@ -244,6 +245,7 @@ function CheckboxMultiSelect({
 }
 
 export default function Promotions() {
+  const { t } = useTranslation();
   const { modal } = App.useApp();
 
   // Quyền resolve live từ USER_PERMISSION_LIST (tự re-sync khi config đổi).
@@ -1640,13 +1642,13 @@ export default function Promotions() {
       localStorage.setItem(STORAGE_KEYS.POS_PROMOTIONS, JSON.stringify(calculatedPromos));
       
       modal.success({
-        title: 'Đồng bộ JSONB thành công!',
+        title: t('promotion_config_success'),
         content: 'Toàn bộ danh mục ưu đãi và luật lồng ghép đã được khớp nối hoàn hảo sang bộ nhớ POS!'
       });
     } catch (err: any) {
       modal.error({
-        title: 'Lỗi cấu trúc cú pháp JSON!',
-        content: `Kiểm tra các dấu ngoặc hoặc định dạng: ${err.message}`
+        title: t('business_data_invalid_title'),
+        content: t('business_data_invalid_description')
       });
     }
   };
@@ -2529,7 +2531,7 @@ export default function Promotions() {
                       <div style={{ minHeight: '260px' }}>
                         {userRole === 'mtk' && (
                           <Alert
-                            message="[PHÂN CẤP QUY TRÌNH] Thiết lập Thư mục & Vị trí nút bấm"
+                            title="[PHÂN CẤP QUY TRÌNH] Thiết lập Thư mục & Vị trí nút bấm"
                             description="Thông tin này thuộc chuyên môn kỹ thuật của bộ phận IT để thiết lập cấu trúc bàn phím POS. Bộ phận MTK có thể giữ nguyên mặc định và bấm 'Tiếp tục sang Bước 2' để cấu hình luật chương trình."
                             type="warning"
                             showIcon
@@ -2544,7 +2546,7 @@ export default function Promotions() {
                         )}
 
                         <Alert 
-                          message={
+                          title={
                             <div>
                               <strong>Bước 1: Thiết lập thư mục vị trí hiển thị ưu đãi</strong><br/>
                               <span style={{ fontSize: 11 }}>Quyết định nơi mã khuyến mại sẽ xuất hiện. Bạn có thể chọn thư mục có sẵn hoặc tạo một thư mục mới hoàn toàn linh động.</span>
@@ -2699,7 +2701,7 @@ export default function Promotions() {
                       <div style={{ minHeight: '260px' }}>
                         {userRole === 'it' && (
                           <Alert
-                            message="[PHÂN CẤP QUY TRÌNH] Cài đặt Luật & Điều kiện khuyến mãi"
+                            title="[PHÂN CẤP QUY TRÌNH] Cài đặt Luật & Điều kiện khuyến mãi"
                             description="Nghiệp vụ cấu hình luật lệ, dải chiết khấu, mốc doanh thu và sản phẩm loại trừ thuộc chuyên môn chính của bộ phận Marketing (MTK). Bộ phận IT có thể xem tham khảo hoặc bấm 'Tiếp tục sang Bước 3' để cấu hình diện mạo nút bấm."
                             type="warning"
                             showIcon
@@ -2714,7 +2716,7 @@ export default function Promotions() {
                         )}
 
                         <Alert 
-                          message="Bước 2: Thiết lập Chi tiết Luật Áp dụng & Điều kiện Khuyến mãi" 
+                          title="Bước 2: Thiết lập Chi tiết Luật Áp dụng & Điều kiện Khuyến mãi" 
                           type="info" 
                           showIcon 
                           style={{ marginBottom: 16 }}
@@ -3605,7 +3607,7 @@ export default function Promotions() {
                         </div>
 
                         <Alert 
-                          message="Bước 3: Chọn biểu mẫu visual bọc ngoài hiển thị POS" 
+                          title="Bước 3: Chọn biểu mẫu visual bọc ngoài hiển thị POS" 
                           type="info" 
                           showIcon 
                           style={{ marginBottom: 12 }}
@@ -4131,15 +4133,15 @@ export default function Promotions() {
             key: "json_source",
             label: (
               <span className="font-bold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-                🔧 Cấu Trúc JSON Gốc
+                {t('promotion_config_title')}
               </span>
             ),
             children: (
               <div style={{ padding: '8px 0' }}>
                 <Card size="small" style={{ borderRadius: 8 }}>
                   <Alert 
-                    message="Mục đồng bộ cây lồng ghép gốc"
-                    description="Bạn có thể sao lưu, sao chép hoặc ghi đè toàn bộ cây lồng ghép Folder hoặc Actions này trực tiếp dưới dạng cấu trúc JSONB. Hệ thống sẽ tự động phẳng hóa khuyến mãi và cập nhật POS ngay tức khắc."
+                    title={t('promotion_config_manage')}
+                    description={t('promotion_config_description')}
                     type="warning" 
                     showIcon 
                     style={{ marginBottom: 16 }}
@@ -4348,7 +4350,7 @@ export default function Promotions() {
                 <Alert 
                   type="warning"
                   showIcon
-                  message="CHỜ CẤU HÌNH KỸ THUẬT TỪ PHÒNG IT"
+                  title="CHỜ CẤU HÌNH KỸ THUẬT TỪ PHÒNG IT"
                   description="Khuyến mãi này đã được Marketing duyệt phần luật nhưng chưa được gán phím nóng tương tác trên quầy POS thu ngân. Vui lòng đăng nhập tài khoản IT hoặc Admin để thiết lập phím bấm ở bước 3."
                   style={{ fontSize: 11 }}
                 />
@@ -4441,7 +4443,7 @@ export default function Promotions() {
         {promoToExtend && (
           <div style={{ padding: '10px 0' }}>
             <Alert
-              message="Yêu cầu gia hạn hiệu lực tự động"
+              title="Yêu cầu gia hạn hiệu lực tự động"
               description={`Gia hạn hiệu lực phím bấm POS cho chương trình: "${promoToExtend.name || promoToExtend.title}".`}
               type="info"
               showIcon

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ConfigProvider, theme, App as AntdApp, Spin, Result, Button } from 'antd';
 import viVN from 'antd/locale/vi_VN';
@@ -14,9 +14,9 @@ import DashboardLayout from './layouts/DashboardLayout';
 import { initAuditLogger } from './utils/auditLogger';
 import { auditWorker } from './workers/auditWorkerClient';
 import { TOKEN_STORAGE_KEY } from './services/authStorage';
-import { clearAppSession, createAppSession } from './services/appSession';
 import { siteService } from './services/siteService';
 import { GooeyToaster, goeyToasterConfig, message } from './services/toastMessage';
+import { AppUpdateNotifier } from './components/AppUpdateNotifier';
 import { NetworkStatusNotifier } from './components/NetworkStatusNotifier';
 import { accessControlService } from './services/accessControlService';
 import { stockMetaService } from './services/stockMetaService';
@@ -32,7 +32,6 @@ import {
   IconsSkeleton,
   OrdersSkeleton,
   ProductsSkeleton,
-  PromotionsSkeleton,
   AccessControlSkeleton,
   VatConfigSkeleton,
   ReportsSkeleton,
@@ -213,13 +212,19 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
     }
     void Promise.all([appConfigService.load(), appConfigService.getPreferences()]).then(([config, preferences]) => {
       if (!active) return;
-      if (config) {
-        applyPreferences({ themeMode: config.themeMode, layout: config.layout, language: config.defaultLanguage });
-        setUpdateRequired(appConfigService.isUpdateRequired(config));
+      const latestConfig = appConfigService.getCached() ?? config;
+      if (latestConfig) {
+        applyPreferences({ themeMode: latestConfig.themeMode, layout: latestConfig.layout, language: latestConfig.defaultLanguage });
+        setUpdateRequired(appConfigService.isUpdateRequired(latestConfig));
       } else if (preferences) applyPreferences(preferences);
     });
     return () => { active = false; };
   }, [auth.isAuthenticated, user?.sub]);
+
+  useEffect(() => appConfigService.subscribe(config => {
+    if (config) applyPreferences({ themeMode: config.themeMode, layout: config.layout, language: config.defaultLanguage });
+    setUpdateRequired(config ? appConfigService.isUpdateRequired(config) : false);
+  }), [applyPreferences]);
 
   // Gate chống race login: chỉ vẽ layout khi fetchMe của đúng identity hiện
   // tại đã xong (FUNCTIONS + USER_PERMISSION_LIST đã có). Renew token cùng
@@ -271,9 +276,6 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
       // KHÔNG xóa quyền/cache ở đây: silent-renew cùng user mà xóa trước khi
       // fetchMe xong sẽ gây chớp 403 oan. Đổi tài khoản đã có gate authzKey
       // chặn render tới khi fetchMe xong; logout (nhánh else) mới xóa.
-      createAppSession(auth.user).catch((err) => {
-        console.warn('Create app session error:', err);
-      });
     } else {
       // Another tab may still be restoring the same OIDC user from shared storage.
       if (accessControlService.getMyIdentity()?.sub) return;
@@ -302,7 +304,7 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
       const warmups: Promise<unknown>[] = [];
       if (!siteService.getTenantBranches().length) warmups.push(siteService.refreshTenantBranches());
       if (!stockMetaService.getStockMaKho().length) warmups.push(stockMetaService.refreshStockMaKho());
-      if (!stockMetaService.getStockMaHHBC().length) warmups.push(stockMetaService.refreshStockMaHHBC());
+      if (!stockMetaService.getStockMaHHBC().length) warmups.push(stockMetaService.refreshStockMaHHBC(false));
       if (!valuesService.getValuesVuViecs().length) warmups.push(valuesService.refreshValuesVuViecs());
       if (!valuesService.getValuesLHKDs().length) warmups.push(valuesService.refreshValuesLHKDs());
       if (!valuesService.getValuesNhanViens().length) warmups.push(valuesService.refreshValuesNhanViens());
@@ -314,12 +316,12 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
   }, [auth.isAuthenticated, authzKey]);
 
   const handleLogout = async () => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
     sessionStorage.removeItem(REDIRECT_LOCK_KEY);
     sessionStorage.setItem(
       AUTH_RETURN_URL_KEY,
       normalizeReturnPath(`${window.location.pathname}${window.location.search}${window.location.hash}`)
     );
-    await clearAppSession();
 
     try {
       await auth.signoutRedirect({
@@ -502,6 +504,28 @@ export default function App() {
   const [language, setLanguage] = useState<'vi' | 'en'>('vi');
   const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>('system');
   const [layout, setLayout] = useState<'sidebar' | 'top'>('sidebar');
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const applyPreferences = useCallback((value: AppPreferencesDto) => {
+    setThemeMode(value.themeMode);
+    setLayout(value.layout);
+    setLanguage(value.language);
+    if (i18n.resolvedLanguage !== value.language) void i18n.changeLanguage(value.language).catch(error => {
+      console.warn('applyPreferences: Không đổi được ngôn ngữ ứng dụng.', error);
+    });
+  }, []);
+
+  useEffect(() => appConfigService.subscribePreferences(value => {
+    if (value) applyPreferences(value);
+  }), [applyPreferences]);
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => setSystemDark(media.matches);
+    media.addEventListener('change', sync);
+    sync();
+    return () => media.removeEventListener('change', sync);
+  }, []);
+
 
   const updatePreferences = (patch: Partial<AppPreferencesDto>) => {
     const next: AppPreferencesDto = {
@@ -513,7 +537,9 @@ export default function App() {
     setLayout(next.layout);
     if (patch.language) {
       setLanguage(next.language);
-      i18n.changeLanguage(next.language);
+      void i18n.changeLanguage(next.language).catch(error => {
+        console.warn('updatePreferences: Không đổi được ngôn ngữ ứng dụng.', error);
+      });
     }
     void appConfigService.savePreferences(next).catch((error) => {
       console.warn('Unable to save app preferences:', error);
@@ -522,7 +548,7 @@ export default function App() {
 
   const isDark =
     themeMode === 'dark' ||
-    (themeMode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    (themeMode === 'system' && systemDark);
 
   useEffect(() => {
     if (isDark) {
@@ -532,7 +558,7 @@ export default function App() {
     }
   }, [themeMode, isDark]);
 
-  // Trang public /vat chạy entry riêng (vat.html + main-vat.tsx),
+  // Trang public /vat chạy entry riêng (vat.html + src/vat-invoice-portal/main.tsx),
   // không đi qua cây App này nữa.
   const onSigninCallback = () => {
     const returnPath = normalizeReturnPath(sessionStorage.getItem(AUTH_RETURN_URL_KEY));
@@ -541,8 +567,7 @@ export default function App() {
     window.history.replaceState({}, document.title, returnPath);
   };
 
-  const onSignoutCallback = async () => {
-    await clearAppSession();
+  const onSignoutCallback = () => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     accessControlService.clearPermissionList();
     sessionStorage.removeItem(REDIRECT_LOCK_KEY);
@@ -575,19 +600,8 @@ export default function App() {
         theme={{
           algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
           token: {
-            colorPrimary: '#4f9cff',
-            borderRadius: 8,
-            ...(isDark ? {
-              colorBgBase: '#0b1220',
-              colorBgLayout: '#0b1220',
-              colorBgContainer: '#111a2b',
-              colorBgElevated: '#172337',
-              colorFillAlter: '#1b293d',
-              colorBorder: '#2a3950',
-              colorBorderSecondary: '#243249',
-              colorText: '#e5eaf2',
-              colorTextSecondary: '#a7b3c5',
-            } : {}),
+            colorPrimary: '#1677ff',
+            borderRadius: 6,
           },
         }}
       >
@@ -599,14 +613,10 @@ export default function App() {
               layout={layout}
               setLayout={(value: AppPreferencesDto['layout']) => updatePreferences({ layout: value })}
               setLanguage={(value: AppPreferencesDto['language']) => updatePreferences({ language: value })}
-              applyPreferences={(value: AppPreferencesDto) => {
-                setThemeMode(value.themeMode);
-                setLayout(value.layout);
-                setLanguage(value.language);
-                i18n.changeLanguage(value.language);
-              }}
+              applyPreferences={applyPreferences}
             />
           </AppErrorBoundary>
+          <AppUpdateNotifier />
           <NetworkStatusNotifier />
           <GooeyToaster {...goeyToasterConfig} />
         </AntdApp>

@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import { Row, Col, Card, Tooltip } from 'antd';
 import { motion } from 'motion/react';
+import { useTranslation } from 'react-i18next';
 import {
   ShopOutlined,
-  CheckCircleOutlined,
-  ClockCircleOutlined,
   GiftOutlined,
-  WarningOutlined,
   DatabaseOutlined,
 } from '@ant-design/icons';
 import { StockStats } from '../../dtos/ProductDto';
@@ -148,14 +146,13 @@ const RadarBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => (
   </div>
 );
 
-export const StockStatsOverview: React.FC<StockStatsOverviewProps> = ({ stats, hiddenCards }) => {
+export const StockStatsOverview = React.memo<StockStatsOverviewProps>(({ stats, hiddenCards }) => {
+  const { t } = useTranslation();
   const [hoveredCard, setHoveredCard] = useState<number | null>(null);
   const isCardHidden = (code: string) => Boolean(hiddenCards?.includes(code));
 
   const donutCirc = 2 * Math.PI * 16; // ~100.53
   const distinctShare = stats.totalRows > 0 ? Math.min(100, Math.max(0, (stats.totalItems / stats.totalRows) * 100)) : 0;
-  const lowShare = stats.totalRows > 0 ? Math.min(100, Math.max(0, (stats.lowStockCount / stats.totalRows) * 100)) : 0;
-  const okShare = Math.max(0, 100 - lowShare);
 
   return (
     <Row gutter={[14, 14]}>
@@ -224,7 +221,7 @@ export const StockStatsOverview: React.FC<StockStatsOverviewProps> = ({ stats, h
         </motion.div>
       </Col>}
 
-      {/* 2. CARD 2: TỔNG TỒN HỆ THỐNG — SUM(LuongHeThong) */}
+      {/* 2. CARD 2: TỔNG DÒNG TỒN — số dòng trên trang hiện tại */}
       {!isCardHidden(SALES_PRODUCTS_STATS_STOCK) && <Col xs={24} sm={12} lg={6}>
         <motion.div
           whileHover={{ y: -4 }}
@@ -240,63 +237,19 @@ export const StockStatsOverview: React.FC<StockStatsOverviewProps> = ({ stats, h
             <WaveBackground isHovered={hoveredCard === 2} />
             <div className="relative z-10 flex justify-between items-start">
               <div>
-                <div className="text-[11px] text-emerald-700 font-bold uppercase tracking-wider">Tổng tồn hệ thống</div>
+                <div className="text-[11px] text-emerald-700 font-bold uppercase tracking-wider">{t('sp_total_stock_rows')}</div>
                 <div className="text-2xl font-black text-slate-800 mt-1">
-                  {stats.totalStock.toLocaleString('vi-VN')} <span className="text-xs font-semibold text-slate-500">đôi</span>
+                  {stats.totalRows.toLocaleString('vi-VN')} <span className="text-xs font-semibold text-slate-500">{t('sp_stock_rows_unit')}</span>
                 </div>
                 <div className="text-[11px] font-bold text-emerald-700 mt-0.5">
-                  TB: <span className="font-mono">{stats.avgStockPerRow.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}</span> đôi / dòng
+                  {t('sp_stats_current_page')}
                 </div>
               </div>
               <ShoppingBasket3D externalHover={hoveredCard === 2} />
             </div>
-            {/* CHART: donut Sắp hết hàng vs Ổn định */}
-            <div className="relative z-10 mt-3 pt-2 border-t border-emerald-100/80 flex items-center justify-between gap-2">
-              <div className="relative w-12 h-12 flex-shrink-0">
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 40 40">
-                  <circle cx="20" cy="20" r="16" fill="none" stroke="#d1fae5" strokeWidth="5" />
-                  <motion.circle
-                    cx="20" cy="20" r="16" fill="none" stroke="#10b981" strokeWidth="5"
-                    strokeDasharray={`${(okShare / 100) * donutCirc} ${donutCirc}`}
-                    strokeLinecap="round"
-                    initial={{ strokeDasharray: `0 ${donutCirc}` }}
-                    animate={{ strokeDasharray: `${(okShare / 100) * donutCirc} ${donutCirc}` }}
-                    transition={{ duration: 1 }}
-                  />
-                  <motion.circle
-                    cx="20" cy="20" r="16" fill="none" stroke="#f59e0b" strokeWidth="5"
-                    strokeDasharray={`${(lowShare / 100) * donutCirc} ${donutCirc}`}
-                    strokeDashoffset={`-${(okShare / 100) * donutCirc}`}
-                    strokeLinecap="round"
-                    initial={{ strokeDasharray: `0 ${donutCirc}` }}
-                    animate={{ strokeDasharray: `${(lowShare / 100) * donutCirc} ${donutCirc}` }}
-                    transition={{ duration: 1, delay: 0.2 }}
-                  />
-                </svg>
-                <div className="absolute inset-0 flex items-center justify-center text-[10px] font-black font-mono text-emerald-600">
-                  {Math.round(okShare)}%
-                </div>
-              </div>
-              <div className="flex-1 space-y-1 text-[11px]">
-                <div className="flex items-center justify-between text-slate-600 font-medium">
-                  <span className="flex items-center gap-1">
-                    <CheckCircleOutlined className="text-emerald-500" />
-                    <span>Ổn định:</span>
-                  </span>
-                  <span className="font-bold font-mono text-emerald-600">
-                    {(stats.totalRows - stats.lowStockCount).toLocaleString('vi-VN')}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-slate-500 font-medium">
-                  <span className="flex items-center gap-1">
-                    <WarningOutlined className="text-amber-500" />
-                    <span>Sắp hết (&lt;2):</span>
-                  </span>
-                  <span className="font-bold font-mono text-amber-600">
-                    {stats.lowStockCount.toLocaleString('vi-VN')}
-                  </span>
-                </div>
-              </div>
+            <div className="relative z-10 mt-3 pt-2 border-t border-emerald-100/80 flex items-start gap-2 text-[11px] text-slate-600 font-medium">
+              <DatabaseOutlined className="text-emerald-500 mt-0.5" />
+              <span>{t('sp_stock_rows_description')}</span>
             </div>
           </Card>
         </motion.div>
@@ -324,9 +277,6 @@ export const StockStatsOverview: React.FC<StockStatsOverviewProps> = ({ stats, h
                     {formatMoneyFormatted(stats.totalValue)}
                   </div>
                 </Tooltip>
-                <div className="text-[11px] font-bold text-amber-700 mt-0.5">
-                  TB: <span className="font-mono">{formatMoneyFormatted(stats.avgValuePerUnit)}</span> / đôi
-                </div>
               </div>
               <Revenue3D />
             </div>
@@ -388,44 +338,9 @@ export const StockStatsOverview: React.FC<StockStatsOverviewProps> = ({ stats, h
               </div>
               <SyncServer3D externalHover={hoveredCard === 4} />
             </div>
-            {/* CHART: donut có số SAP vs chưa */}
-            <div className="relative z-10 mt-3 pt-2 border-t border-violet-100/80 flex items-center justify-between gap-2">
-              <div className="relative w-12 h-12 flex-shrink-0">
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 40 40">
-                  <circle cx="20" cy="20" r="16" fill="none" stroke="#ede9fe" strokeWidth="5" />
-                  <motion.circle
-                    cx="20" cy="20" r="16" fill="none" stroke="#8b5cf6" strokeWidth="5"
-                    strokeDasharray={`${((stats.totalRows > 0 ? Math.min(100, (stats.totalSap / Math.max(1, stats.totalStock)) * 100) : 0) / 100) * donutCirc} ${donutCirc}`}
-                    strokeLinecap="round"
-                    initial={{ strokeDasharray: `0 ${donutCirc}` }}
-                    animate={{ strokeDasharray: `${((stats.totalRows > 0 ? Math.min(100, (stats.totalSap / Math.max(1, stats.totalStock)) * 100) : 0) / 100) * donutCirc} ${donutCirc}` }}
-                    transition={{ duration: 1 }}
-                  />
-                </svg>
-                <div className="absolute inset-0 flex items-center justify-center text-[10px] font-black font-mono text-violet-600">
-                  {stats.totalStock > 0 ? Math.round(Math.min(100, (stats.totalSap / stats.totalStock) * 100)) : 0}%
-                </div>
-              </div>
-              <div className="flex-1 space-y-1 text-[11px]">
-                <div className="flex items-center justify-between text-slate-600 font-medium">
-                  <span className="flex items-center gap-1">
-                    <CheckCircleOutlined className="text-violet-500" />
-                    <span>Tại sạp:</span>
-                  </span>
-                  <span className="font-bold font-mono text-violet-600">{stats.totalSap.toLocaleString('vi-VN')}</span>
-                </div>
-                <div className="flex items-center justify-between text-slate-500 font-medium">
-                  <span className="flex items-center gap-1">
-                    <ClockCircleOutlined className="text-slate-400" />
-                    <span>Hệ thống:</span>
-                  </span>
-                  <span className="font-bold font-mono text-slate-600">{stats.totalStock.toLocaleString('vi-VN')}</span>
-                </div>
-              </div>
-            </div>
           </Card>
         </motion.div>
       </Col>}
     </Row>
   );
-};
+});

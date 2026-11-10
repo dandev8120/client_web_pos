@@ -1,7 +1,7 @@
 /**
- * vat-public/VatPublicPage.tsx — trang VAT public BIỆT LẬP.
+ * vat-invoice-portal/VatInvoicePortalPage.tsx — trang VAT public BIỆT LẬP.
  *
- * Chỉ import từ chính thư mục `./vat-public` + package npm + JSON tĩnh.
+ * Chỉ import từ chính thư mục `./vat` + package npm + JSON tĩnh.
  * CẤM import `../dtos/*`, `../api/*`, `../services/*`, `../utils/*`,
  * `../workers/*`, `../constants/*`, `../layouts/*`, `../pages/*`, `../components/*`.
  */
@@ -13,8 +13,8 @@ import { useTranslation, I18nextProvider } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { VatFormFieldDto, VatLinkVerifyResult } from './types';
 import { message } from './toast';
-import { vatPublicService } from './service';
-import vatI18n, { setVatLang } from './i18n';
+import { vatInvoicePortalService } from './service';
+import vatInvoicePortalI18n, { setVatInvoicePortalLanguage } from './i18n';
 import metadata from '../../metadata.json';
 
 const companyLogo = (metadata as any)?.logoCompany || '/images/bitis_logo.png';
@@ -101,15 +101,15 @@ const FullNotice: React.FC<{
   );
 };
 
-export const VatPublicPage: React.FC = () => {
+export const VatInvoicePortalPage: React.FC = () => {
   return (
-    <I18nextProvider i18n={vatI18n}>
-      <VatPublicPageInner />
+    <I18nextProvider i18n={vatInvoicePortalI18n}>
+      <VatInvoicePortalPageInner />
     </I18nextProvider>
   );
 };
 
-const VatPublicPageInner: React.FC = () => {
+const VatInvoicePortalPageInner: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { t } = useTranslation();
   const langTouchedRef = useRef(false);
@@ -117,9 +117,9 @@ const VatPublicPageInner: React.FC = () => {
   const lang: InnerLang = qpLang === 'en' ? 'en'
     : qpLang === 'vi' ? 'vi'
     : langTouchedRef.current ? 'vi'
-    : (vatI18n.language === 'en' ? 'en' : 'vi');
+    : (vatInvoicePortalI18n.language === 'en' ? 'en' : 'vi');
   useEffect(() => {
-    setVatLang(lang);
+    setVatInvoicePortalLanguage(lang);
   }, [lang]);
   const [form] = Form.useForm();
   const [state, setState] = useState<LinkState>({ phase: 'checking' });
@@ -161,7 +161,7 @@ const VatPublicPageInner: React.FC = () => {
     const hasBase = linkParams.site && linkParams.receipt && linkParams.amount;
     const hasSigned = linkParams.o && linkParams.sig;
     if (hasBase && !hasSigned) {
-      vatPublicService.buildRegistrationUrl({
+      vatInvoicePortalService.buildRegistrationUrl({
         site: linkParams.site,
         receipt: linkParams.receipt,
         amount: linkParams.amount,
@@ -179,7 +179,7 @@ const VatPublicPageInner: React.FC = () => {
         });
       return () => { alive = false; };
     }
-    vatPublicService.verifyRegistrationLink(linkParams)
+    vatInvoicePortalService.verifyRegistrationLink(linkParams)
       .then(res => {
         if (!alive) return;
         if (res.status === 'invalid') {
@@ -308,7 +308,7 @@ const VatPublicPageInner: React.FC = () => {
     if (state.phase !== 'form') return;
     setSending(true);
     try {
-      await vatPublicService.submitVatRegistration({
+      await vatInvoicePortalService.submitVatRegistration({
         bill: {
           site: linkParams.site,
           receipt: linkParams.receipt,
@@ -382,7 +382,7 @@ const VatPublicPageInner: React.FC = () => {
   }
   const renderBody = () => {
     if (!active?.enabled) {
-      return <Alert type="warning" showIcon message={t('vat_reg_disabled')} className="rounded-xl" />;
+      return <Alert type="warning" showIcon title={t('vat_reg_disabled')} className="rounded-xl" />;
     }
     return (
       <Form form={form} layout="vertical" onFinish={handleFinish}>
@@ -497,4 +497,4 @@ const VatPublicPageInner: React.FC = () => {
   );
 };
 
-export default VatPublicPage;
+export default VatInvoicePortalPage;

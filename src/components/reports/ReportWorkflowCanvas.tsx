@@ -32,7 +32,6 @@ import { getNextRunUtc, resolveReportPeriodUtc } from '../../services/reportSche
 import { ReportFilterBar } from './ReportFilterBar';
 import type {
   ReportSchedule,
-  ReportScheduleKind,
   ReportScheduleFrequency,
   ReportWorkflowNode,
   ReportWorkflowEdge,

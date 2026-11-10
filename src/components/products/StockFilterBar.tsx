@@ -65,7 +65,7 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
     window.addEventListener(STOCK_MAKHO_UPDATED_EVENT, syncMaKho);
     window.addEventListener('storage', onStorage);
     // Cache rỗng → refresh nền (best-effort, lỗi thì thôi)
-    if (maHHBCList.length === 0) stockMetaService.refreshStockMaHHBC().then(syncMaHHBC).catch(() => {});
+    if (maHHBCList.length === 0) stockMetaService.refreshStockMaHHBC(false).then(syncMaHHBC).catch(() => {});
     if (maKhoList.length === 0) stockMetaService.refreshStockMaKho().then(syncMaKho).catch(() => {});
     return () => {
       window.removeEventListener(TENANT_BRANCHES_UPDATED_EVENT, syncBranches);
@@ -95,8 +95,8 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
 
   const maHHOptions = useMemo(() => maHHBCList.map(item => ({
     value: item.maHH,
-    label: `${item.maHH} (${item.maBC || '—'})`,
-    searchText: `${item.maHH} ${item.maBC}`,
+    label: `${item.maHH} (${item.maBC || '—'})${item.tenHH ? ` — ${item.tenHH}` : ''}`,
+    searchText: `${item.maHH} ${item.maBC} ${item.tenHH}`,
     item,
   })), [maHHBCList]);
 
@@ -110,8 +110,8 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
       })
       .map(item => ({
         value: item.maBC,
-        label: `${item.maBC} (${item.maHH})`,
-        searchText: `${item.maBC} ${item.maHH}`,
+        label: `${item.maBC} (${item.maHH})${item.tenHH ? ` — ${item.tenHH}` : ''}`,
+        searchText: `${item.maBC} ${item.maHH} ${item.tenHH}`,
         item,
       }));
   }, [maHHBCList]);
@@ -204,6 +204,7 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
                 return (
                   <div className="py-1 leading-snug">
                     <div className="font-semibold font-mono text-slate-800 truncate">{item.maHH}</div>
+                    {item.tenHH && <div className="text-sm text-slate-700 whitespace-normal">{item.tenHH}</div>}
                     <div className="mt-0.5 text-xs text-slate-600">
                       <span className="font-semibold text-slate-700">{t('sfb_barcode_label')}</span>{' '}
                       <span className="font-mono">{item.maBC || '—'}</span>
@@ -238,6 +239,7 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
                 return (
                   <div className="py-1 leading-snug">
                     <div className="font-semibold font-mono text-slate-800 truncate">{item.maBC}</div>
+                    {item.tenHH && <div className="text-sm text-slate-700 whitespace-normal">{item.tenHH}</div>}
                     <div className="mt-0.5 text-xs text-slate-600">
                       <span className="font-semibold text-slate-700">{t('sfb_product_label')}</span>{' '}
                       <span className="font-mono">{item.maHH}</span>

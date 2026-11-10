@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tree, Button, Input, Tag, Tooltip, Empty, Dropdown, App, Space, Spin } from 'antd';
+import { Tree, Button, Input, Tag, Tooltip, Empty, Dropdown, App, Space, Spin, Checkbox } from 'antd';
 import { message } from '../../services/toastMessage';
 import type { DataNode } from 'antd/es/tree';
 import {
@@ -87,6 +87,7 @@ interface FunctionTreePanelProps {
   onEditNode: (node: FunctionNodeDto) => void;
   onDeleteNode: (code: string) => void;
   onToggleNodeStatus?: (node: FunctionNodeDto) => void;
+  onReorderNodes?: (sourceCode: string, targetCode: string) => void;
   /** Tải lại cây MỚI từ BE (functions/tree) rồi map ngược staging theo cây mới. */
   onRefreshPermissions?: () => void;
   /** Quản trị cây: xóa nhiều / xuất / nhập */
@@ -100,7 +101,7 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
   const {
     selectedRole, selectedSubject, subjectKind, functionTree, stagedCheckedKeys, isDirty, isOwner, language, acAccess,
     onCheckChange, onSave, onUndo, onAddRootNode, onAddChildNode, onEditNode, onDeleteNode,
-    onToggleNodeStatus, onRefreshPermissions,
+    onToggleNodeStatus, onReorderNodes, onRefreshPermissions,
     onDeleteNodes, onExportTree, onImportFile,
     isLoading = false,
   } = props;
@@ -218,6 +219,21 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
     () => accessControlService.sortFunctionTree(functionTree),
     [functionTree]
   );
+  const titleColumnWidth = useMemo(() => {
+    if (typeof document === 'undefined') return 180;
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) return 180;
+    const fontFamily = getComputedStyle(document.body).fontFamily || 'Arial';
+    context.font = `600 12px ${fontFamily}`;
+    let widest = 0;
+    const measure = (nodes: FunctionNodeDto[]) => nodes.forEach(node => {
+      const label = getLocalizedFunctionTitle(node, language) || node.functionCode;
+      widest = Math.max(widest, context.measureText(label).width);
+      if (node.children) measure(node.children);
+    });
+    measure(sortedFunctionTree);
+    return Math.ceil(widest + 12);
+  }, [sortedFunctionTree, language]);
 
   const validCheckedKeySet = useMemo(() => new Set(validCheckedKeys), [validCheckedKeys]);
 
@@ -300,22 +316,65 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
       const grantableGranted = counts ? counts.granted : 0;
       const grantableMissing = counts ? counts.missing : [];
 
+      const locateSiblingGroup = (code: string, nodes: FunctionNodeDto[]): FunctionNodeDto[] | null => {
+        if (nodes.some(item => item.functionCode === code)) return nodes;
+        for (const item of nodes) {
+          const match = item.children && locateSiblingGroup(code, item.children);
+          if (match) return match;
+        }
+        return null;
+      };
       const nodeTitle = (
         <div
-          draggable
+          draggable={isDeleteMode ? can(SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE) : can(SYSTEM_ACCESS_CONTROL_EDIT_TREE) && Boolean(onReorderNodes)}
           onDragStart={e => {
             e.dataTransfer.setData('application/x-function-code', node.functionCode);
             e.dataTransfer.effectAllowed = 'move';
           }}
-          className={`flex items-center gap-1.5 group/node py-0.5 min-w-0 ${isDisabled ? 'opacity-60' : ''}`}
+          onDragOver={e => {
+            if (isDeleteMode || !onReorderNodes) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+          }}
+          onDrop={e => {
+            if (isDeleteMode || !onReorderNodes) return;
+            const sourceCode = e.dataTransfer.getData('application/x-function-code');
+            if (!sourceCode || sourceCode === node.functionCode) return;
+            const siblings = locateSiblingGroup(sourceCode, sortedFunctionTree);
+            if (!siblings || siblings !== locateSiblingGroup(node.functionCode, sortedFunctionTree)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onReorderNodes(sourceCode, node.functionCode);
+          }}
+          className={`grid shrink-0 items-center gap-x-1 group/node py-0.5 ${isDisabled ? 'opacity-60' : ''}`}
+          style={{
+            gridTemplateColumns: `16px 16px ${titleColumnWidth}px 58px 72px 48px 20px`,
+            width: `${titleColumnWidth + 254}px`,
+          }}
         >
-          <span className="text-[13px] text-slate-500 shrink-0 inline-flex items-center justify-center w-4">
+          {onToggleNodeStatus ? (
+            <Tooltip title={t(node.status === 1 ? 'access_control_tree_action_disable' : 'access_control_tree_action_enable')}>
+              <Checkbox
+                checked={node.status === 1}
+                disabled={!can(SYSTEM_ACCESS_CONTROL_TOGGLE_TREE)}
+                onClick={e => e.stopPropagation()}
+                onChange={e => {
+                  e.stopPropagation();
+                  onToggleNodeStatus(node);
+                }}
+                aria-label={`${node.status === 1 ? 'Disable' : 'Enable'} ${node.functionCode}`}
+              />
+            </Tooltip>
+          ) : <span />}
+          <span className="text-[13px] text-slate-500 inline-flex items-center justify-center w-4">
             {getNodeIcon(node.type)}
           </span>
-          <span className={`text-xs truncate ${match ? 'font-bold text-blue-700 bg-yellow-100 px-0.5 rounded' : isDisabled ? 'text-slate-400 line-through decoration-slate-400' : 'text-slate-700'}`}>{title}</span>
-          <Tag color={getTagColor(node.type)} className="m-0 text-[9px] px-1 py-0 font-mono shrink-0">{node.type}</Tag>
-          {isDisabled && <Tag color="default" className="m-0 text-[9px] px-1 py-0 font-mono shrink-0 bg-slate-200 text-slate-500">{t('access_control_tree_tag_disabled')}</Tag>}
-          {isParent && grantableTotal > 0 && !isDisabled && (
+          <Tooltip title={<><div>{title}</div><code>{node.functionCode}</code></>}>
+            <span className={`text-xs whitespace-nowrap ${match ? 'font-bold text-blue-700 bg-yellow-100 px-0.5 rounded' : isDisabled ? 'text-slate-400 line-through decoration-slate-400' : 'text-slate-700'}`}>{title}</span>
+          </Tooltip>
+          <Tag color={getTagColor(node.type)} className="m-0 w-[58px] text-center text-[9px] px-1 py-0 font-mono">{node.type}</Tag>
+          {isDisabled ? <Tag color="default" className="m-0 w-[72px] text-center text-[9px] px-1 py-0 font-mono bg-slate-200 text-slate-500">{t('access_control_tree_tag_disabled')}</Tag> : <span />}
+          {isParent && grantableTotal > 0 && !isDisabled ? (
             <Tooltip
               title={
                 grantableGranted === grantableTotal
@@ -325,14 +384,14 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
               placement="right"
             >
               <span
-                className={`text-[10px] px-1.5 py-0 rounded-full border shrink-0 inline-flex items-center gap-0.5 ${badgeClass}`}
+                className={`text-[10px] w-11 justify-center px-1.5 py-0 rounded-full border inline-flex items-center gap-0.5 ${badgeClass}`}
               >
                 <span>{grantableGranted}</span>
                 <span className="text-[9px] opacity-60">/</span>
                 <span>{grantableTotal}</span>
               </span>
             </Tooltip>
-          )}
+          ) : <span />}
           <Dropdown menu={{ items: [
             { key: 'add', label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CREATE_TREE, t('access_control_tree_action_add_child'), language), icon: <PlusOutlined />, disabled: !can(SYSTEM_ACCESS_CONTROL_CREATE_TREE), onClick: () => onAddChildNode(node) },
             { key: 'edit', label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_EDIT_TREE, t('access_control_tree_action_edit'), language), icon: <EditOutlined />, disabled: !can(SYSTEM_ACCESS_CONTROL_EDIT_TREE), onClick: () => onEditNode(node) },

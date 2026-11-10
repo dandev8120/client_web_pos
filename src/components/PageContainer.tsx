@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Card, Typography, Space, Button, Divider, Tabs, theme } from 'antd';
-import { FilterOutlined, UpOutlined, DownOutlined } from '@ant-design/icons';
+import { Card, Typography, Space, Button, Tabs, theme } from 'antd';
+import { FilterOutlined, UpOutlined } from '@ant-design/icons';
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 

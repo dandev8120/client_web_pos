@@ -206,3 +206,12 @@
 .smart-table .ant-table-content::-webkit-scrollbar-thumb:hover {
   background: #999;
 }
+
+/* CSS hover keeps mouse movement out of React's table hover context. */
+.smart-table-css-hover .ant-table-row:not(.ant-table-row-selected):hover > .ant-table-cell {
+  background: #fafafa;
+}
+
+.dark-theme .smart-table-css-hover .ant-table-row:not(.ant-table-row-selected):hover > .ant-table-cell {
+  background: #203550;
+}

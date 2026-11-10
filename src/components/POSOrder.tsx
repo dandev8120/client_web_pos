@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { 
-  Row, Col, Card, Typography, Button, Input, InputNumber, Badge, Table, Tabs, 
-  Tag, Space, Divider, Select, Form, Tooltip, Popover, Popconfirm, Alert, App, Radio, Modal, Switch
+import {
+  Row, Col, Card, Typography, Button, Input, InputNumber, Badge, Table, Tabs,
+  Tag, Space, Divider, Select, Form, Popover, Popconfirm, Alert, App, Radio, Modal, Switch,
 } from 'antd';
-import { 
-  Search, ScanLine, ShoppingCart, User, Percent, Lock, Unlock, 
+import {
+  Search, ScanLine, ShoppingCart, Percent, Lock, Unlock,
   Trash2, Plus, Minus, CreditCard, QrCode, Banknote, ShieldAlert, CheckCircle2, X, ArrowLeft, Home, Users,
-  Gift, Briefcase, ShieldCheck, Ticket, Zap, Award, Sparkles, CornerDownRight, Laptop, Tv, Tags, PartyPopper, Settings
+  Gift, Briefcase, ShieldCheck, Ticket, Zap, Award, Sparkles, CornerDownRight, Laptop, Tv, Tags, PartyPopper, Settings,
 } from 'lucide-react';
 import { logAction } from '../utils/auditLogger';
 import { useTranslation } from 'react-i18next';
@@ -1932,7 +1932,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                 <Settings size={18} style={{ color: '#fa541c' }} />
                 <div>
                   <strong style={{ fontSize: 12, color: '#fa541c', display: 'block' }}>⚙️ Trung Tâm Cấu Hình Khuyến Mãi (Quản Trị)</strong>
-                  <span style={{ fontSize: 10, color: '#595959', display: 'block', marginTop: 1 }}>Cấu hình các Chương trình Ưu đãi của bạn tại đây, điều chỉnh luật hoặc sửa đồng bộ dữ liệu JSONB.</span>
+                  <span style={{ fontSize: 10, color: '#595959', display: 'block', marginTop: 1 }}>{t('promotion_config_intro')}</span>
                 </div>
               </div>
               <Button 
@@ -2187,7 +2187,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                 onClick={() => setIsJsonModalVisible(true)}
                 style={{ borderRadius: 8, fontSize: 11, color: '#fa541c', borderColor: '#ffbb96' }}
               >
-                🔧 Đồng bộ & Quản lý Liên kết JSONB (Linh hoạt)
+                {t('promotion_config_manage')}
               </Button>
             </div>
           )}
@@ -3022,7 +3022,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
               <Alert 
                 type="warning"
                 showIcon
-                message="Đang Chờ Nhập Lý Do Chiết Khấu"
+                title="Đang Chờ Nhập Lý Do Chiết Khấu"
                 description={
                   <div style={{ fontSize: 10 }}>
                     {managerApproval && managerDiscountRate > 0 && managerApprovalReason.trim().length < 3 && (
@@ -3122,7 +3122,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                 {billingCalculations.warnings.map((w: string, i: number) => (
                   <Alert
                     key={i}
-                    message={w}
+                    title={w}
                     type={w.includes('Xung đột') || w.includes('Loại trừ') ? 'warning' : 'info'}
                     showIcon
                     style={{ marginBottom: 4, borderRadius: 6, padding: '6px 10px', fontSize: '10.5px', lineHeight: '1.3' }}
@@ -3511,7 +3511,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
           </div>
 
           <Alert
-            message="Đang chờ phản hồi Webhook IPN từ ngân hàng..."
+            title="Đang chờ phản hồi Webhook IPN từ ngân hàng..."
             type="info"
             showIcon
             style={{ marginBottom: 12, textAlign: 'left', fontSize: 11 }}
@@ -4033,14 +4033,14 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
           },
           {
             key: 'raw_json',
-            label: <span style={{ fontWeight: 'bold' }}>🔧 Cây Lồng Ghép JSONB Gộp (Source)</span>,
+            label: <span style={{ fontWeight: 'bold' }}>{t('promotion_config_title')}</span>,
             children: (
               <div style={{ padding: '8px 0' }}>
                 <Alert
-                  message={
+                  title={
                     <div>
-                      <strong>Cơ chế đồng bộ JSONB lồng kép cấp cha/con:</strong><br/>
-                      Đoạn mã JSON dưới đây là cấu trúc chính thức lồng kép của operator console. Bạn có thể thay đổi để thực hiện các chỉnh sửa nâng cao hoặc sao lưu toàn bộ cấu hình. Khi bấm Lưu, hệ thống sẽ thực hiện phẳng hóa dải promostions ra bảng `pos_promotions`.
+                      <strong>{t('promotion_config_title')}</strong><br/>
+                      {t('promotion_config_description')}
                     </div>
                   }
                   type="warning"
@@ -4051,7 +4051,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                 <Row gutter={16}>
                   <Col span={14}>
                     <div style={{ marginBottom: 6, fontWeight: 'bold', fontSize: 11 }}>
-                      📁 CÂY MENU & THƯ MỤC KHUYẾN MÃI LỒNG GHÉP (pos_console_menus)
+                      {t('promotion_config_categories')}
                     </div>
                     <Input.TextArea
                       rows={14}
@@ -4088,24 +4088,24 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                             
                             modal.success({
                               title: 'Đồng bộ kết quả thành công',
-                              content: 'Cấu trúc cây danh mục lồng ghép (pos_console_menus) và mảng khuyến mãi phẳng (pos_promotions) đã được lưu, ánh xạ và làm mới đồng bộ trên giao diện POS!'
+                              content: t('promotion_config_saved')
                             });
                           } catch (err: any) {
                             modal.error({
-                              title: 'Lỗi Cú pháp JSON!',
-                              content: `Không thể phân tích chuỗi JSON: ${err.message}`
+                              title: t('business_data_invalid_title'),
+                              content: t('business_data_invalid_description')
                             });
                           }
                         }}
                       >
-                        Lưu & Áp Dụng JSON
+                        {t('promotion_config_apply')}
                       </Button>
                     </div>
                   </Col>
                   
                   <Col span={10}>
                     <div style={{ marginBottom: 6, fontWeight: 'bold', fontSize: 11, display: 'flex', justifyContent: 'space-between' }}>
-                      <span>🎁 MẢNG CHIẾN DỊCH PHẲNG TRÍCH XUẤT TRỰC TIẾP (pos_promotions)</span>
+                      <span>{t('promotion_config_list')}</span>
                     </div>
                     <pre style={{ 
                       margin: 0, 

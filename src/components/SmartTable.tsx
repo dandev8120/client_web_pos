@@ -1,12 +1,10 @@
 import React, { useState, useMemo } from 'react';
-import { Table, Button, Dropdown, Popover, Checkbox, Space, Input, Tooltip, Typography, Badge, Divider, Empty } from 'antd';
+import { Table, Button, Dropdown, Popover, Checkbox, Space, Input, Typography, Badge, Divider, Empty } from 'antd';
 import type { TableProps, MenuProps } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { 
   SettingOutlined, 
   SearchOutlined, 
-  DragOutlined,
-  ArrowsAltOutlined,
   DeleteOutlined,
   DownloadOutlined
 } from '@ant-design/icons';
@@ -24,7 +22,6 @@ import {
   arrayMove, 
   SortableContext, 
   horizontalListSortingStrategy,
-  verticalListSortingStrategy,
   useSortable
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -32,6 +29,7 @@ import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { useTranslation } from 'react-i18next';
 import { message } from '../services/toastMessage';
 import './SmartTable.css';
+import { cacheCellRender, sameRecordValues } from './smartTablePerformance';
 
 interface SmartHeaderCellProps extends React.HTMLAttributes<any> {
     onResize: (e: React.SyntheticEvent, { size }: { size: { width: number } }) => void;
@@ -143,6 +141,7 @@ export type SmartTableColumn<T> = ColumnType<T> & {
   searchable?: boolean;
   resizable?: boolean;
   searchFields?: ColumnType<T>['dataIndex'][];
+  /** Searchable display text; when provided, filtering does not invoke the cell renderer. */
   searchText?: (record: T) => unknown;
 };
 
@@ -183,6 +182,8 @@ export interface SmartTableProps<T> extends TableProps<T> {
   columns: SmartTableColumn<T>[];
   extraActions?: React.ReactNode;
   rowDraggable?: boolean;
+  /** Records must be replaced when their data changes; renderer/language changes invalidate cell caches. */
+  immutableRows?: boolean;
   responsiveExpanded?: boolean;
   onRowDragEnd?: (activeId: string, overId: string) => void;
   selectedRowKeys?: React.Key[];
@@ -190,11 +191,12 @@ export interface SmartTableProps<T> extends TableProps<T> {
   onBatchExport?: (keys: React.Key[], format: 'csv' | 'excel' | 'pdf') => void;
 }
 
-export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props: SmartTableProps<T>) {
+function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: SmartTableProps<T>) {
   const { 
     columns: initialColumns, 
     extraActions, 
-    rowDraggable, 
+    rowDraggable,
+    immutableRows = false, 
     responsiveExpanded,
     onRowDragEnd,
     selectedRowKeys = [],
@@ -203,44 +205,55 @@ export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props:
     ...restProps 
   } = props;
   
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const rowKey = restProps.rowKey ?? 'key';
+  const getRecordKey = React.useCallback((record: T) => typeof rowKey === 'function'
+    ? rowKey(record) : record[rowKey as keyof T] as React.Key | undefined, [rowKey]);
+  const sourceRecords = useMemo(() => new Map(immutableRows
+    ? (restProps.dataSource ?? []).flatMap(record => {
+        const key = getRecordKey(record);
+        return key == null ? [] : [[key, record] as const];
+      }) : []), [immutableRows, restProps.dataSource, getRecordKey]);
+  const sourceRecordsRef = React.useRef(sourceRecords);
+  sourceRecordsRef.current = sourceRecords;
+  const resolveRecord = React.useCallback((record: T): T => {
+    const key = getRecordKey(record);
+    const source = key == null ? undefined : sourceRecordsRef.current.get(key);
+    return source && sameRecordValues(source, record) ? source : record;
+  }, [getRecordKey]);
+  const sourceColumns = useMemo(() => initialColumns.map((col, index) => ({
+    ...col,
+    key: col.key || col.dataIndex?.toString() || `col-${index}`,
+    render: immutableRows && col.render ? cacheCellRender<T>(col.render, resolveRecord) : col.render,
+  })), [initialColumns, immutableRows, i18n.language, resolveRecord]);
 
-  const [columnData, setColumnData] = useState(() => 
-    initialColumns.map((col, index) => ({
-      ...col,
-      key: col.key || col.dataIndex?.toString() || `col-${index}`,
-      visible: true,
-      width: col.width || 150,
-    }))
-  );
-
+  // Chỉ lưu tùy chọn bố cục; luôn lấy renderer/quyền hiện tại từ props.
+  const [columnLayout, setColumnLayout] = useState(() => sourceColumns.map(col => ({
+    key: col.key, visible: true, width: col.width || 150,
+  })));
+  const columnKeys = JSON.stringify(sourceColumns.map(col => col.key));
   React.useEffect(() => {
-    setColumnData(prev => {
-      const nextColumns = initialColumns.map((col, index) => {
-        const key = col.key || col.dataIndex?.toString() || `col-${index}`;
-        const existing = prev.find(p => p.key === key);
-        return {
-          ...col,
-          key,
-          visible: existing ? existing.visible : true,
-          width: existing ? existing.width : (col.width || 150),
-        };
-      });
-
-      const hasSameColumnState = nextColumns.length === prev.length
-        && nextColumns.every((col, index) => {
-          const current = prev[index];
-          return current
-            && current.key === col.key
-            && current.visible === col.visible
-            && current.width === col.width
-            && current.title === col.title
-            && current.dataIndex === col.dataIndex;
-        });
-
-      return hasSameColumnState ? prev : nextColumns;
+    setColumnLayout(previous => {
+      const keys = new Set(sourceColumns.map(col => col.key));
+      const next = previous.filter(col => keys.has(col.key));
+      for (const column of sourceColumns) {
+        if (!next.some(col => col.key === column.key))
+          next.push({ key: column.key, visible: true, width: column.width || 150 });
+      }
+      return next.length === previous.length && next.every((col, index) => col === previous[index]) ? previous : next;
     });
-  }, [initialColumns]);
+  }, [columnKeys]);
+
+  const columnData = useMemo(() => {
+    const definitions = new Map(sourceColumns.map(col => [col.key, col]));
+    const ordered = columnLayout.flatMap(layout => {
+      const definition = definitions.get(layout.key);
+      if (!definition) return [];
+      definitions.delete(layout.key);
+      return [{ ...definition, ...layout }];
+    });
+    return [...ordered, ...[...definitions.values()].map(col => ({ ...col, visible: true, width: col.width || 150 }))];
+  }, [columnLayout, sourceColumns]);
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     if (onBatchExport) {
@@ -293,9 +306,6 @@ export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props:
     </AnimatePresence>
   );
 
-  const [searchText, setSearchText] = useState('');
-  const [searchedColumn, setSearchedColumn] = useState('');
-
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
@@ -318,7 +328,7 @@ export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props:
   );
 
   const handleResize = (colKey: string) => (e: React.SyntheticEvent, { size }: { size: { width: number } }) => {
-    setColumnData((prev) => {
+    setColumnLayout((prev) => {
       const idx = prev.findIndex((c) => c.key === colKey);
       if (idx === -1) return prev;
       const nextColumns = [...prev];
@@ -338,7 +348,7 @@ export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props:
        const activeCol = columnData.find(c => c.key === active.id);
        if (activeCol) {
           // Column dragging
-          setColumnData((prev) => {
+          setColumnLayout((prev) => {
             const activeIndex = prev.findIndex((i) => i.key === active.id);
             const overIndex = prev.findIndex((i) => i.key === over.id);
             return arrayMove(prev, activeIndex, overIndex);
@@ -363,6 +373,7 @@ export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props:
   const getColumnSearchProps = (column: SmartTableColumn<T>) => {
     const dataIndex = column.dataIndex;
     const title = String(column.title ?? '');
+    const searchCache = immutableRows ? new WeakMap<T, string>() : undefined;
 
     return {
       filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters, close }: any) => (
@@ -392,8 +403,6 @@ export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props:
               size="small"
               onClick={() => {
                 confirm({ closeDropdown: false });
-                setSearchText(String(selectedKeys[0] ?? ''));
-                setSearchedColumn(String(dataIndex ?? ''));
               }}
             >
               {t('filter')}
@@ -411,19 +420,22 @@ export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props:
         const searchValue = String(value ?? '').trim().toLowerCase();
         if (!searchValue) return true;
 
-        const recordValue = getRecordValue(record, dataIndex);
-        const fieldValues = column.searchFields?.map(field => getRecordValue(record, field)) ?? [];
-        const customSearchValue = column.searchText?.(record);
-        const renderedValue = column.render
-          ? column.render(recordValue, record, 0)
-          : undefined;
-
-        return [
-          ...toSearchableParts(recordValue),
-          ...fieldValues.flatMap(fieldValue => toSearchableParts(fieldValue)),
-          ...toSearchableParts(customSearchValue),
-          ...toSearchableParts(renderedValue),
-        ].join(' ').toLowerCase().includes(searchValue);
+        const source = resolveRecord(record);
+        let text = searchCache?.get(source);
+        if (text === undefined) {
+          const recordValue = getRecordValue(record, dataIndex);
+          const fieldValues = column.searchFields?.map(field => getRecordValue(record, field)) ?? [];
+          const customSearchValue = column.searchText?.(record);
+          const renderedValue = column.searchText ? undefined : column.render?.(recordValue, record, 0);
+          text = [
+            ...toSearchableParts(recordValue),
+            ...fieldValues.flatMap(fieldValue => toSearchableParts(fieldValue)),
+            ...toSearchableParts(customSearchValue),
+            ...toSearchableParts(renderedValue),
+          ].join(' ').toLowerCase();
+          searchCache?.set(source, text);
+        }
+        return text.includes(searchValue);
       },
     };
   };
@@ -448,7 +460,7 @@ export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props:
           }),
         };
       });
-  }, [columnData]);
+  }, [columnData, t, immutableRows]);
 
   const renderInheritedExpandedCell = (col: ColumnType<T>, record: T, index: number) => {
     const value = getRecordValue(record, col.dataIndex);
@@ -488,7 +500,7 @@ export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props:
 
   const isVirtual = Boolean(restProps.virtual);
   const effectiveSticky = isVirtual ? false : restProps.sticky;
-  const effectiveExpandable = isVirtual ? undefined : tableExpandable;
+  const effectiveExpandable = tableExpandable;
 
   const tableComponents = useMemo(() => ({
     header: {
@@ -513,9 +525,8 @@ export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props:
                 key={col.key || i}
                 checked={col.visible}
                 onChange={(e) => {
-                  const newData = [...columnData];
-                  newData[i].visible = e.target.checked;
-                  setColumnData(newData);
+                  setColumnLayout(previous => previous.map(layout => layout.key === col.key
+                    ? { ...layout, visible: e.target.checked } : layout));
                 }}
               >
                 {col.title as string}
@@ -571,4 +582,4 @@ export function SmartTable<T extends { key?: React.Key; id?: React.Key }>(props:
   );
 }
 
-const { Title } = Typography;
+export const SmartTable = React.memo(SmartTableView) as typeof SmartTableView;

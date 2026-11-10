@@ -9,6 +9,8 @@ import {
   UserGrantSearchPayload,
   SearchPage,
   UserGrantRowDto,
+  RoleOwnerUpgradeResponseDto,
+  RoleOwnerDowngradeResponseDto,
 } from '../dtos/AccessControlDto';
 import { STORAGE_KEYS, STORAGE_KEY_PREFIXES } from '../constants/storageKeys';
 import { FUNCTION_STATUS } from '../constants/accessControl';
@@ -17,8 +19,10 @@ import {
   SYSTEM_ACCESS_CONTROL_CREATE_ROLE,
   SYSTEM_ACCESS_CONTROL_EDIT_ROLE,
   SYSTEM_ACCESS_CONTROL_DELETE_ROLE,
+  SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER,
   SYSTEM_ACCESS_CONTROL_SAVE,
   SYSTEM_ACCESS_CONTROL_EDIT_TREE,
+  SYSTEM_ACCESS_CONTROL_TOGGLE_TREE,
   SYSTEM_ACCESS_CONTROL_DELETE_TREE,
   SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE,
   SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE,
@@ -711,6 +715,55 @@ export class AccessControlService {
     throw new Error(response.message || 'Không xóa được vai trò.');
   }
 
+  public async upgradeRolesToOwner(roleCodes: string[]): Promise<RoleOwnerUpgradeResponseDto> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER);
+    const normalized = [...new Set(roleCodes.map(code => String(code).trim()).filter(Boolean))];
+    if (normalized.length === 0) throw new Error('Vui lòng chọn ít nhất một vai trò.');
+
+    const response = await accessControlEndpoints.upgradeRolesToOwner({ roleCodes: normalized });
+    const data = unwrapData(response);
+    if (!response.success || !data) {
+      throw new Error(response.message || 'Không thể nâng cấp vai trò lên Owner.');
+    }
+    await this.refreshActiveSessionAfterRoleUpdate();
+    return data as RoleOwnerUpgradeResponseDto;
+  }
+
+  public async downgradeRolesFromOwner(roleCodes: string[]): Promise<RoleOwnerDowngradeResponseDto> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER);
+    const normalized = [...new Set(roleCodes.map(code => String(code).trim()).filter(Boolean))];
+    if (normalized.length === 0) throw new Error('Select at least one Owner role.');
+
+    const response = await accessControlEndpoints.downgradeRolesFromOwner({ roleCodes: normalized });
+    const data = unwrapData(response);
+    if (!response.success || !data) {
+      throw new Error(response.message || 'Failed to downgrade Owner roles.');
+    }
+    await this.refreshActiveSessionAfterRoleUpdate();
+    return data as RoleOwnerDowngradeResponseDto;
+  }
+
+  public async changeRolesOwner(promoteRoleCodes: string[], demoteRoleCodes: string[]): Promise<{
+    promoted: RoleOwnerUpgradeResponseDto | null;
+    demoted: RoleOwnerDowngradeResponseDto | null;
+  }> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER);
+    const normalize = (codes: string[]) => [...new Set(codes.map(code => String(code).trim()).filter(Boolean))];
+    const promote = normalize(promoteRoleCodes);
+    const demote = normalize(demoteRoleCodes);
+    const [promoteResponse, demoteResponse] = await Promise.all([
+      promote.length ? accessControlEndpoints.upgradeRolesToOwner({ roleCodes: promote }) : null,
+      demote.length ? accessControlEndpoints.downgradeRolesFromOwner({ roleCodes: demote }) : null,
+    ]);
+    const promoted = promoteResponse ? unwrapData(promoteResponse) as RoleOwnerUpgradeResponseDto | null : null;
+    const demoted = demoteResponse ? unwrapData(demoteResponse) as RoleOwnerDowngradeResponseDto | null : null;
+    if ((promoteResponse && (!promoteResponse.success || !promoted)) || (demoteResponse && (!demoteResponse.success || !demoted))) {
+      throw new Error(promoteResponse?.message || demoteResponse?.message || 'Failed to update role ownership.');
+    }
+    await this.refreshActiveSessionAfterRoleUpdate();
+    return { promoted, demoted };
+  }
+
   /**
    * Tạo function node mới qua BE (parentId là guid string của node cha).
    */
@@ -754,8 +807,12 @@ export class AccessControlService {
   /**
    * Cập nhật function node qua BE. Lỗi thì throw để UI báo.
    */
-  public async updateFunctionNode(functionCode: string, patch: Partial<FunctionNodeDto>): Promise<FunctionNodeDto> {
-    this.requireAccess(SYSTEM_ACCESS_CONTROL_EDIT_TREE);
+  public async updateFunctionNode(
+    functionCode: string,
+    patch: Partial<FunctionNodeDto>,
+    requiredPermission = SYSTEM_ACCESS_CONTROL_EDIT_TREE
+  ): Promise<FunctionNodeDto> {
+    this.requireAccess(requiredPermission);
     const response = await accessControlEndpoints.updateFunctionNode(functionCode, patch);
     const data = unwrapData(response);
     if (response.success && data) {
@@ -764,7 +821,7 @@ export class AccessControlService {
       const walk = (nodes: FunctionNodeDto[]): boolean => {
         for (let i = 0; i < nodes.length; i++) {
           if (nodes[i].functionCode === functionCode) {
-            nodes[i] = updated;
+            nodes[i] = { ...nodes[i], ...updated, children: nodes[i].children };
             return true;
           }
           if (nodes[i].children && walk(nodes[i].children!)) return true;
@@ -776,6 +833,21 @@ export class AccessControlService {
       return updated;
     }
     throw new Error(response.message || 'Không cập nhật được chức năng.');
+  }
+
+  public async toggleFunctionNodeStatus(functionCode: string, status: 0 | 1): Promise<void> {
+    await this.updateFunctionNode(functionCode, { status }, SYSTEM_ACCESS_CONTROL_TOGGLE_TREE);
+  }
+
+  public async reorderFunctionNodes(sourceCode: string, targetCode: string): Promise<void> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_EDIT_TREE);
+    const source = this.findNodeByCodeFast(sourceCode);
+    const target = this.findNodeByCodeFast(targetCode);
+    if (!source || !target || source.parentId !== target.parentId || source.sortOrder === target.sortOrder) return;
+
+    const sourceSortOrder = source.sortOrder;
+    await this.updateFunctionNode(sourceCode, { sortOrder: target.sortOrder });
+    await this.updateFunctionNode(targetCode, { sortOrder: sourceSortOrder });
   }
 
   /**
@@ -810,7 +882,7 @@ export class AccessControlService {
     // UI gate cho phép cả EDIT_TREE (quản trị cây bao quát) — lọc cả 2 để không throw.
     this.requireAccess(SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE, SYSTEM_ACCESS_CONTROL_EDIT_TREE);
     const response = await accessControlEndpoints.exportFunctionTree();
-    if (!response.success) throw new Error(response.message || 'Xuất cây chức năng thất bại.');
+    if (!response.success) throw new Error(response.message || 'Không thể xuất danh sách chức năng.');
     return extractExportedFile(unwrapData(response), 'function-tree');
   }
 
@@ -824,7 +896,7 @@ export class AccessControlService {
   public async importFunctionTree(file: File): Promise<any> {
     this.requireAccess(SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE);
     const response = await accessControlEndpoints.importFunctionTree(file);
-    if (!response.success) throw new Error(response.message || 'Nhập cây chức năng thất bại.');
+    if (!response.success) throw new Error(response.message || 'Không thể nhập danh sách chức năng.');
     return unwrapData(response);
   }
 

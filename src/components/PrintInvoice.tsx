@@ -17,6 +17,7 @@ import {
 import { orderService } from '../services/orderService';
 import {
   loadPrinterConfig,
+  subscribePrinterConfig,
   loadPrinterStatuses,
   resolvePrintCandidates,
   sameSideCandidates,
@@ -165,6 +166,11 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
   // Danh sách máy in dùng chung (service quản lý lưu trữ).
   const [printerConfig, setPrinterConfig] = useState<PrinterConfig>(() => loadPrinterConfig());
   const [printerStatuses, setPrinterStatuses] = useState<Record<string, PrinterStatus>>(() => loadPrinterStatuses());
+  useEffect(() => subscribePrinterConfig(() => {
+    setPrinterConfig(loadPrinterConfig());
+    setPrinterStatuses(loadPrinterStatuses());
+  }), []);
+
   const [chooserOpen, setChooserOpen] = useState(false);
   const [chooserDevices, setChooserDevices] = useState<PrinterDevice[]>([]);
   const [isPrinting, setIsPrinting] = useState(false);

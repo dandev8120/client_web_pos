@@ -9,13 +9,13 @@
  *   service        ordersService.searchOrders(params)         → nghiệp vụ + DTO
  *   endpoints      receiptEndpoints.search(payload)            → path + kiểu
  *   ApiClient      apiPos = new ApiClient(host từ env)         → host + transport
- *   httpClient     axios instance + interceptor CSRF/auth      → HTTP thô
+ *   httpClient     axios instance + interceptor Bearer/auth    → HTTP thô
  *
  * Rule 1 — HOST: mỗi module có client riêng, host đọc từ config.ts (env
  *   VITE_*_API_URL). KHÔNG ghép host vào path, không tự tạo axios instance
  *   trong service. Đổi host = đổi env, không sửa code.
- *   Host rỗng ('') → URL tương đối → đi qua proxy server.ts (đa-host BE,
- *   không CORS, cookie/CSRF same-origin tự chạy). Khuyên dùng mặc định.
+ *   Host rỗng ('') → URL tương đối; cần mount proxy/gateway tương ứng với API.
+ *   Proxy forward Bearer từ FE, không có session cookie/token dự phòng.
  *
  * Rule 2 — ENDPOINT: chỉ chứa path ('/api/...') + DTO. Không import host,
  *   không lọt logic xử lý response. Endpoint group theo module, mỗi group

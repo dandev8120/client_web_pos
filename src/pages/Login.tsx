@@ -92,7 +92,7 @@ export const Login: React.FC = () => {
               className="w-full text-left"
               type={auth.error ? 'error' : 'info'}
               showIcon
-              message={auth.error ? 'Không thể đăng nhập SSO' : 'Cần xác thực lại'}
+              title={auth.error ? 'Không thể đăng nhập SSO' : 'Cần xác thực lại'}
               description={auth.error?.message || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại bằng SSO.'}
             />
             <Button

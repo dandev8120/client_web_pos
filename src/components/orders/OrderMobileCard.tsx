@@ -1,15 +1,15 @@
+import { copyToClipboard } from '../../utils/clipboard';
 import React from 'react';
 import { Button, Dropdown, MenuProps, Tag } from 'antd';
-import { 
-  ClockCircleOutlined, 
-  EyeOutlined, 
-  PrinterOutlined, 
-  MoreOutlined, 
-  DownloadOutlined, 
+import {
+  ClockCircleOutlined,
+  EyeOutlined,
+  PrinterOutlined,
+  MoreOutlined,
+  DownloadOutlined,
   DeleteOutlined,
   CopyOutlined,
-  UserOutlined,
-  QrcodeOutlined
+  QrcodeOutlined,
 } from '@ant-design/icons';
 import { DataType } from './orderTypes';
 import { StatusIndicator } from './StatusIndicator';
@@ -33,8 +33,7 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
   const { t, i18n } = useTranslation();
   const handleCopyText = () => {
     const textToCopy = formatOrderRowToText(item, i18n?.language);
-    navigator.clipboard.writeText(textToCopy);
-    message.success(t('mc_copied', { id: item.id }));
+    void copyToClipboard(textToCopy, t('mc_copied', { id: item.id }));
   };
 
   const handleMenuClick = ({ key }: { key: string }) => {

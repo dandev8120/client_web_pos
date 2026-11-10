@@ -2,7 +2,7 @@
  * Admin-side VAT registration service (dùng trong trang quản trị:
  * VatConfig preview + OrderDetailView "lấy link VAT").
  *
- * Khác với `src/vat-public/service.ts` (public, fetch độc lập):
+ * Khác với `src/vat-invoice-portal/service.ts` (public, fetch độc lập):
  * file này ĐƯỢC PHÉP dùng chuỗi admin `src/api/endpoints` + DTO chung.
  */
 import { VatRegistrationLinkRequest } from '../dtos/VatDto';

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Modal, Form, Input, Select, Radio, Alert } from 'antd';
-import { TeamOutlined, CopyOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { TeamOutlined, CopyOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { RoleResponseDto } from '../../dtos/AccessControlDto';
 import { RoleFormData } from './accessControlTypes';
@@ -90,7 +90,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
           <Alert
             type="warning"
             showIcon
-            message={t('access_control_role_system_warning')}
+            title={t('access_control_role_system_warning')}
             className="mb-4 text-xs"
           />
         )}

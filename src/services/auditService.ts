@@ -1,17 +1,10 @@
 /**
- * AuditService — repository dựa trên IndexedDB (outbox).
- *
- * Flow:
- *   collector (auditLogger) ─> append(): ghi IDB (pushed=false) + đưa vào batch worker
- *   worker 5s               ─> main thread push lô chưa gửi lên BE -> pushed=true
- *   đóng tab (pagehide)     ─> sendBeacon toàn bộ log chưa gửi (chống mất batch trong buffer)
- *   nút Đồng bộ (UI)        ─> pushAll(): gửi MỌI log chưa có ack từ đầu phiên
- *   trang AuditLogs         ─> CHỈ đọc từ API (BE là nguồn sự thật)
- *
- * IDB thay localStorage vì: quota lớn (không phá quota của OIDC), ghi bất đồng bộ,
- * record full body không cần cắt. BE dedup theo log.id (traceId) khi nhận lại batch.
+ * IndexedDB outbox: append bền trước khi gửi, worker/nút Sync dùng chung pushAll.
+ * Mỗi lần đồng bộ chỉ xử lý số pending tại thời điểm bắt đầu, chia <=100 log/4MB.
+ * Chỉ cập nhật pending=0 sau BE ack đủ batch và transaction IDB hoàn tất.
+ * Beacon không có phản hồi nên không đánh dấu đã gửi; BE dedup theo event ID.
  */
-import { openDB, IDBPDatabase } from 'idb';
+import { openDB, unwrap, IDBPDatabase } from 'idb';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 import { AuditLog } from '../dtos/AuditLogDto';
 import { auditEndpoints } from '../api/endpoints';
@@ -21,7 +14,13 @@ const STORE = 'logs';
 const MAX_IDB_RECORDS = 5000;
 const BEACON_MAX_BYTES = 55 * 1024; // sendBeacon ~64KB/limit, chừa hệ số an toàn
 const BEACON_MAX_CHUNKS = 6;
-const FRESH_LOG_WINDOW_MS = 60_000; // batch thường chỉ gửi log mới; log cũ chờ Đồng bộ/beacon
+const HTTP_BATCH_MAX_BYTES = 4 * 1024 * 1024; // dưới RequestSizeLimit 5 MB của BE
+
+export interface AuditSyncResult {
+  sent: number;
+  failed: number;
+  error?: string;
+}
 
 interface StoredRecord {
   id: string;
@@ -34,9 +33,9 @@ interface StoredRecord {
 export class AuditService {
   private db: Promise<IDBPDatabase> | null = null;
   private writesSincePrune = 0;
-  /** log đã gửi ở đầu phiên (pagehide trước) — không spam lại mỗi 5s. */
-  private beaconedIds = new Set<string>();
-  /** bản sao in-memory các log chờ worker batch (worker chỉ giữ id). */
+  private syncing: Promise<AuditSyncResult> | null = null;
+  private lastPushError: string | undefined;
+  /** Giữ bản RAM khi ghi IDB lỗi; lần đồng bộ sau thử lưu lại. */
   private inflightLogs = new Map<string, AuditLog>();
 
   private open(): Promise<IDBPDatabase> {
@@ -49,7 +48,7 @@ export class AuditService {
           if (!store.indexNames.contains('by_ts')) store.createIndex('by_ts', 'ts');
           if (!store.indexNames.contains('by_pending')) {
             store.createIndex('by_pending', 'pending');
-            const request = (store as unknown as IDBObjectStore).openCursor();
+            const request = unwrap(store).openCursor();
             request.onsuccess = () => {
               const cursor = request.result;
               if (!cursor) return;
@@ -59,12 +58,26 @@ export class AuditService {
             };
           }
         },
-      });
+      }).then(async db => {
+        // Khôi phục record v2 cũ thiếu pending do migration trước đọc Promise như IDBRequest.
+        if (await db.count(STORE) !== await db.countFromIndex(STORE, 'by_pending')) {
+          const tx = db.transaction(STORE, 'readwrite');
+          let cursor = await tx.store.openCursor();
+          while (cursor) {
+            const record = cursor.value as StoredRecord;
+            if (record.pending !== 0 && record.pending !== 1)
+              await cursor.update({ ...record, pending: record.pushed ? 0 : 1 });
+            cursor = await cursor.continue();
+          }
+          await tx.done;
+        }
+        return db;
+      }).catch(error => { this.db = null; throw error; });
     }
     return this.db;
   }
 
-  /** Ghi log vào IDB (full body) + đặt vào map chờ worker. Lỗi IDB chỉ warn — không được làm sập luồng gọi. */
+  /** Ghi full log vào IDB; lỗi lưu không làm sập nghiệp vụ đang thao tác. */
   public async append(log: AuditLog): Promise<void> {
     this.inflightLogs.set(log.id, log);
     if (this.inflightLogs.size > MAX_IDB_RECORDS) {
@@ -73,6 +86,7 @@ export class AuditService {
     try {
       const db = await this.open();
       await db.put(STORE, { id: log.id, ts: Date.now(), pushed: false, pending: 1, log: log.toJSON() } satisfies StoredRecord);
+      this.inflightLogs.delete(log.id);
       if (++this.writesSincePrune >= 100) {
         this.writesSincePrune = 0;
         const total = await db.count(STORE);
@@ -80,8 +94,8 @@ export class AuditService {
         const tx = db.transaction(STORE, 'readwrite');
         let excess = total - MAX_IDB_RECORDS;
         let cursor = await tx.store.index('by_ts').openCursor();
-        while (cursor && excess-- > 0) {
-          await cursor.delete();
+        while (cursor && excess > 0) {
+          if (cursor.value.pushed) { await cursor.delete(); excess--; }
           cursor = await cursor.continue();
         }
         await tx.done;
@@ -128,69 +142,61 @@ export class AuditService {
   /** Đánh dấu đã gửi thành công theo traceId. */
   public async markPushed(ids: string[]): Promise<void> {
     if (!ids.length) return;
-    try {
-      const db = await this.open();
-      const tx = db.transaction(STORE, 'readwrite');
-      for (const id of ids) {
-        const rec = (await tx.store.get(id)) as StoredRecord | undefined;
-        if (rec) await tx.store.put({ ...rec, pushed: true, pending: 0 });
-      }
-      await tx.done;
-    } catch (e) {
-      console.warn('[audit] markPushed fail', e);
-    }
-  }
-
-  /**
-   * Worker gọi mỗi 5s: push các log (theo id) worker vừa buffer.
-   * Chỉ gửi log MỚI (ts trong FRESH_WINDOW) — log cũ nằm lại cho Đồng bộ/beacon,
-   * tránh mỗi tick lại retry cả đống cũ khi BE chưa có.
-   * Nguồn log: map in-memory (append đặt vào) — đồng bộ, không race với IDB write.
-   */
-  public async pushBatchByIds(ids: string[]): Promise<boolean> {
-    const now = Date.now();
-    const fresh: AuditLog[] = [];
-    const dropped: string[] = [];
+    const db = await this.open();
+    const tx = db.transaction(STORE, 'readwrite');
     for (const id of ids) {
-      const log = this.inflightLogs.get(id);
-      if (log && !this.beaconedIds.has(id) && now - Date.parse(log.timestamp) < FRESH_LOG_WINDOW_MS) fresh.push(log);
-      else dropped.push(id); // cũ/beacon rồi/không có trong map -> bỏ ở IDB, Đồng bộ lo
+      const record = await tx.store.get(id) as StoredRecord | undefined;
+      if (record) await tx.store.put({ ...record, pushed: true, pending: 0 });
     }
-    dropped.forEach(id => this.inflightLogs.delete(id));
-    if (!fresh.length) return true; // không có gì mới -> ok để worker nhả inflight
-    const ok = await this.push(fresh);
-    if (ok) fresh.forEach(l => this.inflightLogs.delete(l.id)); // fail -> giữ lại map, tick sau retry
-    return ok;
+    await tx.done;
+    ids.forEach(id => this.inflightLogs.delete(id));
   }
 
   /**
    * Nút "Đồng bộ": gửi TOÀN BỘ log chưa được BE ack (kể cả cũ).
    * Trả về {sent, failed} để UI báo cáo.
    */
-  public async pushAll(): Promise<{ sent: number; failed: number }> {
-    let db: IDBPDatabase;
-    try {
-      db = await this.open();
-    } catch {
-      return { sent: 0, failed: 0 };
-    }
-    const CHUNK = 100;
+  public pushAll(): Promise<AuditSyncResult> {
+    if (this.syncing) return this.syncing;
+    this.syncing = this.drainPending().finally(() => { this.syncing = null; });
+    return this.syncing;
+  }
+
+  private async drainPending(): Promise<AuditSyncResult> {
     let sent = 0;
-    let failed = 0;
-    const range = IDBKeyRange.only(1);
-    while (true) {
-      const records = (await db.getAllFromIndex(STORE, 'by_pending', range, CHUNK + this.beaconedIds.size) as StoredRecord[])
-        .filter(record => !this.beaconedIds.has(record.id))
-        .slice(0, CHUNK);
-      if (!records.length) break;
-      const chunk = records.map(record => AuditLog.fromJSON(record.log));
-      if (await this.push(chunk)) sent += chunk.length;
-      else {
-        failed = await db.countFromIndex(STORE, 'by_pending', range);
-        break; // BE lỗi -> dừng, lần sau gửi tiếp
+    try {
+      const db = await this.open();
+      // Lần ghi IDB trước lỗi: giữ bản RAM và khôi phục khi storage hoạt động lại.
+      for (const log of this.inflightLogs.values()) {
+        if (!await db.getKey(STORE, log.id))
+          await db.put(STORE, { id: log.id, ts: Date.now(), pushed: false, pending: 1, log: log.toJSON() } satisfies StoredRecord);
+        this.inflightLogs.delete(log.id);
       }
+      const range = IDBKeyRange.only(1);
+      let remaining = await db.countFromIndex(STORE, 'by_pending', range);
+      while (remaining > 0) {
+        const records = await db.getAllFromIndex(STORE, 'by_pending', range, Math.min(100, remaining)) as StoredRecord[];
+        if (!records.length) break;
+        const chunk: AuditLog[] = [];
+        let bytes = 2;
+        for (const record of records) {
+          const log = AuditLog.fromJSON(record.log);
+          const size = new TextEncoder().encode(JSON.stringify(log.toJSON())).byteLength + 1;
+          if (chunk.length && bytes + size > HTTP_BATCH_MAX_BYTES) break;
+          chunk.push(log);
+          bytes += size;
+        }
+        if (!await this.push(chunk)) {
+          return { sent, failed: await db.countFromIndex(STORE, 'by_pending', range), error: this.lastPushError };
+        }
+        sent += chunk.length;
+        remaining -= chunk.length;
+      }
+      return { sent, failed: 0 };
+    } catch (error) {
+      console.warn('drainPending: Không đọc hoặc cập nhật được hàng đợi audit.', error);
+      return { sent, failed: 0, error: 'Unable to synchronize the local audit outbox.' };
     }
-    return { sent, failed };
   }
 
   /** sendBeacon toàn bộ log chưa gửi — gọi lúc pagehide, chống mất log. */
@@ -198,31 +204,35 @@ export class AuditService {
     if (typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return;
     try {
       const db = await this.open();
-      const pending = (await db.getAllFromIndex(STORE, 'by_pending', 1) as StoredRecord[])
-        .filter(r => !this.beaconedIds.has(r.id));
+      const pending = await db.getAllFromIndex(STORE, 'by_pending', 1) as StoredRecord[];
       let chunksSent = 0;
       let bytes = 2;
       let chunk: string[] = [];
       const flushChunk = () => {
         if (!chunk.length) return;
         chunksSent++;
-        const ok = navigator.sendBeacon(
+        navigator.sendBeacon(
           `${auditEndpoints.BEACON_URL}?id=${auditEndpoints.BEACON_ID}`,
           new Blob([`[${chunk.join(',')}]`], { type: 'application/json' })
         );
-        if (ok) chunk.forEach(id => this.beaconedIds.add(id));
+        // Browser xếp gửi beacon chưa phải BE ack, nên giữ pending để HTTP xác nhận sau reload.
         chunk = [];
         bytes = 2;
       };
       for (const r of pending) {
         let s = JSON.stringify(r.log);
-        if (s.length > BEACON_MAX_BYTES) s = JSON.stringify(this.shrinkForBeacon(r.log)); // 1 record quá to: cắt body, bản full còn trong IDB
-        if (bytes + s.length + 1 > BEACON_MAX_BYTES || chunksSent >= BEACON_MAX_CHUNKS) {
+        let size = new TextEncoder().encode(s).byteLength;
+        if (size > BEACON_MAX_BYTES) {
+          s = JSON.stringify(this.shrinkForBeacon(r.log)); // Bản full vẫn còn trong IDB.
+          size = new TextEncoder().encode(s).byteLength;
+        }
+        if (size + 2 > BEACON_MAX_BYTES) continue;
+        if (bytes + size + 1 > BEACON_MAX_BYTES || chunksSent >= BEACON_MAX_CHUNKS) {
           flushChunk();
           if (chunksSent >= BEACON_MAX_CHUNKS) break; // đủ an toàn; phần còn lại Đồng bộ lo
         }
         chunk.push(s);
-        bytes += s.length + 1;
+        bytes += size + 1;
       }
       flushChunk();
     } catch (e) {
@@ -249,7 +259,6 @@ export class AuditService {
       console.warn('[audit] clearLocal fail', e);
     }
     this.inflightLogs.clear();
-    this.beaconedIds.clear();
     // dọn luôn cache localStorage cũ (nếu còn từ phiên bản trước)
     try {
       localStorage.removeItem(STORAGE_KEYS.AUDIT_LOG);
@@ -260,7 +269,11 @@ export class AuditService {
   private async push(logs: AuditLog[]): Promise<boolean> {
     try {
       const result = await auditEndpoints.pushAuditLogs(logs.map(l => l.toJSON()));
-      if (!result.success) return false; // BE audit chưa làm -> giữ pushed=false, log nằm trong IDB (cache)
+      this.lastPushError = undefined;
+      if (!result.success || result.data !== logs.length) {
+        this.lastPushError = result.success ? `Only ${result.data} of ${logs.length} events were accepted.` : result.message;
+        return false;
+      }
       await this.markPushed(logs.map(l => l.id));
       return true;
     } catch {

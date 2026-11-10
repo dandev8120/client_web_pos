@@ -1,5 +1,5 @@
 /**
- * vat-public/toast.ts — wrapper goey-toast RIÊNG cho trang public.
+ * vat-invoice-portal/toast.ts — wrapper goey-toast RIÊNG cho trang public.
  * Tách khỏi `src/services/toastMessage.ts` để bundle /vat không import
  * ngược lên `src/services/*` (dù file đó hiện tại là leaf, tách ra để
  *ropic cách ly tuyệt đối + sau này admin đổi toast cũng không ảnh hưởng public).

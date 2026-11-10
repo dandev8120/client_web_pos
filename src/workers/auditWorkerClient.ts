@@ -1,18 +1,7 @@
-/**
- * auditWorkerClient — proxy main thread cho audit worker.
- *
- * Phân công:
- *   worker : buffer log mới (trong RAM) + timer 5s + quyết định batch in-flight.
- *   main   : nhận batch -> auditService.pushBatch() (axios, có token/CSRF)
- *            -> ack 'pushed'/'fail' về worker.
- *
- * Nút "Đồng bộ": flush() (đẩy buffer ngay) + auditService.pushAll() (gửi mọi log
- * chưa được BE ack từ đầu phiên).
- *
- * Buffer worker là RAM — mất khi tab đóng; bản bền là IndexedDB (append ngay
- * từ collector), pagehide có sendBeacon kéo nốt về BE.
+/** Worker điều phối 5s, main gửi Bearer HTTP; dữ liệu pending luôn đọc từ IDB.
+ * Nút Sync và timer dùng cùng single-flight trong auditService.
+ * Worker lỗi thì timer main tiếp tục đồng bộ khi đang đăng nhập.
  */
-import { AuditLog } from '../dtos/AuditLogDto';
 import { auditService } from '../services/auditService';
 import { auditEndpoints } from '../api/endpoints';
 
@@ -21,6 +10,7 @@ class AuditWorkerClient {
   private syncTimer: number | null = null;
   private lastSyncRequest: number | null = null;
   private checkingSyncRequest = false;
+  private enabled = false;
 
   constructor() {
     if (typeof window === 'undefined') return;
@@ -29,7 +19,7 @@ class AuditWorkerClient {
       this.worker.onmessage = (e: MessageEvent) => this.onWorkerMessage(e.data);
       this.worker.onerror = () => {
         this.worker?.terminate();
-        this.worker = null; // worker chết -> flush() im lặng, IDB + beacon vẫn ghi
+        this.worker = null; // timer main tiếp tục đọc IDB khi worker lỗi
       };
     } catch (err) {
       console.warn('[audit] worker khởi tạo fail', err);
@@ -37,23 +27,26 @@ class AuditWorkerClient {
     }
   }
 
-  public enqueue(log: AuditLog): void {
-    this.worker?.postMessage({ type: 'enqueue', id: log.id });
-  }
-
   /** Request flush sớm (nút Sync) — worker gửi batch ngay. */
   public flush(): void {
-    this.worker?.postMessage({ type: 'flushNow' });
+    if (this.worker) this.worker.postMessage({ type: 'flushNow' });
+    else void this.push();
   }
 
   /** Poll shared Redis generation so each online browser pushes its own IndexedDB outbox. */
   public setFleetSyncEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    this.worker?.postMessage({ type: 'setEnabled', enabled });
     if (this.syncTimer !== null) window.clearInterval(this.syncTimer);
     this.syncTimer = null;
     this.lastSyncRequest = null;
     if (!enabled || typeof window === 'undefined') return;
     void this.checkFleetSync();
-    this.syncTimer = window.setInterval(() => void this.checkFleetSync(), 5000);
+    if (!this.worker) void this.push();
+    this.syncTimer = window.setInterval(() => {
+      void this.checkFleetSync();
+      if (!this.worker) void this.push();
+    }, 5000);
   }
 
   private async checkFleetSync(): Promise<void> {
@@ -68,26 +61,30 @@ class AuditWorkerClient {
         return;
       }
       if (requestId <= this.lastSyncRequest) return;
-      this.lastSyncRequest = requestId;
       this.flush();
-      await auditService.pushAll();
+      const result = await auditService.pushAll();
+      if (!result.failed && !result.error) this.lastSyncRequest = requestId;
+    } catch (error) {
+      console.warn('checkFleetSync: Không kiểm tra được yêu cầu đồng bộ audit.', error);
     } finally {
       this.checkingSyncRequest = false;
     }
   }
 
-  /** Lắng nghe batch worker đẩy xuống (chỉ chứa id) -> main thread gửi HTTP. */
+  /** Nhận nhịp đồng bộ; worker không cần giữ bản sao hàng đợi. */
   private onWorkerMessage(msg: any): void {
     if (!msg) return;
     if (msg.type === 'flush') {
-      void this.push(msg.batch, msg.batchId);
+      void this.push(msg.batchId);
     }
   }
 
-  /** Worker gửi id; service tự lấy bản đầy đủ từ map in-memory để push. */
-  private async push(ids: string[], batchId?: string): Promise<void> {
+  /** Gửi pending từ IDB và phản hồi kết quả cho backoff của worker. */
+  private async push(batchId?: string): Promise<void> {
+    if (!this.enabled) return;
     try {
-      const ok = await auditService.pushBatchByIds(ids);
+      const result = await auditService.pushAll();
+      const ok = !result.failed && !result.error;
       this.worker?.postMessage({ type: ok ? 'pushed' : 'fail', batchId });
     } catch {
       this.worker?.postMessage({ type: 'fail', batchId });

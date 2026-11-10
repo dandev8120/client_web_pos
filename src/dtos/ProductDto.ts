@@ -15,6 +15,15 @@ export interface StockSearchPayload {
   donGiaMin?: number;
   donGiaMax?: number;
   keyword?: string;
+  forceRefresh?: boolean;
+}
+
+export interface StockDetailPayload {
+  maSites?: string;
+  maKho?: string;
+  maHH?: string;
+  maBC?: string;
+  forceRefresh?: boolean;
 }
 
 export interface StockItemDto {
@@ -30,8 +39,8 @@ export interface StockItemDto {
   ma_Nhom: string;
   dienDaiMaNhom: string;
   donGia: number;
-  luongHeThong: number;
   luongSap: number | null;
+  images: string[];
   tienDau: number;
   chietKhauHangCham: string;
   dvt: string;
@@ -43,13 +52,9 @@ export interface StockItemDto {
 export interface StockStats {
   totalItems: number; // COUNT(DISTINCT MaHH)
   totalRows: number;
-  totalStock: number; // SUM(LuongHeThong)
   totalValue: number; // SUM(TienDau)
   totalSap: number; // SUM(LuongSap ?? 0)
-  lowStockCount: number; // LuongHeThong < 2
   promoCount: number; // ChietKhauHangCham khác rỗng
-  avgStockPerRow: number;
-  avgValuePerUnit: number;
 }
 
 export class StockMapper {
@@ -71,8 +76,10 @@ export class StockMapper {
       ma_Nhom: String(raw.ma_Nhom ?? ''),
       dienDaiMaNhom: String(raw.dienDaiMaNhom ?? ''),
       donGia: Number(raw.donGia ?? 0),
-      luongHeThong: Number(raw.luongHeThong ?? 0),
       luongSap: raw.luongSap === null || raw.luongSap === undefined ? null : Number(raw.luongSap),
+      images: Array.from(new Set<string>((Array.isArray(raw.images) ? raw.images : Array.isArray(raw.Images) ? raw.Images : [])
+        .filter((image: unknown): image is string => typeof image === 'string')
+        .map((image: string) => image.trim()).filter(Boolean))),
       tienDau: Number(raw.tienDau ?? 0),
       chietKhauHangCham: String(raw.chietKhauHangCham ?? ''),
       dvt: String(raw.dvt ?? ''),
@@ -83,21 +90,25 @@ export class StockMapper {
   }
 
   static calculateStats(items: StockItemDto[]): StockStats {
-    const rows = (items || []).filter(Boolean);
-    const distinctHH = new Set(rows.map(r => r.maHH).filter(Boolean));
-    const totalStock = rows.reduce((acc, r) => acc + (Number(r.luongHeThong) || 0), 0);
-    const totalValue = rows.reduce((acc, r) => acc + (Number(r.tienDau) || 0), 0);
-    const totalSap = rows.reduce((acc, r) => acc + (Number(r.luongSap) || 0), 0);
+    const distinctHH = new Set<string>();
+    let totalRows = 0;
+    let totalValue = 0;
+    let totalSap = 0;
+    let promoCount = 0;
+    for (const row of items || []) {
+      if (!row) continue;
+      totalRows++;
+      if (row.maHH) distinctHH.add(row.maHH);
+      totalValue += Number(row.tienDau) || 0;
+      totalSap += Number(row.luongSap) || 0;
+      if (row.chietKhauHangCham && row.chietKhauHangCham.trim() !== '') promoCount++;
+    }
     return {
       totalItems: distinctHH.size,
-      totalRows: rows.length,
-      totalStock,
+      totalRows,
       totalValue,
       totalSap,
-      lowStockCount: rows.filter(r => (Number(r.luongHeThong) || 0) < 2).length,
-      promoCount: rows.filter(r => r.chietKhauHangCham && r.chietKhauHangCham.trim() !== '').length,
-      avgStockPerRow: rows.length > 0 ? totalStock / rows.length : 0,
-      avgValuePerUnit: totalStock > 0 ? Math.round(totalValue / totalStock) : 0,
+      promoCount,
     };
   }
 }

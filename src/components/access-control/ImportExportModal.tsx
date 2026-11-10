@@ -1,6 +1,7 @@
+import { copyToClipboard } from '../../utils/clipboard';
 import React, { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Button, Space, Alert, Tabs, Select, Table, Upload, message as antMessage } from 'antd';
+import { Modal, Button, Alert, Tabs, Select, Table, Upload, message as antMessage } from 'antd';
 import {
   DownloadOutlined,
   UploadOutlined,
@@ -153,14 +154,13 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
     message.success(t('access_control_import_export_export_json_success', { count: isUser ? userRows.length : roleRows.length }));
   }, [activeTab, userRows, roleRows]);
 
-  const handleCopyJson = useCallback(() => {
+  const handleCopyJson = useCallback(async () => {
     const isUser = activeTab === 'users';
     const data = isUser
       ? Object.fromEntries(userRows.map(r => [r.subject, r.functionCodes]))
       : Object.fromEntries(roleRows.map(r => [r.code, r.functionCodes]));
-    navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+    if (!await copyToClipboard(JSON.stringify(data, null, 2), t('access_control_import_export_copy_json_success'))) return;
     setCopied(true);
-    message.success(t('access_control_import_export_copy_json_success'));
     setTimeout(() => setCopied(false), 2000);
   }, [activeTab, userRows, roleRows]);
 
@@ -389,7 +389,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   <Alert
                     type="info"
                     showIcon
-                    message={t('access_control_import_export_csv_format_roles')}
+                    title={t('access_control_import_export_csv_format_roles')}
                     className="text-xs"
                   />
                   <div className="flex items-center gap-2 flex-wrap">
@@ -435,7 +435,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                   <Alert
                     type="info"
                     showIcon
-                    message={t('access_control_import_export_csv_format_users')}
+                    title={t('access_control_import_export_csv_format_users')}
                     className="text-xs"
                   />
                   <div className="flex items-center gap-2 flex-wrap">

@@ -1,5 +1,5 @@
 /**
- * vat-public/types.ts — DTO + Mapper RIÊNG cho trang VAT public.
+ * vat-invoice-portal/types.ts — DTO + Mapper RIÊNG cho trang VAT public.
  *
  * Copy tách khỏi `src/dtos/VatDto.ts` để bundle /vat KHÔNG import ngược
  * lên `src/dtos/*`, `src/api/*`, `src/services/*`.

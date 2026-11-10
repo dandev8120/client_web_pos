@@ -14,3 +14,7 @@ obj/
 !.env.local
 !.env.development
 !.env.production
+
+# Local Sonar scanner output (can contain analysis credentials)
+.scannerwork/
+.sonarqube/

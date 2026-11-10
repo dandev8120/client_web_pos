@@ -1,4 +1,6 @@
-﻿import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { copyToClipboard } from '../utils/clipboard';
+import React, { useMemo, useState } from 'react';
 import { Button, Input, Segmented, Slider, Space, Tag, Tooltip } from 'antd';
 import {
   Archive,
@@ -73,7 +75,6 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import PageContainer from '../components/PageContainer';
-import { message } from '../services/toastMessage';
 import { useFunctionAccess } from '../components/FunctionGate';
 import { LIBRARY_ICONS_VIEW } from '../constants/accessControl';
 import { errorPath } from './error/ErrorPages';
@@ -467,6 +468,7 @@ const SamplePanel: React.FC<{ title: string; icon: LucideIcon; children: React.R
 );
 
 const IconsPage: React.FC = () => {
+  const { t } = useTranslation();
   const [group, setGroup] = useState<GroupKey>('all');
   const [searchText, setSearchText] = useState('');
   const [selectedIcon, setSelectedIcon] = useState(iconSpecs[0]);
@@ -494,9 +496,8 @@ const IconsPage: React.FC = () => {
     });
   }, [group, searchText, uniqueIconSpecs]);
 
-  const copyText = async (value: string, label: string) => {
-    await navigator.clipboard.writeText(value);
-    message.success(`Đã copy ${label}`);
+  const copyText = (value: string, label: string) => {
+    void copyToClipboard(value, t('icons_copy_success', { label }));
   };
 
   const actionIcons = [

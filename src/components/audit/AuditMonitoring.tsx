@@ -9,6 +9,7 @@ import 'highcharts/es-modules/masters/highcharts-more.src.js';
 import 'highcharts/es-modules/masters/modules/solid-gauge.src.js';
 import 'highcharts/es-modules/masters/modules/accessibility.src.js';
 import dayjs from 'dayjs';
+import { useTranslation } from 'react-i18next';
 import { healthEndpoints, HealthCheckResult } from '../../api/endpoints';
 
 const { Text, Paragraph } = Typography;
@@ -73,6 +74,7 @@ const csvCell = (value: unknown) => {
 };
 
 const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
+  const { t } = useTranslation();
   const [scope, setScope] = useState<HealthScope>('all');
   const [refreshSeconds, setRefreshSeconds] = useState<RefreshSeconds>(10);
   const [health, setHealth] = useState<HealthCheckResult | null>(null);
@@ -176,7 +178,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
       }),
     }));
     const latencySeries: Highcharts.SeriesSplineOptions = {
-      type: 'spline', name: 'API P95 latency', yAxis: 1, color: '#f97316', lineWidth: 3, marker: { enabled: true, radius: 3 },
+      type: 'spline', name: t('monitor_response_latency'), yAxis: 1, color: '#f97316', lineWidth: 3, marker: { enabled: true, radius: 3 },
       data: snapshots.map(point => [point.at, quantile(point.metrics, 'http_server_request_duration_seconds', .95)]),
     };
     return {
@@ -187,7 +189,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
       plotOptions: { spline: { marker: { enabled: false } }, areaspline: { marker: { enabled: false }, fillOpacity: .08 } },
       series: [...series.map(item => ({ ...item, type: 'areaspline' as const, yAxis: 0, lineWidth: 2 })), latencySeries],
     };
-  }, [latest, refreshSeconds, snapshots]);
+  }, [latest, refreshSeconds, snapshots, t]);
 
   const healthOptions = useMemo<Highcharts.Options>(() => ({
     ...chartBase,
@@ -208,7 +210,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
       SecurityTokenExpiredException: 'JWT hết hạn; người dùng cần đăng nhập hoặc làm mới token.',
       IOException: 'Lỗi đọc/ghi dữ liệu. Metrics không lưu nội dung lỗi hoặc stack trace.',
       ArgumentException: 'Một hàm nhận tham số không hợp lệ.',
-      JsonReaderException: 'Nội dung JSON sai định dạng khi đọc.',
+      JsonReaderException: t('business_data_invalid_description'),
       ConnectionResetException: 'Kết nối mạng bị đóng/reset ở đầu bên kia.',
     };
     return { key: `${type}-${index}`, type, count: metric.value, recent: Math.max(0, metric.value - oldCount), description: descriptions[type] || 'Loại exception đã được đếm; metrics không lưu chi tiết từng lần.' };
@@ -327,7 +329,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
         </Space>
       </Card>
 
-      {error && <Alert type="error" showIcon message={error} />}
+      {error && <Alert type="error" showIcon title={error} />}
 
       <Card size="small" className="rounded-xl border-0 shadow-sm">
         <Row gutter={[12, 8]}>
@@ -349,7 +351,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
           </Card>
         </Col>
         <Col xs={24} xl={12}>
-          <Card className="h-full overflow-hidden rounded-2xl border-0 shadow-sm" title={<span className="font-semibold">API traffic & latency</span>} extra={<Tag color={p95LatencyMs > 1000 ? 'red' : p95LatencyMs > 500 ? 'orange' : 'green'}>P95 {p95LatencyMs ? `${p95LatencyMs} ms` : '—'}</Tag>}>
+          <Card className="h-full overflow-hidden rounded-2xl border-0 shadow-sm" title={<span className="font-semibold">{t('monitor_requests_title')}</span>} extra={<Tag color={p95LatencyMs > 1000 ? 'red' : p95LatencyMs > 500 ? 'orange' : 'green'}>P95 {p95LatencyMs ? `${p95LatencyMs} ms` : '—'}</Tag>}>
             <div className="mb-1 grid grid-cols-3 gap-3"><div className="rounded-xl bg-cyan-50 p-3"><Text type="secondary">Requests / {refreshSeconds}s</Text><div className="text-xl font-semibold text-cyan-700">{previous ? requestDelta : '—'}</div></div><div className="rounded-xl bg-sky-50 p-3"><Text type="secondary">In progress</Text><div className="text-xl font-semibold text-sky-700">{activeRequests}</div></div><div className="rounded-xl bg-orange-50 p-3"><Text type="secondary">Average</Text><div className="text-xl font-semibold text-orange-700">{avgLatencyMs.toFixed(0)} ms</div></div></div>
             {snapshots.length ? <HighchartsReact highcharts={Highcharts} options={requestOptions} /> : <Spin />}
           </Card>
@@ -382,11 +384,11 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
             { title: 'Exception', dataIndex: 'type', render: (value: string) => value.split('.').at(-1) },
             { title: 'Tổng', dataIndex: 'count', width: 100, sorter: (a, b) => a.count - b.count, defaultSortOrder: 'descend' },
             { title: `Mới · ${refreshSeconds}s`, dataIndex: 'recent', width: 120, render: (value: number) => <Tag color={value ? 'red' : 'green'}>{value}</Tag> },
-          ]} expandable={{ expandedRowRender: row => <Descriptions size="small" column={1} items={[{ key: 'meaning', label: 'Diễn giải', children: row.description }, { key: 'source', label: 'Dữ liệu', children: 'Tổng từ lúc API khởi động; “Mới” tính từ lần lấy mẫu trước.' }, { key: 'detail', label: 'Chi tiết từng lỗi', children: 'Không có trong /metrics. Cần structured exception logging + API tra cứu log để xem message, stack trace và traceId.' }]} /> }} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có exception metrics." />}
+          ]} expandable={{ expandedRowRender: row => <Descriptions size="small" column={1} items={[{ key: 'meaning', label: 'Diễn giải', children: row.description }, { key: 'source', label: 'Dữ liệu', children: t('monitor_count_scope') }, { key: 'detail', label: 'Chi tiết từng lỗi', children: 'Không có trong /metrics. Cần structured exception logging + API tra cứu log để xem message, stack trace và traceId.' }]} /> }} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có exception metrics." />}
           {tlsFailureRows.length > 0 && <><div className="mb-2 flex items-center gap-2"><Tag color="gold">{tlsFailures} lần</Tag><Text type="secondary">TLS handshake bị hủy</Text></div><Table size="small" pagination={false} rowKey="key" dataSource={tlsFailureRows} columns={[
             { title: 'Máy chủ', dataIndex: 'endpoint' }, { title: 'Kết nối', dataIndex: 'network' }, { title: 'Lỗi', dataIndex: 'error', render: (value: string) => value === 'OperationCanceledException' ? 'Client ngắt kết nối' : value }, { title: 'Số lần', dataIndex: 'count', width: 75 },
           ]} /></>}
-          <Text type="secondary" className="mt-3 block">Bộ nhớ hiện dùng: {mb(memoryBytes)} · dữ liệu giữ 5 phút. Số liệu lỗi là tổng từ lúc API khởi động.</Text>
+          <Text type="secondary" className="mt-3 block">Bộ nhớ hiện dùng: {mb(memoryBytes)} · dữ liệu giữ 5 phút. {t('monitor_error_scope')}</Text>
         </Card></Col>
       </Row>
 

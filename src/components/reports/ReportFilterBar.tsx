@@ -127,7 +127,7 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
     syncBranches();
     // Cache rỗng → refresh nền (best-effort, lỗi thì thôi)
     if (tenantBranches.length === 0) siteService.refreshTenantBranches().then(syncBranches).catch(() => {});
-    if (maHHBCList.length === 0) stockMetaService.refreshStockMaHHBC().then(syncMaHHBC).catch(() => {});
+    if (maHHBCList.length === 0) stockMetaService.refreshStockMaHHBC(false).then(syncMaHHBC).catch(() => {});
     if (vuViecList.length === 0) valuesService.refreshValuesVuViecs().then(syncVuViecs).catch(() => {});
     if (lhkdList.length === 0) valuesService.refreshValuesLHKDs().then(syncLHKDs).catch(() => {});
     return () => {
@@ -169,8 +169,8 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
 
   const maHHOptions = useMemo(() => maHHBCList.map(item => ({
     value: item.maHH,
-    label: `${item.maHH} (${item.maBC || '—'})`,
-    searchText: `${item.maHH} ${item.maBC}`,
+    label: `${item.maHH} (${item.maBC || '—'})${item.tenHH ? ` — ${item.tenHH}` : ''}`,
+    searchText: `${item.maHH} ${item.maBC} ${item.tenHH}`,
     item,
   })), [maHHBCList]);
 
@@ -184,8 +184,8 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
       })
       .map(item => ({
         value: item.maBC,
-        label: `${item.maBC} (${item.maHH})`,
-        searchText: `${item.maBC} ${item.maHH}`,
+        label: `${item.maBC} (${item.maHH})${item.tenHH ? ` — ${item.tenHH}` : ''}`,
+        searchText: `${item.maBC} ${item.maHH} ${item.tenHH}`,
         item,
       }));
   }, [maHHBCList]);
@@ -427,6 +427,7 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
                     return (
                       <div className="py-1 leading-snug">
                         <div className="font-semibold font-mono text-slate-800 truncate">{item.maHH}</div>
+                    {item.tenHH && <div className="text-sm text-slate-700 whitespace-normal">{item.tenHH}</div>}
                         <div className="mt-0.5 text-xs text-slate-600">
                           <span className="font-semibold text-slate-700">{t('rpt_barcode_label')}</span>{' '}
                           <span className="font-mono">{item.maBC || '—'}</span>
@@ -455,6 +456,7 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
                     return (
                       <div className="py-1 leading-snug">
                         <div className="font-semibold font-mono text-slate-800 truncate">{item.maBC}</div>
+                    {item.tenHH && <div className="text-sm text-slate-700 whitespace-normal">{item.tenHH}</div>}
                         <div className="mt-0.5 text-xs text-slate-600">
                           <span className="font-semibold text-slate-700">{t('rpt_product_label')}</span>{' '}
                           <span className="font-mono">{item.maHH}</span>

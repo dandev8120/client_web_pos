@@ -1,12 +1,12 @@
 /**
- * vat-public/main.tsx — entry DUY NHẤT của trang VAT public (/vat).
- * Chỉ boot cây VatPublicPage, không AuthProvider/SSO/dashboard/layout/audit.
+ * vat-invoice-portal/main.tsx — entry DUY NHẤT của trang VAT public (/vat).
+ * Chỉ boot cây VatInvoicePortalPage, không AuthProvider/SSO/dashboard/layout/audit.
  */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { ConfigProvider, App as AntdApp } from 'antd';
-import VatPublicPage from './VatPublicPage';
+import VatInvoicePortalPage from './VatInvoicePortalPage';
 import { GooeyToaster, goeyToasterConfig } from './toast';
 import 'goey-toast/styles.css';
 import '../index.css';
@@ -24,7 +24,7 @@ createRoot(document.getElementById('root')!).render(
       >
         <AntdApp>
           <Routes>
-            <Route path="*" element={<VatPublicPage />} />
+            <Route path="*" element={<VatInvoicePortalPage />} />
           </Routes>
           <GooeyToaster {...goeyToasterConfig} />
         </AntdApp>

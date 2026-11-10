@@ -1,7 +1,8 @@
+import { copyToClipboard } from '../../utils/clipboard';
 import React, { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Tabs, Input, Button, Space, Typography, Tooltip } from 'antd';
-import { DownloadOutlined, CopyOutlined, FileTextOutlined, ExportOutlined, CheckOutlined } from '@ant-design/icons';
+import { Modal, Tabs, Input, Button, Typography } from 'antd';
+import { DownloadOutlined, CopyOutlined, ExportOutlined, CheckOutlined } from '@ant-design/icons';
 import { message } from '../../services/toastMessage';
 import { FunctionNodeDto, RoleResponseDto } from '../../dtos/AccessControlDto';
 
@@ -53,11 +54,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     return fullPayload;
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     const content = getCurrentContent();
-    navigator.clipboard.writeText(content);
+    if (!await copyToClipboard(content, t('access_control_export_copy_success'))) return;
     setCopied(true);
-    message.success(t('access_control_export_copy_success'));
     setTimeout(() => setCopied(false), 2000);
   };
 

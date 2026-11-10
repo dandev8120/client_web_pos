@@ -1,3 +1,4 @@
+import { copyToClipboard } from '../../utils/clipboard';
 import React, { useState } from 'react';
 import { Dropdown, MenuProps, Button, App } from 'antd';
 import {
@@ -125,8 +126,7 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
       });
     } else if (key === 'copy_row') {
       const rowText = formatOrderRowToText(record, i18n?.language);
-      navigator.clipboard.writeText(rowText);
-      message.success(i18n.t('otm_row_copied', { id: record.id }));
+      void copyToClipboard(rowText, i18n.t('otm_row_copied', { id: record.id }));
     } else if (key === 'delete') {
       if (!canCancelOrder) {
         message.error(i18n.t('otm_no_delete_perm'));
@@ -261,6 +261,7 @@ export const useOrderColumns = ({
       title: i18n.t('otc_store'),
       dataIndex: 'storeId',
       key: 'storeId',
+      searchText: (record: DataType) => record.storeId,
       width: 130,
       fixed: 'left' as const,
       align: 'center' as const,
@@ -276,6 +277,7 @@ export const useOrderColumns = ({
       title: i18n.t('otc_receipt'),
       dataIndex: 'id',
       key: 'id',
+      searchText: (record: DataType) => record.id,
       width: 190,
       fixed: 'left' as const,
       align: 'center' as const,
@@ -301,6 +303,10 @@ export const useOrderColumns = ({
       align: 'center' as const,
       searchable: true,
       searchFields: ['invoiceNo', 'statusVAT'],
+      searchText: (record: DataType) => [
+        record.invoiceNo && record.invoiceNo !== 'Chưa xuất' ? record.invoiceNo : i18n.t('otc_not_issued'),
+        record.statusVAT == null ? [] : ['VAT: ', record.statusVAT ? 'True' : 'False'],
+      ],
       resizable: true,
       render: (text: string, record: DataType) => {
         const hasInvoice = text && text !== 'Chưa xuất';
@@ -373,8 +379,7 @@ export const useOrderColumns = ({
                   className="cursor-pointer text-sky-500 hover:text-sky-700 text-[10px] shrink-0"
                   onClick={(e) => {
                     e.stopPropagation();
-                    navigator.clipboard.writeText(transactionCode);
-                    message.success(i18n.t('otm_qr_copied', { code: transactionCode }));
+                    void copyToClipboard(transactionCode, i18n.t('otm_qr_copied', { code: transactionCode }));
                   }}
                 />
               </div>
@@ -408,6 +413,7 @@ export const useOrderColumns = ({
       align: 'center' as const,
       searchable: true,
       searchFields: ['customerCode', 'phone'],
+      searchText: (record: DataType) => [record.customer, record.customerCode, record.phone || i18n.t('otc_no_phone')],
       resizable: true,
       render: (text: string, record: DataType) => (
         <div className="space-y-1 py-0.5 text-center flex flex-col items-center">
@@ -505,8 +511,7 @@ export const useOrderColumns = ({
               className="cursor-pointer text-rose-400 hover:text-rose-700 shrink-0 text-xs mt-0.5" 
               onClick={(e) => {
                 e.stopPropagation();
-                navigator.clipboard.writeText(rawStr);
-                message.success(i18n.t('otm_promo_copied', { codes: rawStr }));
+                void copyToClipboard(rawStr, i18n.t('otm_promo_copied', { codes: rawStr }));
               }} 
             />
           </div>

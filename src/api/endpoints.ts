@@ -18,6 +18,9 @@ import { InboxMessageDto, InboxNotificationDto } from '../dtos/InboxDto';
 import {
   RoleResponseDto,
   RoleRequestDto,
+  RoleOwnerUpgradeRequestDto,
+  RoleOwnerUpgradeResponseDto,
+  RoleOwnerDowngradeResponseDto,
   PermissionNodeDto,
   MeAuthorizationResponseDto,
   FunctionNodeDto,
@@ -29,8 +32,8 @@ import {
 import type { AuditLogExportResponseDto, AuditLogResponseDto } from '../dtos/AuditLogDto';
 import { InvoiceRepresentationRequestDto } from '../dtos/InvoiceDto';
 import { VatFormConfigDto } from '../dtos/VatDto';
-import type { AppConfigAdminDto, AppConfigDto, AppConfigRequestDto, AppPreferencesDto } from '../dtos/AppConfigDto';
-import { StockSearchPayload } from '../dtos/ProductDto';
+import type { AppConfigAdminDto, AppConfigDto, AppConfigRequestDto } from '../dtos/AppConfigDto';
+import { StockDetailPayload, StockSearchPayload } from '../dtos/ProductDto';
 import {
   EmailServerDto,
   EmailServerRequestDto,
@@ -50,9 +53,6 @@ export const appConfigEndpoints = {
     platform: 'web',
     version: APP_VERSION.display,
   }),
-  getPreferences: (): Promise<ApiResponse<AppPreferencesDto>> => apiPos.get<AppPreferencesDto>('/api/v1/app-config/preferences'),
-  savePreferences: (value: AppPreferencesDto): Promise<ApiResponse<AppPreferencesDto>> =>
-    apiPos.put<AppPreferencesDto, AppPreferencesDto>('/api/v1/app-config/preferences', value),
   getAdmin: (): Promise<ApiResponse<AppConfigAdminDto>> =>
     apiPos.get<AppConfigAdminDto>('/api/v1/app-config/admin', { version: APP_VERSION.display }),
   saveAdmin: (value: AppConfigRequestDto): Promise<ApiResponse<AppConfigDto>> =>
@@ -126,8 +126,8 @@ export const stockEndpoints = {
   search: (payload: StockSearchPayload): Promise<ApiResponse<any>> => {
     return apiPos.post<any, StockSearchPayload>('/api/stock-center/search', payload);
   },
-  getStock: (payload: { maSites?: string; maKho?: string; maHH?: string; maBC?: string }): Promise<ApiResponse<any>> => {
-    return apiPos.post<any, { maSites?: string; maKho?: string; maHH?: string; maBC?: string }>('/api/stock-center/stock', payload);
+  getStock: (payload: StockDetailPayload): Promise<ApiResponse<any>> => {
+    return apiPos.post<any, StockDetailPayload>('/api/stock-center/stock', payload);
   },
   getMaHHBC: (): Promise<ApiResponse<any>> => {
     return apiPos.get<any>('/api/stock-center/mahh-bc');
@@ -207,6 +207,10 @@ export const accessControlEndpoints = {
   deleteRole: (roleCode: string): Promise<ApiResponse<boolean>> => {
     return apiPos.delete<boolean>(`/api/v1/authorization/roles/${roleCode}`, { params: accessTokenParam() });
   },
+  upgradeRolesToOwner: (payload: RoleOwnerUpgradeRequestDto): Promise<ApiResponse<RoleOwnerUpgradeResponseDto>> =>
+    apiPos.put<RoleOwnerUpgradeResponseDto, RoleOwnerUpgradeRequestDto>('/api/v1/authorization/roles/upgrade-owner', payload),
+  downgradeRolesFromOwner: (payload: RoleOwnerUpgradeRequestDto): Promise<ApiResponse<RoleOwnerDowngradeResponseDto>> =>
+    apiPos.put<RoleOwnerDowngradeResponseDto, RoleOwnerUpgradeRequestDto>('/api/v1/authorization/roles/downgrade-owner', payload),
   createFunctionNode: (payload: Partial<FunctionNodeDto>): Promise<ApiResponse<FunctionNodeDto>> => {
     return apiPos.post<FunctionNodeDto, Partial<FunctionNodeDto>>('/api/v1/authorization/functions', payload, { params: accessTokenParam() });
   },
@@ -284,8 +288,11 @@ export const accessControlEndpoints = {
 // ---------------------------------------------------------------------------
 export const auditEndpoints = {
   /** Đẩy batch log lên BE. Payload là mảng JSON của AuditLog. */
-  pushAuditLogs: (batch: any[]): Promise<ApiResponse<{ accepted: number }>> => {
-    return apiPos.post<{ accepted: number }, any[]>('/api/v1/audit-logs/batch', batch);
+  pushAuditLogs: async (batch: Record<string, unknown>[]): Promise<ApiResponse<number>> => {
+    const response = await apiPos.post<any, Record<string, unknown>[]>('/api/v1/audit-logs/batch', batch);
+    const payload = response.data?.data ?? response.data;
+    const accepted = typeof payload === 'number' ? payload : Number(payload?.accepted);
+    return new ApiResponse(response.success, Number.isFinite(accepted) ? accepted : 0, response.message, response.code);
   },
   getAuditLogs: async (params?: Record<string, any>): Promise<ApiResponse<AuditLogResponseDto[]>> => {
     const response = await apiPos.get<any>('/api/v1/audit-logs', params);
@@ -325,9 +332,8 @@ export const auditEndpoints = {
     return new ApiResponse(response.success, Number.isFinite(value) ? value : 0, response.message, response.code);
   },
   /**
-   * sendBeacon (pagehide): POST raw, KHÔNG attach được header -> BE phải exempt CSRF
-   * path '/api/v1/audit-logs/batch' (cookie session vẫn đi kèm, same-origin).
-   * ?id=<beaconId>: token một lần gắn vào URL, BE đánh dấu batch trùng khi retry.
+   * sendBeacon (pagehide): POST raw, không gắn được Bearer header; BE xử lý theo contract audit.
+   * Beacon không có phản hồi để ack outbox; HTTP lần sau gửi lại theo event ID.
    */
   BEACON_URL: '/api/v1/audit-logs/batch',
   BEACON_ID: (typeof crypto !== 'undefined' && 'randomUUID' in crypto)

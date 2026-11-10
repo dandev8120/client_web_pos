@@ -1,35 +1,31 @@
 import React, { useState } from 'react';
-import { 
-  Form, 
-  Input, 
-  Button, 
-  Card, 
-  Row, 
-  Col, 
-  Select, 
-  DatePicker, 
-  Checkbox, 
-  Radio, 
-  Switch, 
-  Rate, 
-  Space, 
-  Typography, 
+import {
+  Form,
+  Input,
+  Button,
+  Card,
+  Row,
+  Col,
+  Select,
+  DatePicker,
+  Checkbox,
+  Radio,
+  Switch,
+  Rate,
+  Space,
+  Typography,
   Tabs,
   Steps,
   Divider,
   Timeline,
-  Avatar,
-  Tooltip,
-  Descriptions,
   InputNumber,
-  Upload
+  Upload,
 } from 'antd';
-import { 
-  UploadOutlined, 
-  PlusOutlined, 
-  UserOutlined, 
-  LockOutlined, 
-  EyeOutlined,
+import {
+  UploadOutlined,
+  PlusOutlined,
+  UserOutlined,
+  LockOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
   SendOutlined,
@@ -37,7 +33,6 @@ import {
   LayoutOutlined,
   SettingOutlined,
   AppstoreOutlined,
-  CheckOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
