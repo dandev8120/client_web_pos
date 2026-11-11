@@ -26,7 +26,7 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 /** Tab "Lịch sử gửi" — mỗi bản ghi là 1 lần gửi đã render đầy đủ. */
-export function EmailLogPanel({ access }: Props) {
+export function EmailLogPanel({ access }: Readonly<Props>) {
   const { t, i18n } = useTranslation();
   const { modal } = App.useApp();
 
@@ -71,7 +71,7 @@ export function EmailLogPanel({ access }: Props) {
   }, [t, page, pageSize, status, keyword]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
 
@@ -154,7 +154,7 @@ export function EmailLogPanel({ access }: Props) {
     try {
       const file = await emailService.getMessageAttachment(detail.message.id, index);
       const binary = atob(file.contentBase64);
-      const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+      const bytes = Uint8Array.from(binary, char => (char.codePointAt(0) ?? 0));
       const url = URL.createObjectURL(new Blob([bytes], { type: file.mimeType }));
       const link = document.createElement('a');
       link.href = url;

@@ -63,7 +63,7 @@ const downloadCsv = (rows: (string | number | null)[][], fileName: string, doneM
   link.setAttribute('download', fileName);
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+  link.remove();
   message.success(doneMsg);
 };
 
@@ -115,8 +115,8 @@ export const Products: React.FC = () => {
   ]);
 
   // Derived search params
-  const page = parseInt(searchParams.get('page') || '1', 10);
-  const pageSize = parseInt(searchParams.get('pageSize') || '10', 10);
+  const page = Number.parseInt(searchParams.get('page') || '1', 10);
+  const pageSize = Number.parseInt(searchParams.get('pageSize') || '10', 10);
   const quickSearch = searchParams.get('q') || '';
   const [quickSearchDraft, setQuickSearchDraft] = useState(quickSearch);
   useEffect(() => setQuickSearchDraft(quickSearch), [quickSearch]);
@@ -159,8 +159,8 @@ export const Products: React.FC = () => {
       return;
     }
     const payload: StockSearchPayload = {
-      pageIndex: Math.max(1, parseInt(searchParams.get('page') || '1', 10)),
-      pageSize: parseInt(searchParams.get('pageSize') || '10', 10),
+      pageIndex: Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10)),
+      pageSize: Number.parseInt(searchParams.get('pageSize') || '10', 10),
       keyword: searchParams.get('q') || searchParams.get('keyword') || undefined,
       maKho: splitList('maKho'),
       maSites: splitList('maSites'),

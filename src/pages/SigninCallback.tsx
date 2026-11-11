@@ -53,7 +53,7 @@ export function SigninCallback() {
     } catch {
       /* ignore */
     }
-    navigate('/login', { replace: true });
+    void navigate('/login', { replace: true });
   };
 
   // Xin state+challenge mới và redirect SSO ngay, khỏi qua /login trung gian.
@@ -76,7 +76,7 @@ export function SigninCallback() {
         /* wrapper lib nuốt lỗi -> resolve null, không throw */
       }
       // Còn ở đây nghĩa là chưa navigate được -> về /login để Login retry.
-      if (!auth.isAuthenticated) navigate('/login', { replace: true });
+      if (!auth.isAuthenticated) void navigate('/login', { replace: true });
     };
 
     if (cycling) {
@@ -108,7 +108,7 @@ export function SigninCallback() {
     } catch {
       /* ignore */
     }
-    navigate(returnPath, { replace: true });
+    void navigate(returnPath, { replace: true });
   }, [auth.isAuthenticated, auth.isLoading, navigate]);
 
   // Lỗi callback (cùng state đã dùng ở nơi khác / code cũ) -> tự lấy state mới.

@@ -95,7 +95,7 @@ async function copyTextWithFallback(text: string): Promise<void> {
     try {
       document.execCommand('copy');
     } finally {
-      document.body.removeChild(ta);
+      ta.remove();
     }
   }
 }

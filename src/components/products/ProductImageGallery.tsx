@@ -80,7 +80,7 @@ export const ProductImageGallery: React.FC<ProductImageGalleryProps> = ({ images
                 event.stopPropagation();
               }
             }}>
-            <Carousel ref={carouselRef} dots={false} draggable swipeToSlide infinite={images.length > 1} beforeChange={(_current, next) => setActiveIndex(next)}>
+            <Carousel ref={carouselRef} dots={false} draggable swipeToSlide infinite={images.length > 1} speed={globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 500} beforeChange={(_current, next) => setActiveIndex(next)}>
               {images.map((src, index) => (
                 <div key={src}>
                   <div className="product-image-gallery__slide">
@@ -101,13 +101,13 @@ export const ProductImageGallery: React.FC<ProductImageGalleryProps> = ({ images
             </>}
             <Button className="product-image-gallery__zoom" icon={<ExpandOutlined />} size="small" disabled={Boolean(failedImages[images[activeIndex]])} onClick={() => setPreviewOpen(true)}>{t('sp_image_preview')}</Button>
           </div>
-          {images.length > 1 && <div className="product-image-gallery__thumbnails" role="group" aria-label={t('sp_image_thumbnails')}>
+          {images.length > 1 && <fieldset className="product-image-gallery__thumbnails" aria-label={t('sp_image_thumbnails')}>
             {images.map((src, index) => (
               <button key={src} ref={element => { thumbnailRefs.current[index] = element; }} type="button" aria-label={imageAlt(index)} aria-pressed={activeIndex === index} className="product-image-gallery__thumbnail" onClick={() => selectImage(index)}>
                 {failedImages[src] ? <PictureOutlined /> : <img src={src} alt="" draggable={false} loading="lazy" onError={() => setFailedImages(previous => ({ ...previous, [src]: true }))} />}
               </button>
             ))}
-          </div>}
+          </fieldset>}
         </Image.PreviewGroup>
       )}
     </section>

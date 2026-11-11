@@ -1,14 +1,15 @@
+import { trimTrailingSlashes } from './src/utils/text';
 import dotenv from "dotenv";
 import { requirePrinterAuthorization } from "./server/printerAuthorization";
-import dns from "dns";
+import dns from "node:dns";
 import express from "express";
 import compression from "compression";
-import crypto from "crypto";
-import fs from "fs";
-import http from "http";
-import https from "https";
-import net from "net";
-import path from "path";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import path from "node:path";
 import { createServer as createViteServer } from "vite";
 
 const appEnv = process.env.NODE_ENV || "development";
@@ -32,7 +33,7 @@ function getRequestIp(req: express.Request) {
   const forwardedFor = String(req.headers["x-forwarded-for"] || "")
     .split(",")
     .map(value => value.trim())
-    .filter(Boolean)[0];
+    .find(Boolean);
 
   return forwardedFor || req.socket.remoteAddress || "";
 }
@@ -133,8 +134,8 @@ function stripVietnamese(input: string) {
   return input
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D");
+    .replaceAll("đ", "d")
+    .replaceAll("Đ", "D");
 }
 
 function buildEscPosPayload(content: string, autoCut: boolean, asciiOnly = true) {
@@ -382,7 +383,7 @@ class ProxyService {
     extraHeaders: Record<string, string> = {},
     forwardAuthorization = true
   ) {
-    const cleanBaseUrl = baseUrl.replace(/\/+$/, "");
+    const cleanBaseUrl = trimTrailingSlashes(baseUrl);
     const targetUrl = `${cleanBaseUrl}${targetPath}`;
     const contentType = String(req.headers["content-type"] || "application/json");
 
@@ -433,11 +434,11 @@ async function startServer() {
   app.disable("x-powered-by");
   const proxyService = new ProxyService();
   const port = Number(process.env.PORT || "44374");
-  const identityServerBaseUrl = (
+  const identityServerBaseUrl = trimTrailingSlashes((
     process.env.VITE_OIDC_AUTHORITY ||
     process.env.IDENTITY_SERVER_BASE_URL ||
     "https://identityserver.bitisgroup.vn"
-  ).replace(/\/+$/, "");
+  ));
   const posCenterBaseUrl = process.env.VITE_POS_CENTER_API_URL || process.env.VITE_API_POS_HOST || process.env.VITE_API_BASE_URL || process.env.POS_CENTER_API_URL || "";
   const httpsEnabled = String(process.env.HTTPS_ENABLED || "").toLowerCase() === "true";
   const hmrEnabled = process.env.VITE_DEV_HMR_ENABLED === "true";
@@ -530,7 +531,7 @@ async function startServer() {
       const { bytes } = await queryPrinterInfo(host, port);
       const model = bytes
         .toString("utf8")
-        .replace(/[^\x20-\x7E\xC0-\u024F\u1E00-\u1EFF ]+/g, " ")
+        .replace(/[^\x20-\x7E\xC0-\u024F\u1E00-\u1EFF]+/g, " ")
         .replace(/\s+/g, " ")
         .trim()
         .slice(0, 64);
@@ -577,7 +578,7 @@ async function startServer() {
       for (let index = 0; index < printer.copies; index += 1) {
         const payload = printer.raster
           ? buildEscPosRasterPayload(printer.raster, printer.autoCut)
-          : buildEscPosPayload(`${printer.copies > 1 ? `COPY ${index + 1}/${printer.copies}\n` : ""}${printer.content}`, printer.autoCut, true);
+          : buildEscPosPayload(`${printer.copies > 1 ? "COPY ".concat(String(index + 1), "/").concat(String(printer.copies), "\n") : ""}${printer.content}`, printer.autoCut, true);
         const result = await sendToNetworkPrinter(printer.host, printer.port, payload, printer.raster ? 15000 : 5000);
         bytesWritten += result.bytesWritten;
       }
@@ -598,13 +599,13 @@ async function startServer() {
   });
 
   app.use("/.well-known", (req, res) => {
-    proxyService.forward(req, res, identityServerBaseUrl, `/.well-known${req.url}`, {
+    return proxyService.forward(req, res, identityServerBaseUrl, `/.well-known${req.url}`, {
       Host: new URL(identityServerBaseUrl).host,
     });
   });
 
   app.use("/oidc-proxy", (req, res) => {
-    proxyService.forward(req, res, identityServerBaseUrl, req.url, {
+    return proxyService.forward(req, res, identityServerBaseUrl, req.url, {
       Host: new URL(identityServerBaseUrl).host,
     });
   });
@@ -612,10 +613,10 @@ async function startServer() {
   if (posCenterBaseUrl) {
     // Public catalog images use expiring opaque IDs; an img request has no device header.
     app.get(/^\/api\/stock-center\/images\/[a-f0-9]{64}$/i, (req, res) => {
-      proxyService.forward(req, res, posCenterBaseUrl, req.path, {}, false);
+      return proxyService.forward(req, res, posCenterBaseUrl, req.path, {}, false);
     });
     app.use("/api/receipts-center", (req, res) => {
-      proxyService.forward(req, res, posCenterBaseUrl, `/api/receipts-center${req.url}`, {
+      return proxyService.forward(req, res, posCenterBaseUrl, `/api/receipts-center${req.url}`, {
         "X-Client-App": "POS-CENTER-BITIS",
       });
     });
@@ -725,4 +726,7 @@ export function createHotContext() {
   listenOnConfiguredPort(server, port, protocol);
 }
 
-startServer();
+startServer().catch(error => {
+  console.error("startServer: Không khởi động được máy chủ web.", error);
+  process.exitCode = 1;
+});

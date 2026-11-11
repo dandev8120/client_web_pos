@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
 import type { Variants } from 'motion/react';
+import { motion } from 'motion/react';
+import React,{ useEffect,useMemo,useRef,useState } from 'react';
 import metadata from '../../metadata.json';
 
 const appName = (metadata as any)?.shortName || 'POS CENTER';
@@ -65,7 +65,7 @@ let extraSeq = 0;
 
 /* ── Main ── */
 const Home: React.FC = () => {
-  const rootRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLButtonElement>(null);
   const dotEls = useRef(new Map<string, HTMLDivElement | null>());
   const posRef = useRef(new Map<string, { x: number; y: number }>());
   const anchorRef = useRef(new Map<string, { fx: number; fy: number; vx: number; vy: number }>());
@@ -76,21 +76,50 @@ const Home: React.FC = () => {
   const lastShakeRef = useRef(0);
   const [extras, setExtras] = useState<DotCfg[]>([]);
   const [bursts, setBursts] = useState<Record<string, number>>({});
-  const extrasRef = useRef<DotCfg[]>([]);
-  extrasRef.current = extras;
+  const allDots = useMemo(() => extras.length ? [...BASE_DOTS, ...extras] : BASE_DOTS, [extras]);
+  const dotsRef = useRef(allDots);
+  dotsRef.current = allDots;
+
+  useEffect(() => {
+    const activeIds = new Set(allDots.map(dot => dot.id));
+    for (const map of [dotEls.current, posRef.current, anchorRef.current, kickRef.current]) {
+      for (const id of map.keys()) if (!activeIds.has(id)) map.delete(id);
+    }
+    setBursts(previous => {
+      const entries = Object.entries(previous).filter(([id]) => activeIds.has(id));
+      return entries.length === Object.keys(previous).length ? previous : Object.fromEntries(entries);
+    });
+  }, [allDots]);
 
   /* RAF: neo TRÔI khắp màn + lang thang + bám chuột + cú bật tỏa */
   useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    let width = root.clientWidth;
+    let height = root.clientHeight;
+    const observer = new ResizeObserver(([entry]) => {
+      width = entry.contentRect.width;
+      height = entry.contentRect.height;
+    });
+    observer.observe(root);
     let raf = 0;
     const loop = (ts: number) => {
+      if (document.hidden) return;
+      const mouseActive = mouseRef.current.x >= 0 && ts - mouseRef.current.t < MOUSE_IDLE_MS;
+      const interval = 1000 / (mouseActive || kickRef.current.size > 0 ? 60 : 30) - 1;
+      if (lastTsRef.current !== null && ts - lastTsRef.current < interval) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
       const el = rootRef.current;
       if (el) {
         const dt = Math.min(0.05, lastTsRef.current == null ? 0.016 : (ts - lastTsRef.current) / 1000);
         lastTsRef.current = ts;
-        const W = el.clientWidth, H = el.clientHeight;
+        const W = width, H = height;
         const m = mouseRef.current;
         const mouseActive = m.x >= 0 && ts - m.t < MOUSE_IDLE_MS;
-        const list = extrasRef.current.length ? [...BASE_DOTS, ...extrasRef.current] : BASE_DOTS;
+        const list = dotsRef.current;
+        const smoothing = 1 - Math.pow(0.8, dt * 60);
         list.forEach(d => {
           const wrap = dotEls.current.get(d.id);
           if (!wrap) return;
@@ -128,8 +157,8 @@ const Home: React.FC = () => {
           // nghiêng máy → cả đàn đổ theo trọng lực
           const gv = gravityRef.current;
           const gx = tx + gv.x * 140, gy = ty + gv.y * 140;
-          p.x += (gx - p.x) * 0.2;
-          p.y += (gy - p.y) * 0.2;
+          p.x += (gx - p.x) * smoothing;
+          p.y += (gy - p.y) * smoothing;
           // cú bật tỏa khi mới sinh: tắt dần rồi thôi
           const k = kickRef.current.get(d.id);
           let kx = 0, ky = 0;
@@ -144,8 +173,18 @@ const Home: React.FC = () => {
       }
       raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    const syncVisibility = () => {
+      cancelAnimationFrame(raf);
+      lastTsRef.current = null;
+      if (!document.hidden) raf = requestAnimationFrame(loop);
+    };
+    document.addEventListener('visibilitychange', syncVisibility);
+    syncVisibility();
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
   }, []);
 
   /* Cảm biến máy: nghiêng → đổ theo | lắc mạnh → văng tung tóe */
@@ -197,7 +236,7 @@ const Home: React.FC = () => {
     } catch { /* Android/desktop không cần */ }
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
     const r = rootRef.current?.getBoundingClientRect();
     if (!r) return;
     mouseRef.current = { x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() };
@@ -207,12 +246,13 @@ const Home: React.FC = () => {
   };
 
   /* Spam click → sinh dot mới màu HSL ngẫu nhiên ngay điểm bấm */
-  const handleSpawn = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleSpawn = (e: React.MouseEvent<HTMLButtonElement>) => {
     ensureMotionPermission();
     const r = rootRef.current?.getBoundingClientRect();
     if (!r || r.width < 1 || r.height < 1) return;
     const id = `e${++extraSeq}`;
-    const px = e.clientX - r.left, py = e.clientY - r.top;
+    const px = e.detail === 0 ? r.width / 2 : e.clientX - r.left;
+    const py = e.detail === 0 ? r.height / 2 : e.clientY - r.top;
     posRef.current.set(id, { x: px, y: py }); // neo vị trí thật ngay → không nhảy frame đầu
     const kang = Math.random() * Math.PI * 2, ksp = 60 + Math.random() * 90;
     kickRef.current.set(id, { x: Math.cos(kang) * ksp, y: Math.sin(kang) * ksp }); // bật tỏa ra
@@ -231,12 +271,10 @@ const Home: React.FC = () => {
     setExtras(prev => [...prev.slice(-(MAX_EXTRA_DOTS - 1)), dot]);
   };
 
-  const allDots = extras.length ? [...BASE_DOTS, ...extras] : BASE_DOTS;
-
   return (
-    <div
+    <button type="button"   
       ref={rootRef}
-      className="relative flex min-h-[calc(100vh-160px)] select-none items-center justify-center overflow-hidden"
+      className="native-action relative flex min-h-[calc(100vh-160px)] select-none items-center justify-center overflow-hidden"
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       onClick={handleSpawn}
@@ -291,7 +329,7 @@ const Home: React.FC = () => {
           Welcome <SplitText text={appName} />
         </h1>
       </motion.div>
-    </div>
+    </button>
   );
 };
 

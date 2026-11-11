@@ -167,7 +167,7 @@ function unwrap<T>(result: any, fallbackMessage: string): T {
   }
 
   // BE đã bọc payload trong `data`; nếu không có thì chính envelope là payload.
-  return (envelope.data !== undefined && envelope.data !== null ? envelope.data : envelope) as T;
+  return ((envelope.data ?? envelope)) as T;
 }
 
 export const emailService = EmailService.getInstance();

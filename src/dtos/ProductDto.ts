@@ -57,6 +57,14 @@ export interface StockStats {
   promoCount: number; // ChietKhauHangCham khác rỗng
 }
 
+function normalizeStockImages(raw: any): string[] {
+  let source: unknown[] = [];
+  if (Array.isArray(raw.images)) source = raw.images;
+  else if (Array.isArray(raw.Images)) source = raw.Images;
+  return Array.from(new Set(source.filter((image): image is string => typeof image === 'string')
+    .map(image => image.trim()).filter(Boolean)));
+}
+
 export class StockMapper {
   static fromBackendJsonb(raw: any, defaultKey?: string): StockItemDto {
     const maSite = String(raw.maSite ?? '');
@@ -77,9 +85,7 @@ export class StockMapper {
       dienDaiMaNhom: String(raw.dienDaiMaNhom ?? ''),
       donGia: Number(raw.donGia ?? 0),
       luongSap: raw.luongSap === null || raw.luongSap === undefined ? null : Number(raw.luongSap),
-      images: Array.from(new Set<string>((Array.isArray(raw.images) ? raw.images : Array.isArray(raw.Images) ? raw.Images : [])
-        .filter((image: unknown): image is string => typeof image === 'string')
-        .map((image: string) => image.trim()).filter(Boolean))),
+      images: normalizeStockImages(raw),
       tienDau: Number(raw.tienDau ?? 0),
       chietKhauHangCham: String(raw.chietKhauHangCham ?? ''),
       dvt: String(raw.dvt ?? ''),

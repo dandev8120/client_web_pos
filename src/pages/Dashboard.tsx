@@ -1,3 +1,4 @@
+import { renderBranchOption } from '../components/CatalogOptionContent';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams, Navigate } from 'react-router-dom';
 import { Row, Col, Card, Tag, Typography, Space, Button, List, Avatar, theme, Divider, Select, Rate, Form, DatePicker } from 'antd';
@@ -30,6 +31,16 @@ import {
   TENANT_BRANCHES_UPDATED_EVENT,
   TenantBranch,
 } from '../services/siteService';
+
+function formatRevenueAxis(this: Highcharts.AxisLabelsFormatterContextObject) {
+  const value = Number(this.value || 0);
+  return value >= 1_000_000 ? (value / 1_000_000).toFixed(0) + 'M' : value.toLocaleString('vi-VN');
+}
+
+function handleDashboardPointClick(this: Highcharts.Point) {
+  if (this.category !== undefined && this.y !== undefined)
+    console.log(`Selected data point: ${this.category}, Value: ${this.y}`);
+}
 
 const { Title, Text } = Typography;
 
@@ -81,6 +92,16 @@ interface DashboardData {
   ratingMetrics: { average: number; totalBills: number; ratedBillsPercent: number; distribution: { rate: number; count: number; percent: number }[] };
 }
 
+function resolveDashboardScenario(from: string | null, to: string | null): 'today' | 'week' | 'month' | 'quarter' | 'year' {
+  if (!from || !to) return 'month';
+  const days = dayjs(to).diff(dayjs(from), 'day');
+  if (days <= 1) return 'today';
+  if (days <= 7) return 'week';
+  if (days <= 31) return 'month';
+  if (days <= 100) return 'quarter';
+  return 'year';
+}
+
 const Dashboard: React.FC = () => {
   const { t } = useTranslation();
   const { token } = theme.useToken();
@@ -95,8 +116,8 @@ const Dashboard: React.FC = () => {
   // (DASHBOARD_EXPORT chưa có nút export tương ứng trên trang nên chưa gắn.)
   const acAccess = useFunctionAccessSet([DASHBOARD_VIEW, DASHBOARD_FILTER]);
 
-  const fromDate = searchParams.get('fromDate') || undefined;
-  const toDate = searchParams.get('toDate') || undefined;
+  
+  
 
   useEffect(() => {
     const syncTenantBranches = () => {
@@ -135,7 +156,7 @@ const Dashboard: React.FC = () => {
     if (Array.isArray(values?.maSites) && values.maSites.length > 0) {
       params.storeId = values.maSites.join(',');
     }
-    if (values?.dateRange && values.dateRange.length === 2 && values.dateRange[0] && values.dateRange[1]) {
+    if (values?.dateRange?.length === 2 && values.dateRange[0] && values.dateRange[1]) {
       params.fromDate = values.dateRange[0].format('YYYY-MM-DD');
       params.toDate = values.dateRange[1].format('YYYY-MM-DD');
     }
@@ -185,18 +206,7 @@ const Dashboard: React.FC = () => {
     // Derive scenario from date range
     const fd = searchParams.get('fromDate');
     const td = searchParams.get('toDate');
-    let scenario: 'today' | 'week' | 'month' | 'quarter' | 'year' = 'month';
-    if (fd && td) {
-      const start = dayjs(fd);
-      const end = dayjs(td);
-      const diffDays = end.diff(start, 'day');
-      if (diffDays <= 0) scenario = 'today';
-      else if (diffDays <= 1) scenario = 'today';
-      else if (diffDays <= 7) scenario = 'week';
-      else if (diffDays <= 31) scenario = 'month';
-      else if (diffDays <= 100) scenario = 'quarter';
-      else scenario = 'year';
-    }
+    const scenario = resolveDashboardScenario(fd, td);
 
     // Time ranges statistics
     if (scenario === 'today') {
@@ -478,10 +488,7 @@ const Dashboard: React.FC = () => {
       { // Revenue axis
         title: { text: t('dash_axis_revenue'), style: { color: token.colorPrimary, fontSize: '11px', fontWeight: 'bold' } },
         labels: { 
-          formatter: function(this: any) {
-            const val = Number(this?.value || 0);
-            return val >= 1000000 ? (val / 1000000).toFixed(0) + 'M' : val.toLocaleString('vi-VN');
-          },
+          formatter: formatRevenueAxis,
           style: { color: '#64748b' }
         },
         gridLineDashStyle: 'Dash',
@@ -549,13 +556,7 @@ const Dashboard: React.FC = () => {
         cursor: 'pointer',
         point: {
           events: {
-            click: function (this: any) {
-              const xVal = this?.category;
-              const yVal = this?.y;
-              if (xVal !== undefined && yVal !== undefined) {
-                console.log(`Selected data point: ${xVal}, Value: ${yVal}`);
-              }
-            }
+            click: handleDashboardPointClick
           }
         }
       }
@@ -652,20 +653,7 @@ const Dashboard: React.FC = () => {
                     options={siteOptions}
                     optionFilterProp="searchText"
                     optionLabelProp="label"
-                    optionRender={(option) => {
-                      const branch = (option.data as any).branch as TenantBranch | undefined;
-                      if (!branch) return option.label;
-                      return (
-                        <div className="py-1 leading-snug">
-                          <div className="font-semibold text-slate-800 truncate">{option.label}</div>
-                          <div className="mt-1 space-y-0.5 text-xs text-slate-600">
-                            <div><span className="font-semibold text-slate-700">{t('ofb_branch')}</span> {branch.maNhomSite || 'N/A'}</div>
-                            <div><span className="font-semibold text-slate-700">{t('ofb_store_code')}</span> <span className="font-mono">{branch.maSite}</span></div>
-                            <div><span className="font-semibold text-slate-700">{t('ofb_store_name')}</span> {branch.tenSite || t('ofb_no_store_name')}</div>
-                          </div>
-                        </div>
-                      );
-                    }}
+                    optionRender={renderBranchOption}
                   />
                 </Form.Item>
               </Col>
@@ -891,7 +879,7 @@ const Dashboard: React.FC = () => {
                     <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">{t('dash_store_perf')}</div>
                     <div className="space-y-3.5">
                       {dashboardData.topStores.map((store, i) => (
-                        <div key={i} className="space-y-1">
+                        <div key={store.id} className="space-y-1">
                           <div className="flex justify-between text-xs font-semibold">
                             <span className="text-slate-700">{store.name}</span>
                             <span className="text-slate-900 font-bold">{store.revenue.toLocaleString('vi-VN')} đ ({store.percentage}%)</span>
@@ -985,7 +973,7 @@ const Dashboard: React.FC = () => {
                       
                       <Col span={16} className="space-y-1.5">
                         {dashboardData.ratingMetrics.distribution.map((d, i) => (
-                          <div key={i} className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+                          <div key={d.rate} className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
                             <span className="w-8 shrink-0">{d.rate} {t('dash_star')}</span>
                             <AnimatedProgressBar percent={d.percent} strokeColor="#facc15" height={5} className="flex-1 mt-1" />
                             <span className="w-10 text-right text-[10px] text-slate-400">{d.percent}%</span>

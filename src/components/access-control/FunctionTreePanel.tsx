@@ -93,9 +93,35 @@ interface FunctionTreePanelProps {
   /** Quản trị cây: xóa nhiều / xuất / nhập */
   onDeleteNodes?: (codes: string[]) => void;
   onExportTree?: () => void;
-  onImportFile?: (file: File) => void;
+  onImportFile?: (file: File) => void | Promise<void>;
   isLoading?: boolean;
 }
+
+function grantBadgeClass(counts: { granted: number; total: number } | undefined): string {
+  if (!counts || counts.granted === 0) return 'bg-slate-100 text-slate-500 border-slate-200';
+  if (counts.granted === counts.total) return 'bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold';
+  return 'bg-amber-50 text-amber-700 border-amber-200 font-medium';
+}
+
+function functionTitleClass(match: boolean, disabled: boolean): string {
+  if (match) return 'font-bold text-blue-700 bg-yellow-100 px-0.5 rounded';
+  return disabled ? 'text-slate-400 line-through decoration-slate-400' : 'text-slate-700';
+}
+
+function changedTreeKey(next: Set<string>, displayed: Set<string>) {
+  for (const key of next) if (!displayed.has(key)) return { key, ticked: true };
+  for (const key of displayed) if (!next.has(key)) return { key, ticked: false };
+  return null;
+}
+
+const locateSiblingGroup = (code: string, nodes: FunctionNodeDto[]): FunctionNodeDto[] | null => {
+        if (nodes.some(item => item.functionCode === code)) return nodes;
+        for (const item of nodes) {
+          const match = item.children && locateSiblingGroup(code, item.children);
+          if (match) return match;
+        }
+        return null;
+      };
 
 export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
   const {
@@ -133,7 +159,7 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
   // node vào thùng rác.
   const [isDeleteMode, setIsDeleteMode] = useState(false);
   const [deleteCheckedKeys, setDeleteCheckedKeys] = useState<React.Key[]>([]);
-  const [importFile, setImportFile] = useState<File | null>(null);
+  
   const importFileInputRef = useRef<HTMLInputElement>(null);
 
   // Disabled nodes are NOT allowed to be granted. Drop any pre-existing staged
@@ -305,25 +331,12 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
       // based on this node's own status, and pass it down to children.
       const isDisabled = node.status !== 1;
       const counts = nodeCounts.get(node.functionCode);
-      const isParent = Boolean(node.children && node.children.length > 0);
-      const badgeClass = !counts || counts.granted === 0
-        ? 'bg-slate-100 text-slate-500 border-slate-200'
-        : counts.granted === counts.total
-          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold'
-          : 'bg-amber-50 text-amber-700 border-amber-200 font-medium';
+      const isParent = Boolean(node.children?.length);
+      const badgeClass = grantBadgeClass(counts);
+      const grantableTotal = counts?.total ?? 0;
+      const grantableGranted = counts?.granted ?? 0;
+      const grantableMissing = counts?.missing ?? [];
 
-      const grantableTotal = counts ? counts.total : 0;
-      const grantableGranted = counts ? counts.granted : 0;
-      const grantableMissing = counts ? counts.missing : [];
-
-      const locateSiblingGroup = (code: string, nodes: FunctionNodeDto[]): FunctionNodeDto[] | null => {
-        if (nodes.some(item => item.functionCode === code)) return nodes;
-        for (const item of nodes) {
-          const match = item.children && locateSiblingGroup(code, item.children);
-          if (match) return match;
-        }
-        return null;
-      };
       const nodeTitle = (
         <div
           draggable={isDeleteMode ? can(SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE) : can(SYSTEM_ACCESS_CONTROL_EDIT_TREE) && Boolean(onReorderNodes)}
@@ -370,7 +383,7 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
             {getNodeIcon(node.type)}
           </span>
           <Tooltip title={<><div>{title}</div><code>{node.functionCode}</code></>}>
-            <span className={`text-xs whitespace-nowrap ${match ? 'font-bold text-blue-700 bg-yellow-100 px-0.5 rounded' : isDisabled ? 'text-slate-400 line-through decoration-slate-400' : 'text-slate-700'}`}>{title}</span>
+            <span className={`text-xs whitespace-nowrap ${functionTitleClass(Boolean(match), isDisabled)}`}>{title}</span>
           </Tooltip>
           <Tag color={getTagColor(node.type)} className="m-0 w-[58px] text-center text-[9px] px-1 py-0 font-mono">{node.type}</Tag>
           {isDisabled ? <Tag color="default" className="m-0 w-[72px] text-center text-[9px] px-1 py-0 font-mono bg-slate-200 text-slate-500">{t('access_control_tree_tag_disabled')}</Tag> : <span />}
@@ -414,9 +427,14 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
       // When parent is disabled, children must also be disabled/hidden.
       // If this node is disabled, we hide its children entirely (set undefined)
       // so they don't appear in the sidebar tree under a disabled parent.
-      const childNodes = isDisabled
-        ? undefined
-        : (node.children ? buildTreeData(node.children) : undefined);
+      let childNodes: DataNode[] | undefined;
+      if (isDisabled) {
+        childNodes = undefined;
+      } else if (node.children) {
+        childNodes = buildTreeData(node.children);
+      } else {
+        childNodes = undefined;
+      }
       // disable checkbox for disabled nodes, and when parent is disabled children are not checkable
       const dataNode: DataNode & { disableCheckbox?: boolean; checkable?: boolean } = {
         key: node.functionCode,
@@ -429,6 +447,10 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
       }
       return dataNode;
     });
+
+  let displayedCheckedKeys: React.Key[] | { checked: React.Key[]; halfChecked: React.Key[] } = { checked: treeCheckedKeys, halfChecked: treeHalfCheckedKeys };
+  if (isOwner) displayedCheckedKeys = { checked: [...activeTreeKeysSet], halfChecked: [] };
+  if (isDeleteMode) displayedCheckedKeys = deleteCheckedKeys;
 
   const treeData = useMemo(
     () => buildTreeData(sortedFunctionTree),
@@ -464,18 +486,9 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
     );
     const displayChecked = treeState.checked;
 
-    // checkStrictly: Ant toggle đúng 1 key trên danh sách điều khiển (treeCheckedKeys)
-    let clicked: string | null = null;
-    let nowTicked = false;
-    for (const k of rawSet) {
-      if (!displayChecked.has(k)) { clicked = k; nowTicked = true; break; }
-    }
-    if (!clicked) {
-      for (const k of displayChecked) {
-        if (!rawSet.has(k)) { clicked = k; nowTicked = false; break; }
-      }
-    }
-    if (!clicked) return; // no-op
+    const change = changedTreeKey(rawSet, displayChecked);
+    if (!change?.key) return;
+    const { key: clicked, ticked: nowTicked } = change;
 
     const node = accessControlService.findNodeByCodeFast(clicked);
     if (!node) return;
@@ -664,13 +677,7 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
               checkStrictly={!isDeleteMode}
               showLine={{ showLeafIcon: false }}
               expandedKeys={expandedKeys}
-              checkedKeys={
-                isDeleteMode
-                  ? deleteCheckedKeys
-                  : isOwner
-                    ? { checked: [...activeTreeKeysSet], halfChecked: [] }
-                    : { checked: treeCheckedKeys, halfChecked: treeHalfCheckedKeys }
-              }
+              checkedKeys={displayedCheckedKeys}
               onExpand={keys => setExpandedKeys(keys)}
               onCheck={
                 isDeleteMode
@@ -708,11 +715,11 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
             if (!file) return;
             try {
               await onImportFile?.(file);
-              setImportFile(null);
+              
               importFileInputRef.current!.value = '';
             } catch (err: any) {
               message.error(err?.message || 'Nhập file thất bại.');
-              setImportFile(null);
+              
               importFileInputRef.current!.value = '';
             }
           }}

@@ -80,6 +80,12 @@ import { LIBRARY_ICONS_VIEW } from '../constants/accessControl';
 import { errorPath } from './error/ErrorPages';
 import { Navigate } from 'react-router-dom';
 
+const ICON_PREVIEW_COLORS = new Map<unknown, 'blue' | 'slate'>([
+  [0, 'blue'],
+  [1, 'slate']
+]);
+
+
 type Tone = 'blue' | 'emerald' | 'amber' | 'rose' | 'violet' | 'cyan' | 'slate' | 'indigo';
 type GroupKey = 'all' | 'retail' | 'fashion' | 'pos' | 'system' | 'animated';
 
@@ -563,35 +569,29 @@ const IconsPage: React.FC = () => {
                   return (
                     <Tooltip title={spec.name} key={spec.name}>
                       <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => setSelectedIcon(spec)}
-                        onKeyDown={event => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            setSelectedIcon(spec);
-                          }
-                        }}
-                        className={`group flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-xl border bg-white px-2 py-3 shadow-sm transition hover:border-blue-200 hover:shadow-md ${
+                        className={`group relative flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-xl border bg-white px-2 py-3 shadow-sm transition hover:border-blue-200 hover:shadow-md ${
                           active ? 'border-blue-300 ring-2 ring-blue-100' : 'border-slate-100'
                         }`}
                       >
+                        <button type="button" className="native-action flex w-full flex-col items-center justify-center gap-2"
+                          aria-pressed={active} onClick={() => setSelectedIcon(spec)}>
                         <div className={`flex h-11 w-11 items-center justify-center rounded-xl border ${toneClasses[spec.tone]}`}>
                           <Icon size={active ? size : 22} color={active ? color : 'currentColor'} strokeWidth={active ? strokeWidth : 2} />
                         </div>
-                        <div className="flex w-full items-center justify-center gap-1">
-                          <span className="min-w-0 truncate text-xs font-semibold text-slate-600">{spec.label}</span>
+                          <span className="flex h-6 w-full min-w-0 items-center justify-center pr-6">
+                            <span className="truncate text-xs font-semibold text-slate-600">{spec.label}</span>
+                          </span>
+                        </button>
                           <Button
                             type="text"
                             size="small"
                             icon={<Copy size={12} />}
-                            className="h-6 w-6 shrink-0 opacity-70 hover:opacity-100"
+                            className="absolute bottom-3 right-2 h-6 w-6 shrink-0 opacity-70 hover:opacity-100"
                             onClick={event => {
                               event.stopPropagation();
                               copyText(createIconCode(spec.name, active ? color : '#2563eb', active ? size : 22, active ? strokeWidth : 2), spec.name);
                             }}
                           />
-                        </div>
                       </div>
                     </Tooltip>
                   );
@@ -642,7 +642,7 @@ const IconsPage: React.FC = () => {
                     [Truck, 'indigo'],
                     [BadgeCheck, 'emerald'],
                   ].map(([Icon, tone], index) => (
-                    <React.Fragment key={index}>
+                    <React.Fragment key={(Icon as LucideIcon).displayName}>
                       <IconButton icon={Icon as LucideIcon} label={`Step ${index + 1}`} tone={tone as Tone} active={index < 2} />
                       {index < 4 && <div className="h-px w-8 shrink-0 bg-slate-200" />}
                     </React.Fragment>
@@ -766,7 +766,7 @@ const IconsPage: React.FC = () => {
                   <div className="grid grid-cols-5 gap-2">
                     {[Store, Receipt, Shirt, Users, Settings2].map((Icon, index) => (
                       <button
-                        key={index}
+                        key={Icon.displayName}
                         type="button"
                         className={`flex aspect-square items-center justify-center rounded-2xl ${index === 1 ? 'bg-blue-600 text-white' : 'bg-slate-50 text-slate-600'}`}
                       >
@@ -782,10 +782,10 @@ const IconsPage: React.FC = () => {
               <div className="grid grid-cols-6 gap-2">
                 {[Plus, Minus, Check, X, EyeOff, RefreshCcw, Upload, Download, Copy, Trash2, TagIcon, SlidersHorizontal].map((Icon, index) => (
                   <IconButton
-                    key={index}
+                    key={Icon.displayName}
                     icon={Icon}
                     label={`Cmd ${index + 1}`}
-                    tone={index % 3 === 0 ? 'blue' : index % 3 === 1 ? 'slate' : 'rose'}
+                    tone={(ICON_PREVIEW_COLORS.get(index % 3) ?? 'rose')}
                   />
                 ))}
               </div>

@@ -1,3 +1,4 @@
+import { scalarText } from '../utils/text';
 /**
  * Admin-side VAT registration service (dùng trong trang quản trị:
  * VatConfig preview + OrderDetailView "lấy link VAT").
@@ -9,7 +10,7 @@ import { VatRegistrationLinkRequest } from '../dtos/VatDto';
 import { vatRegistrationEndpoints } from '../api/endpoints';
 
 function beError(code: unknown, message: unknown, fallback: string): Error {
-  const err: any = new Error(String(message || fallback));
+  const err: any = new Error(scalarText(message) || fallback);
   if (code !== undefined && code !== null && code !== '') err.code = code;
   return err;
 }
@@ -21,8 +22,8 @@ export async function buildRegistrationUrl(req: VatRegistrationLinkRequest): Pro
   if (!ok) {
     throw beError(json?.code, json?.message || (result as any)?.message, 'Không tạo được liên kết đăng ký VAT.');
   }
-  const payload = json.data !== undefined && json.data !== null ? json.data : json;
-  const data = payload?.data !== undefined && payload?.data !== null ? payload.data : payload;
+  const payload = (json.data ?? json);
+  const data = payload?.data ?? payload;
   const url = String(data?.url || '');
   if (!url) throw beError(data?.code, null, 'BE không trả về URL liên kết.');
   return url;

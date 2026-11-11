@@ -8,9 +8,26 @@
       "isBackground": true,
       "presentation": {
         "reveal": "always",
-        "panel": "new",
+        "panel": "dedicated",
         "close": false
-      }
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      },
+      "problemMatcher": [
+        {
+          "owner": "vite",
+          "pattern": {
+            "regexp": "^(?!)$",
+            "message": 0
+          },
+          "background": {
+            "activeOnStart": true,
+            "beginsPattern": ".*",
+            "endsPattern": "Server running on https?://localhost:"
+          }
+        }
+      ]
     }
   ]
 }

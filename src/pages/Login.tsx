@@ -29,8 +29,8 @@ export const Login: React.FC = () => {
   const redirectStartedRef = useRef(false);
   const [manualRetryVisible, setManualRetryVisible] = useState(false);
 
-  const authorityUrl = import.meta.env.VITE_OIDC_AUTHORITY || 'https://identityserver.bitisgroup.vn';
-  const clientId = import.meta.env.VITE_OIDC_CLIENT_ID || 'sso_portal_v2_web_client_client_id_prod';
+  
+  
   const canRedirect = !auth.isAuthenticated && !auth.isLoading && !auth.activeNavigator;
 
   const signin = async () => {
@@ -64,7 +64,7 @@ export const Login: React.FC = () => {
     }
 
     const timer = window.setTimeout(() => {
-      signin();
+      void signin();
     }, 300);
 
     return () => window.clearTimeout(timer);

@@ -116,7 +116,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
             rules={[
               { required: true, message: t('access_control_role_code_required') },
               {
-                pattern: /^[A-Za-z0-9_]+$/,
+                pattern: /^\w+$/,
                 message: t('access_control_role_code_pattern'),
               },
             ]}

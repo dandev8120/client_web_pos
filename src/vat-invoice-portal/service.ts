@@ -1,3 +1,4 @@
+import { scalarText } from '../utils/text';
 /**
  * vat-invoice-portal/service.ts — nghiệp vụ VAT public, chỉ dùng `./types` + `./api`.
  * Tách khỏi `src/services/vatRegistrationService.ts` (vốn import `src/api/endpoints`
@@ -34,7 +35,7 @@ function saveLinkSession(session: VatLinkSessionCache) {
 }
 
 function beError(code: unknown, message: unknown, fallback: string): Error {
-  const err: any = new Error(String(message || fallback));
+  const err: any = new Error(scalarText(message) || fallback);
   if (code !== undefined && code !== null && code !== '') err.code = code;
   return err;
 }
@@ -44,7 +45,7 @@ function readPayload(result: any): { ok: boolean; json: any; payload: any } {
   if (!result?.success || !json || json.success === false) {
     return { ok: false, json, payload: null };
   }
-  const payload = json.data !== undefined && json.data !== null ? json.data : json;
+  const payload = (json.data ?? json);
   return { ok: true, json, payload };
 }
 
@@ -57,7 +58,7 @@ async function sha256Hex(input: string): Promise<string> {
   } catch { /* môi trường không secure-context → tính tay */ }
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
   for (let i = 0; i < input.length; i++) {
-    const ch = input.charCodeAt(i);
+    const ch = (input[i].codePointAt(0) ?? 0);
     h1 = Math.imul(h1 ^ ch, 2654435761);
     h2 = Math.imul(h2 ^ ch, 1597334677);
   }
@@ -72,7 +73,7 @@ export async function buildRegistrationUrl(req: VatRegistrationLinkRequest): Pro
   if (!ok || !payload || payload.success === false) {
     throw beError(json?.code, json?.message || result.message, 'Không tạo được liên kết đăng ký VAT.');
   }
-  const data = payload.data !== undefined && payload.data !== null ? payload.data : payload;
+  const data = (payload.data ?? payload);
   const url = String(data?.url || '');
   if (!url) throw beError(data?.code, null, 'BE không trả về URL liên kết.');
   return url;
@@ -151,7 +152,12 @@ export async function submitVatRegistration(input: {
   linkKey: string;
 }): Promise<{ message: string; code?: string; downloadUrl?: string; issuedAt: string }> {
   const session = getLinkSessionCache();
-  const canonical = JSON.stringify(input.values, Object.keys(input.values).sort());
+  // MAC keys use UTF-16 ordinal ordering, independent of the browser language.
+  const keys = Object.keys(input.values).sort((left, right) => {
+    if (left === right) return 0;
+    return left < right ? -1 : 1;
+  });
+  const canonical = JSON.stringify(input.values, keys);
   const mac = await sha256Hex([canonical, session?.publicKey || FALLBACK_PUBLIC_KEY, session?.pkceVerifier || ''].join('|'));
   const envelope = {
     bill: input.bill,

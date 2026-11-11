@@ -1,3 +1,5 @@
+import { createClientId } from './clientId';
+import { auditPayload } from './auditPayload';
 /**
  * auditLogger — collector (main thread).
  *
@@ -35,10 +37,7 @@ const SKIP_ROUTE_PREFIXES = ['/signin-oidc', '/signout-callback', '/signout-oidc
 
 // ---------- context builders ----------
 
-const createTraceId = (): string => {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
-  return `trace-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-};
+const createTraceId = createClientId;
 
 const getBrowserInfo = () => {
   const ua = navigator.userAgent;
@@ -46,9 +45,17 @@ const getBrowserInfo = () => {
     ['Microsoft Edge', /Edg\/([\d.]+)/],
     ['Google Chrome', /Chrome\/([\d.]+)/],
     ['Firefox', /Firefox\/([\d.]+)/],
-    ['Safari', /Version\/([\d.]+).*Safari/],
+    ['Safari', /Version\/([\d.]+)/],
   ];
-  const matched = patterns.map(([name, p]) => (ua.match(p) ? { browserName: name, browserVersion: ua.match(p)![1] } : null)).find(Boolean);
+  let matched: { browserName: string; browserVersion: string } | undefined;
+  for (const [name, pattern] of patterns) {
+    if (name === 'Safari' && !ua.includes('Safari')) continue;
+    const match = pattern.exec(ua);
+    if (match) {
+      matched = { browserName: name, browserVersion: match[1] };
+      break;
+    }
+  }
   return {
     browserName: matched?.browserName || 'Unknown',
     browserVersion: matched?.browserVersion,
@@ -64,7 +71,14 @@ const getAuthUser = (): AuditUser => {
     const oidcKey = Object.keys(localStorage).find(k => k.startsWith(STORAGE_KEY_PREFIXES.OIDC_USER));
     const oidc = oidcKey ? JSON.parse(localStorage.getItem(oidcKey) || '{}') : null;
     const profile = oidc?.profile || {};
-    const roles = Array.isArray(profile.role) ? profile.role : profile.roles ? [profile.roles] : [];
+    let roles: any;
+    if (Array.isArray(profile.role)) {
+      roles = profile.role;
+    } else if (profile.roles) {
+      roles = [profile.roles];
+    } else {
+      roles = [];
+    }
     return new AuditUser(
       profile.sub || profile.id || profile.preferred_username || profile.username,
       profile.name || profile.fullName || profile.preferred_username || profile.username,
@@ -77,10 +91,10 @@ const getAuthUser = (): AuditUser => {
   }
 };
 
-const buildMeta = (): AuditMeta => {
+const buildMeta = (traceId?: string): AuditMeta => {
   const b = getBrowserInfo();
   return new AuditMeta(
-    createTraceId(),
+    traceId || createTraceId(),
     undefined, // ip do BE gán khi nhận request; client không có
     undefined,
     b.browserName,
@@ -114,45 +128,25 @@ export const logAction = (
     text: opts.text,
     value: opts.value,
     user: getAuthUser(),
-    meta: (() => { const meta = buildMeta(); if (opts.traceId) meta.traceId = opts.traceId; return meta; })(),
+    meta: buildMeta(opts.traceId),
     request: opts.request ?? null,
     response: opts.response ?? null,
   });
   void auditService.append(log);
 };
 
-const redactAuditValue = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(redactAuditValue);
-  if (!value || typeof value !== 'object') return value;
-  const output: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-    output[key] = /(password|passwd|secret|token|authorization|cookie|credential)/i.test(key)
-      ? '[MASKED]'
-      : redactAuditValue(item);
-  }
-  return output;
-};
-
 const captureAxiosEvent = (event: Event) => {
   const data = (event as CustomEvent<any>).detail;
   if (!data || shouldSkipFetchAudit(new URL(data.url, data.baseURL || window.location.origin).toString())) return;
   const url = new URL(data.url, data.baseURL || window.location.origin);
-  const safeRequestData = redactAuditValue(data.requestBody);
-  const safeResponse = redactAuditValue(data.body);
-  const responseJson = JSON.stringify(safeResponse);
-  const responseBody = responseJson && responseJson.length > 65_536
-    ? `${responseJson.slice(0, 65_536)}…[truncated]`
-    : safeResponse;
-  const requestJson = JSON.stringify(safeRequestData);
-  const safeRequest = requestJson && requestJson.length > 65_536
-    ? `${requestJson.slice(0, 65_536)}…[truncated]`
-    : safeRequestData;
+  const request = auditPayload(data.requestBody);
+  const response = auditPayload(data.body);
   const method = String(data.method || 'GET').toUpperCase();
   logAction(`API_${method}${data.error ? '_ERROR' : ''}`, {
     element: `HTTP ${data.status || 'ERROR'}`,
     traceId: data.traceId,
-    request: new AuditRequest(method, url.toString(), url.pathname, AuditRawBody.from(safeRequest, typeof safeRequest === 'string' ? undefined : requestJson)),
-    response: new AuditResponse(data.status || 0, Math.max(0, Math.round(performance.now() - data.startedAt)), AuditRawBody.from(responseBody, typeof responseBody === 'string' ? undefined : responseJson), data.error),
+    request: new AuditRequest(method, url.toString(), url.pathname, AuditRawBody.from(request.body, request.json)),
+    response: new AuditResponse(data.status || 0, Math.max(0, Math.round(performance.now() - data.startedAt)), AuditRawBody.from(response.body, response.json), data.error),
   });
 };
 

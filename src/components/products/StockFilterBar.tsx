@@ -1,3 +1,5 @@
+import { renderStoreOption, renderProductOption, renderBarcodeOption } from '../CatalogOptionContent';
+import { formatThousands } from '../../utils/text';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Form, Row, Col, InputNumber, Select, Button, Tooltip } from 'antd';
 import { SearchOutlined, FilterOutlined, ReloadOutlined, UpOutlined, DownOutlined, ShopOutlined, InboxOutlined, BarcodeOutlined, TagsOutlined } from '@ant-design/icons';
@@ -95,7 +97,7 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
 
   const maHHOptions = useMemo(() => maHHBCList.map(item => ({
     value: item.maHH,
-    label: `${item.maHH} (${item.maBC || '—'})${item.tenHH ? ` — ${item.tenHH}` : ''}`,
+    label: `${item.maHH} (${item.maBC || '—'})${item.tenHH ? " — ".concat(item.tenHH, "") : ''}`,
     searchText: `${item.maHH} ${item.maBC} ${item.tenHH}`,
     item,
   })), [maHHBCList]);
@@ -110,7 +112,7 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
       })
       .map(item => ({
         value: item.maBC,
-        label: `${item.maBC} (${item.maHH})${item.tenHH ? ` — ${item.tenHH}` : ''}`,
+        label: `${item.maBC} (${item.maHH})${item.tenHH ? " — ".concat(item.tenHH, "") : ''}`,
         searchText: `${item.maBC} ${item.maHH} ${item.tenHH}`,
         item,
       }));
@@ -158,25 +160,7 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
               options={siteOptions}
               optionFilterProp="searchText"
               optionLabelProp="label"
-              optionRender={(option) => {
-                const branch = (option.data as any).branch as TenantBranch | undefined;
-                if (!branch) return option.label;
-                return (
-                  <div className="py-1 leading-snug">
-                    <div className="font-semibold text-slate-800 truncate">{option.label}</div>
-                    <div className="mt-1 space-y-0.5 text-xs text-slate-600">
-                      <div>
-                        <span className="font-semibold text-slate-700">{t('ofb_store_code')}</span>{' '}
-                        <span className="font-mono">{branch.maSite}</span>
-                      </div>
-                      <div>
-                        <span className="font-semibold text-slate-700">{t('ofb_store_name')}</span>{' '}
-                        {branch.tenSite || t('ofb_no_store_name')}
-                      </div>
-                    </div>
-                  </div>
-                );
-              }}
+              optionRender={renderStoreOption}
             />
           </Form.Item>
         </Col>
@@ -198,20 +182,7 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
               options={maHHOptions}
               optionFilterProp="searchText"
               optionLabelProp="label"
-              optionRender={(option) => {
-                const item = (option.data as any).item as StockMaHHBC | undefined;
-                if (!item) return option.label;
-                return (
-                  <div className="py-1 leading-snug">
-                    <div className="font-semibold font-mono text-slate-800 truncate">{item.maHH}</div>
-                    {item.tenHH && <div className="text-sm text-slate-700 whitespace-normal">{item.tenHH}</div>}
-                    <div className="mt-0.5 text-xs text-slate-600">
-                      <span className="font-semibold text-slate-700">{t('sfb_barcode_label')}</span>{' '}
-                      <span className="font-mono">{item.maBC || '—'}</span>
-                    </div>
-                  </div>
-                );
-              }}
+              optionRender={renderProductOption}
             />
           </Form.Item>
         </Col>
@@ -233,20 +204,7 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
               options={maBCOptions}
               optionFilterProp="searchText"
               optionLabelProp="label"
-              optionRender={(option) => {
-                const item = (option.data as any).item as StockMaHHBC | undefined;
-                if (!item) return option.label;
-                return (
-                  <div className="py-1 leading-snug">
-                    <div className="font-semibold font-mono text-slate-800 truncate">{item.maBC}</div>
-                    {item.tenHH && <div className="text-sm text-slate-700 whitespace-normal">{item.tenHH}</div>}
-                    <div className="mt-0.5 text-xs text-slate-600">
-                      <span className="font-semibold text-slate-700">{t('sfb_product_label')}</span>{' '}
-                      <span className="font-mono">{item.maHH}</span>
-                    </div>
-                  </div>
-                );
-              }}
+              optionRender={renderBarcodeOption}
             />
           </Form.Item>
         </Col>
@@ -277,12 +235,12 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
             </Col>
             <Col xs={24} sm={12} md={6}>
               <Form.Item name="donGiaMin" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('sfb_price_from')}</span>} className="floating-label-wrap">
-                <InputNumber className="w-full" style={{ width: "100%" }} placeholder="0" formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} />
+                <InputNumber className="w-full" style={{ width: "100%" }} placeholder="0" formatter={value => formatThousands(value)} />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12} md={6}>
               <Form.Item name="donGiaMax" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('sfb_price_to')}</span>} className="floating-label-wrap">
-                <InputNumber className="w-full" style={{ width: "100%" }} placeholder={t('ofb_max')} formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} />
+                <InputNumber className="w-full" style={{ width: "100%" }} placeholder={t('ofb_max')} formatter={value => formatThousands(value)} />
               </Form.Item>
             </Col>
           </Row>

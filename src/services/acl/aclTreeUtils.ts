@@ -1,8 +1,9 @@
+import { scalarText } from '../../utils/text';
 import type { FunctionNodeDto, PermissionNodeDto } from '../../dtos/AccessControlDto';
 import { FUNCTION_STATUS, NAV_TYPES } from '../../constants/accessControl';
-import { cloneJson, safeJsonParse } from './aclJson';
+import { cloneJson } from './aclJson';
 
-export { safeJsonParse, cloneJson };
+export { safeJsonParse, cloneJson } from './aclJson';
 
 const titleKeyFallbacks: Record<string, string> = {
   dashboard: 'Tổng quan',
@@ -76,7 +77,7 @@ export function validateFunctionTree(tree: FunctionNodeDto[]): string[] {
       seen.add(node.functionCode);
       const legacyMap = (node as unknown as Record<string, unknown>).mapFunctionCode;
       if (legacyMap) {
-        errors.push(`[LEGACY MAP] node id=${node.id} (${node.functionCode}) còn mapFunctionCode="${legacyMap}" — đã bỏ mô hình 2 tầng`);
+        errors.push(`[LEGACY MAP] node id=${node.id} (${node.functionCode}) còn mapFunctionCode="${scalarText(legacyMap)}" — đã bỏ mô hình 2 tầng`);
       }
       if (node.children?.length) walk(node.children);
     }

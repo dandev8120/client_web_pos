@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ModalProps } from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Form,
   Input,
@@ -41,6 +42,13 @@ interface Props {
   access: Record<string, boolean>;
 }
 
+const renderTemplateActions: ModalProps['footer'] = (_, { OkBtn, CancelBtn }) => (
+          <Space>
+            <CancelBtn />
+            <OkBtn />
+          </Space>
+        );
+
 const EMPTY: EmailTemplateRequestDto = {
   usageCode: '',
   name: '',
@@ -52,7 +60,7 @@ const EMPTY: EmailTemplateRequestDto = {
   variables: [],
 };
 
-export default function EmailTemplatePanel({ access }: Props) {
+export default function EmailTemplatePanel({ access }: Readonly<Props>) {
   const { t, i18n } = useTranslation();
   const { modal } = App.useApp();
 
@@ -85,7 +93,7 @@ export default function EmailTemplatePanel({ access }: Props) {
   }, [t]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const closeForm = () => {
@@ -400,12 +408,7 @@ export default function EmailTemplatePanel({ access }: Props) {
         title={editingId ? getFunctionTitleByCode(SYSTEM_EMAIL_EDIT, t('eml_edit_template'), i18n.language) : getFunctionTitleByCode(SYSTEM_EMAIL_CREATE, t('eml_add_template'), i18n.language)}
         okText={getFunctionTitleByCode(SYSTEM_EMAIL_EDIT, t('eml_save'), i18n.language)}
         cancelText={t('eml_cancel')}
-        footer={(_, { OkBtn, CancelBtn }) => (
-          <Space>
-            <CancelBtn />
-            <OkBtn />
-          </Space>
-        )}
+        footer={renderTemplateActions}
       >
         <Form form={form} layout="vertical" className="pt-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

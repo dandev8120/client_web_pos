@@ -1,3 +1,4 @@
+import type { ForbiddenRecovery } from './pages/error/ErrorPages';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ConfigProvider, theme, App as AntdApp, Spin, Result, Button } from 'antd';
@@ -120,10 +121,10 @@ function normalizeReturnPath(value: string | null | undefined) {
 function RequireAuthenticatedLayout({
   user,
   children,
-}: {
+}: Readonly<{
   user: UserSession | null;
   children: React.ReactNode;
-}) {
+}>) {
   const location = useLocation();
 
   if (!user) {
@@ -136,7 +137,7 @@ function RequireAuthenticatedLayout({
 }
 
 // Điều hướng sang trang lỗi trong layout (giữ sidebar), kèm returnUrl hiện tại.
-function ErrorRedirect({ code }: { code: ErrorCode }) {
+function ErrorRedirect({ code }: Readonly<{ code: ErrorCode }>) {
   return <Navigate to={errorPath(code)} replace />;
 }
 
@@ -166,7 +167,7 @@ function isOidcCallbackPath() {
 // (provider chỉ reset khi remount). Watchdog này tự reload có trần để thoát kẹt.
 const PROVIDER_BUSY_WATCHDOG_MS = 8000;
 
-function ProviderBusyWatchdog({ auth }: { auth: ReturnType<typeof useAuth> }) {
+function ProviderBusyWatchdog({ auth }: Readonly<{ auth: ReturnType<typeof useAuth> }>) {
   useEffect(() => {
     // URL đang có params callback -> provider xử lý thật, không đụng.
     const params = new URLSearchParams(window.location.search);
@@ -177,7 +178,7 @@ function ProviderBusyWatchdog({ auth }: { auth: ReturnType<typeof useAuth> }) {
       console.warn('[OIDC] Provider kẹt bận quá lâu ở', window.location.pathname, {
         isLoading: auth.isLoading,
         activeNavigator: auth.activeNavigator,
-        error: err ? `${String(err.source || '')} ${String(err.name || '')}: ${String(err.message || '')}` : null,
+        error: err ? [err.source, err.name, err.message].filter((value): value is string => typeof value === 'string').join(': ') : null,
       });
       if (claimBusyReload()) {
         purgeOidcLoginState();
@@ -201,23 +202,25 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
 
   useEffect(() => {
     if (!auth.isAuthenticated || !user?.sub) {
+      if (!auth.isLoading && !auth.activeNavigator) appConfigService.clear();
       setUpdateRequired(false);
       return;
     }
+    appConfigService.setIdentity(user.sub ?? null);
     let active = true;
     const cached = appConfigService.getCached();
     if (cached) {
       applyPreferences({ themeMode: cached.themeMode, layout: cached.layout, language: cached.defaultLanguage });
       setUpdateRequired(appConfigService.isUpdateRequired(cached));
     }
-    void Promise.all([appConfigService.load(), appConfigService.getPreferences()]).then(([config, preferences]) => {
+    void appConfigService.load().then(config => {
       if (!active) return;
       const latestConfig = appConfigService.getCached() ?? config;
       if (latestConfig) {
         applyPreferences({ themeMode: latestConfig.themeMode, layout: latestConfig.layout, language: latestConfig.defaultLanguage });
         setUpdateRequired(appConfigService.isUpdateRequired(latestConfig));
-      } else if (preferences) applyPreferences(preferences);
-    });
+      }
+    }).catch(error => console.warn('AppContent: Không tải được cấu hình giao diện.', error));
     return () => { active = false; };
   }, [auth.isAuthenticated, user?.sub]);
 
@@ -231,6 +234,7 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
   // user không gate lại (key giữ nguyên), đổi tài khoản thì gate lại.
   const authzKey = user ? `${user.sub}||${(user.roles || []).join(',')}` : null;
   const [authzReadyFor, setAuthzReadyFor] = useState<string | null>(null);
+  const [forbiddenRecovery, setForbiddenRecovery] = useState<ForbiddenRecovery>();
 
   useEffect(() => {
     const cleanup = initAuditLogger();
@@ -290,13 +294,18 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
     if (!auth.isAuthenticated || !user || !authzKey) return;
 
     const key = authzKey;
+    setForbiddenRecovery(undefined);
+    let active = true;
 
     // Refresh App Config first so X-Device-Id is populated from the validated JWT sid
     // before authorization and page API requests are sent.
-    appConfigService.load().then(() => Promise.all([
-      accessControlService.fetchMeAuthorization(user.roles || user.role),
+    appConfigService.setIdentity(user.sub ?? null);
+    appConfigService.load().then(() => active ? Promise.all([
+      accessControlService.fetchMeAuthorization(),
       accessControlService.ensureFunctionTreeLoaded(),
-    ])).then(() => {
+    ]) : undefined).then(() => {
+      if (!active) return;
+      setForbiddenRecovery({ identityKey: key, attemptedUrls: new Set() });
       setAuthzReadyFor(key);
       window.dispatchEvent(new Event('access-control-update'));
       // Prefetch independent filter catalogs in parallel after permissions load.
@@ -310,12 +319,15 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
       if (!valuesService.getValuesNhanViens().length) warmups.push(valuesService.refreshValuesNhanViens());
       void Promise.allSettled(warmups);
     }).catch((err) => {
+      if (!active) return;
       console.warn('Cannot sync authorization function codes', err);
       setAuthzReadyFor(key);
     });
+    return () => { active = false; };
   }, [auth.isAuthenticated, authzKey]);
 
   const handleLogout = async () => {
+    appConfigService.clear();
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     sessionStorage.removeItem(REDIRECT_LOCK_KEY);
     sessionStorage.setItem(
@@ -447,7 +459,7 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
             {/* Trang lỗi nằm trong layout để giữ sidebar + header. */}
             <Route path="error">
               <Route path="401" element={<Error401 />} />
-              <Route path="403" element={<Error403 />} />
+              <Route path="403" element={<Error403 recovery={forbiddenRecovery?.identityKey === authzKey ? forbiddenRecovery : undefined} userRoles={user?.roles} />} />
               <Route path="404" element={<Error404 />} />
               <Route path="500" element={<Error500 />} />
               <Route path="503" element={<Error503 />} />
@@ -514,10 +526,6 @@ export default function App() {
     });
   }, []);
 
-  useEffect(() => appConfigService.subscribePreferences(value => {
-    if (value) applyPreferences(value);
-  }), [applyPreferences]);
-
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const sync = () => setSystemDark(media.matches);
@@ -542,7 +550,10 @@ export default function App() {
       });
     }
     void appConfigService.savePreferences(next).catch((error) => {
-      console.warn('Unable to save app preferences:', error);
+      const cached = appConfigService.getCached();
+      if (cached) applyPreferences({ themeMode: cached.themeMode, layout: cached.layout, language: cached.defaultLanguage });
+      console.warn('updatePreferences: Không lưu được giao diện người dùng.', error);
+      message.error(i18n.t('appearance_save_failed'));
     });
   };
 

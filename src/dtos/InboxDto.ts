@@ -1,3 +1,4 @@
+import { scalarText } from '../utils/text';
 /**
  * Data Transfer Objects (DTO) and Mapper for inbox domain
  * (Messages / Notifications) — shape 1-1 với BE InboxDtos.cs.
@@ -20,7 +21,7 @@ export interface InboxNotificationDto {
 }
 
 function toText(value: unknown, fallback = ''): string {
-  return value === undefined || value === null ? fallback : String(value);
+  return scalarText(value, fallback);
 }
 
 function toInt(value: unknown, fallback = 0): number {

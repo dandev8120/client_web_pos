@@ -1,3 +1,4 @@
+import { trimTrailingSlashes } from '../utils/text';
 /**
  * POS CENTER - Biti's API Client Layer
  *
@@ -41,11 +42,11 @@ import { createHttpClient, getAxiosErrorMessage } from './httpClient';
 import type { AxiosRequestConfig } from 'axios';
 
 export class ApiClient {
-  private posHost: string;
-  private http: ReturnType<typeof createHttpClient>;
+  private readonly posHost: string;
+  private readonly http: ReturnType<typeof createHttpClient>;
 
   constructor(posHost: string = API_CONFIG.posHost) {
-    this.posHost = posHost ? posHost.replace(/\/+$/, '') : '';
+    this.posHost = posHost ? trimTrailingSlashes(posHost) : '';
     this.http = createHttpClient({
       baseURL: this.posHost || undefined,
     });

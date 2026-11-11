@@ -1,3 +1,4 @@
+import { createClientId } from '../utils/clientId';
 import axios, { AxiosError, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
 import { APP_VERSION } from '../generated/version';
 import type { AppConfigDto } from '../dtos/AppConfigDto';
@@ -64,7 +65,7 @@ export function createHttpClient(config: AxiosRequestConfig = {}) {
     ...config,
     headers: {
       ...defaultHeaders,
-      ...(config.headers || {}),
+      ...config.headers,
     },
   });
 
@@ -77,9 +78,7 @@ export function createHttpClient(config: AxiosRequestConfig = {}) {
       }
       setHeader(requestConfig, key, value);
     });
-    const traceId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : `trace-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const traceId = createClientId();
     (requestConfig as any).__auditTraceId = traceId;
     (requestConfig as any).__auditStartedAt = performance.now();
     setHeader(requestConfig, 'X-Request-Id', traceId);
@@ -165,7 +164,7 @@ export function getAxiosErrorMessage<T = unknown>(
 
   const axiosError = error as AxiosError<any>;
   const statusCode = axiosError.response?.status || 500;
-  const body = axiosError.response?.data as BackendErrorResponse<T> | unknown;
+  const body = axiosError.response?.data as unknown;
 
   if (!isRecord(body)) {
     return ApiResponse.error<T>(axiosError.message || fallback, statusCode);
@@ -177,14 +176,17 @@ export function getAxiosErrorMessage<T = unknown>(
     responseBody.message,
     toMessage(responseBody.error, axiosError.message || fallback)
   );
-  const data = responseBody.data !== undefined
-    ? responseBody.data
-    : responseBody.errors !== undefined
-      ? responseBody.errors as T
-      : undefined;
+  let data: T | undefined;
+  if (responseBody.data !== undefined) {
+    data = responseBody.data;
+  } else if (responseBody.errors !== undefined) {
+    data = responseBody.errors as T;
+  } else {
+    data = undefined;
+  }
 
   return new ApiResponse<T>(
-    responseBody.success === true || responseBody.isSuccess === true ? true : false,
+    responseBody.success === true || responseBody.isSuccess === true,
     (data ?? null) as T,
     message,
     code

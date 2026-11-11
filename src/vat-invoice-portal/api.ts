@@ -1,3 +1,4 @@
+import { trimTrailingSlashes } from '../utils/text';
 /**
  * vat-invoice-portal/api.ts — HTTP client RIÊNG cho trang VAT public.
  *
@@ -35,7 +36,7 @@ function posBase(): string {
     envVar('VITE_API_POS_HOST') ||
     envVar('VITE_API_BASE_URL') ||
     '';
-  return String(raw || '').replace(/\/+$/, '');
+  return trimTrailingSlashes(String(raw || ''));
 }
 
 function withQuery(path: string, params?: Record<string, any>): string {

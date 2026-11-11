@@ -1,7 +1,13 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Button, Result, Layout } from 'antd';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { accessControlService } from '../../services/accessControlService';
+
+export interface ForbiddenRecovery {
+  identityKey: string;
+  attemptedUrls: Set<string>;
+}
 
 export type ErrorCode = 401 | 403 | 404 | 500 | 503;
 
@@ -18,8 +24,8 @@ const BLOCKED_PREFIXES = [
 ];
 
 function isSafeReturnUrl(raw: string): boolean {
-  if (!raw.startsWith('/') || raw.startsWith('//')) return false;
-  const lower = raw.toLowerCase();
+  if (!raw.startsWith('/') || raw.startsWith('//') || /[\\\u0000-\u001f]/.test(raw)) return false;
+  const lower = new URL(raw, 'https://portal.invalid').pathname.toLowerCase();
   return !BLOCKED_PREFIXES.some(p => lower === p || lower.startsWith(`${p}/`) || lower.startsWith(`${p}?`));
 }
 
@@ -111,7 +117,21 @@ export const Error401: React.FC = () => (
   />
 );
 
-export const Error403: React.FC = () => (
+export const Error403: React.FC<{ recovery?: ForbiddenRecovery; userRoles?: string[] }> = ({ recovery, userRoles }) => {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const returnUrl = (params.get('returnUrl') || '').trim();
+
+  useEffect(() => {
+    // Recovery is supplied only after authorization for the current account succeeds.
+    if (!recovery || !isSafeReturnUrl(returnUrl) || recovery.attemptedUrls.has(returnUrl)) return;
+    const pathname = new URL(returnUrl, 'https://portal.invalid').pathname;
+    if (accessControlService.resolveRouteAccess(pathname, userRoles) !== 'allowed') return;
+    recovery.attemptedUrls.add(returnUrl);
+    navigate(returnUrl, { replace: true });
+  }, [recovery, returnUrl, userRoles, navigate]);
+
+  return (
   <ErrorShell
     status="403"
     titleKey="error_403_title"
@@ -119,7 +139,8 @@ export const Error403: React.FC = () => (
     subtitleKey="error_403_subtitle"
     fallbackSubtitle="Tài khoản của bạn không có quyền truy cập hoặc thao tác trên tính năng này."
   />
-);
+  );
+};
 
 export const Error404: React.FC = () => {
   const navigate = useNavigate();

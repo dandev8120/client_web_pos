@@ -1,63 +1,76 @@
-import { buildOrderSearchParams } from '../components/orders/orderSearchParams';
-import { CollapsibleSection } from '../components/CollapsibleSection';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { calculateOrderStats } from '../components/orders/orderStats';
+import { readQueryList, readQueryNumber } from '../utils/searchParams';
 import {
-  Space,
-  Button,
-  Input,
-  Typography,
-  Tooltip,
-  Form,
-  App,
-  Divider,
-  Empty,
-  Alert,
-} from 'antd';
-import {
-  SearchOutlined,
-  ArrowLeftOutlined,
-  ReloadOutlined,
-  PlusOutlined,
-  BarChartOutlined,
-  TableOutlined,
+ArrowLeftOutlined,
+BarChartOutlined,
+PlusOutlined,
+ReloadOutlined,
+SearchOutlined,
+TableOutlined,
 } from '@ant-design/icons';
+import {
+Alert,
+App,
+Button,
+Divider,
+Empty,
+Form,
+Input,
+Space,
+Tooltip,
+Typography,
+} from 'antd';
+import React,{ useCallback,useEffect,useMemo,useState } from 'react';
+import { CollapsibleSection } from '../components/CollapsibleSection';
+import { buildOrderSearchParams } from '../components/orders/orderSearchParams';
 
-import { useSearchParams, useParams, useNavigate, Navigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
+import { useTranslation } from 'react-i18next';
+import { Navigate,useNavigate,useParams,useSearchParams } from 'react-router-dom';
 
+import type { TableProps } from 'antd';
+import { API_CONFIG } from '../api/config';
+import { useFunctionAccessSet } from '../components/FunctionGate';
 import PageContainer from '../components/PageContainer';
-import { errorPath } from './error/ErrorPages';
 import { SmartTable } from '../components/SmartTable';
 import { TablePageSizeControl } from '../components/TablePageSizeControl';
-import type { TableProps } from 'antd';
-import { getFunctionTitleByCode } from '../utils/accessControlPresets';
-import { useFunctionAccessSet } from '../components/FunctionGate';
-import { accessControlService } from '../services/accessControlService';
 import {
-    SALES_ORDERS_STATS, SALES_ORDERS_STATS_TOTAL, SALES_ORDERS_STATS_SAP,
-    SALES_ORDERS_STATS_PRODUCTS, SALES_ORDERS_STATS_DISCOUNTS,
-    SALES_ORDERS_SEARCH_PANEL, SALES_ORDERS_SEARCH_RESET, SALES_ORDERS_SEARCH_ADVANCED,
-    SALES_ORDERS_SEARCH_SUBMIT,
-    SALES_ORDERS_LIST, SALES_ORDERS_LIST_TAB_UPLOAD, SALES_ORDERS_DETAIL,
-    SALES_ORDERS_TABLE_VIEW, SALES_ORDERS_TABLE_DELETE, SALES_ORDERS_TABLE_EXPORT,
-    SALES_ORDERS_TABLE_PRINT, SALES_ORDERS_TABLE_SYNC_SAP, SALES_ORDERS_TABLE_SYNC_BILL,
-    SALES_ORDERS_TABLE_COPY, SALES_ORDERS_TABLE_DOWNLOAD_VAT, SALES_ORDERS_TABLE_EXPORT_VAT,
-    SALES_ORDERS_DETAIL_PRINT,
+SALES_ORDERS_DETAIL,
+SALES_ORDERS_DETAIL_PRINT,
+SALES_ORDERS_LIST,SALES_ORDERS_LIST_TAB_UPLOAD,
+SALES_ORDERS_SEARCH_ADVANCED,
+SALES_ORDERS_SEARCH_PANEL,SALES_ORDERS_SEARCH_RESET,
+SALES_ORDERS_SEARCH_SUBMIT,
+SALES_ORDERS_STATS,
+SALES_ORDERS_STATS_DISCOUNTS,
+SALES_ORDERS_STATS_PRODUCTS,
+SALES_ORDERS_STATS_SAP,
+SALES_ORDERS_STATS_TOTAL,
+SALES_ORDERS_TABLE_COPY,
+SALES_ORDERS_TABLE_DELETE,
+SALES_ORDERS_TABLE_DOWNLOAD_VAT,
+SALES_ORDERS_TABLE_EXPORT,
+SALES_ORDERS_TABLE_EXPORT_VAT,
+SALES_ORDERS_TABLE_PRINT,
+SALES_ORDERS_TABLE_SYNC_BILL,
+SALES_ORDERS_TABLE_SYNC_SAP,
+SALES_ORDERS_TABLE_VIEW,
 } from '../constants/accessControl';
-import { OrderSearchPayloadRequest, OrderSearchPayloadDto } from '../dtos/OrderDto';
+import { OrderSearchPayloadRequest } from '../dtos/OrderDto';
+import { accessControlService } from '../services/accessControlService';
 import { orderService } from '../services/orderService';
-import { API_CONFIG } from '../api/config';
+import { getFunctionTitleByCode } from '../utils/accessControlPresets';
+import { errorPath } from './error/ErrorPages';
 
 // Import Modular Components & Types
-import { DataType, OrderStats } from '../components/orders/orderTypes';
-import { initialDataSource, getOrderDetailFull, OrderMapper, parsePaymentDetails, cleanSiteCode } from '../components/orders/orderHelpers';
-import { OrderStatsOverview } from '../components/orders/OrderStatsOverview';
-import { OrderFilterBar } from '../components/orders/OrderFilterBar';
-import { useOrderColumns } from '../components/orders/useOrderColumns';
-import { message } from '../services/toastMessage';
 import { DataSectionSkeleton } from '../components/DataSectionSkeleton';
+import { OrderFilterBar } from '../components/orders/OrderFilterBar';
+import { cleanSiteCode,getOrderDetailFull } from '../components/orders/orderHelpers';
+import { OrderStatsOverview } from '../components/orders/OrderStatsOverview';
+import { DataType,OrderStats } from '../components/orders/orderTypes';
+import { useOrderColumns } from '../components/orders/useOrderColumns';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
+import { message } from '../services/toastMessage';
 
 const POSOrder = React.lazy(() => import('../components/POSOrder'));
 const PrintInvoiceModal = React.lazy(() => import('../components/PrintInvoiceModal'));
@@ -76,12 +89,11 @@ export const Orders: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { modal } = App.useApp();
 
-  const [dataSource, setDataSource] = useState<DataType[]>(initialDataSource);
   const [form] = Form.useForm();
   
   const [isSearchOpen, setIsSearchOpen] = useState(true);
   const [isStatsOpen, setIsStatsOpen] = useState(true);
-  const [isTableOpen, setIsTableOpen] = useState(true);
+  
   const [isAdvancedSearchOpen, setIsAdvancedSearchOpen] = useState(false);
 
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -91,8 +103,8 @@ export const Orders: React.FC = () => {
   const [downloadingVatKey, setDownloadingVatKey] = useState<string | null>(null);
 
   // JSONB Import modal state
-  const [isJsonbModalOpen, setIsJsonbModalOpen] = useState(false);
-  const [jsonbInputText, setJsonbInputText] = useState('');
+  
+  
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
 
   useEffect(() => {
@@ -103,25 +115,7 @@ export const Orders: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const handleImportJsonb = () => {
-    try {
-      if (!jsonbInputText.trim()) {
-        message.warning(t('ord_json_empty'));
-        return;
-      }
-      const newMappedItems = OrderMapper.parseAndMap(jsonbInputText);
-      if (newMappedItems.length === 0) {
-        message.warning(t('ord_json_invalid'));
-        return;
-      }
-      setDataSource(prev => [...newMappedItems, ...prev]);
-        message.success(t('ord_json_mapped', { n: newMappedItems.length }));
-      setIsJsonbModalOpen(false);
-      setJsonbInputText('');
-    } catch (err: any) {
-        message.error(t('ord_json_syntax', { msg: err.message }));
-    }
-  };
+  
 
   // Deep UI permission set (CARD / WIDGET / ACTION functionCodes) resolved live
   // from the session + functionTree; re-synced on access-control-update /
@@ -163,14 +157,9 @@ const ordersUiAccess = useFunctionAccessSet([
     }, 350);
     return () => window.clearTimeout(timer);
   }, [quickSearchDraft, quickSearch, setSearchParams]);
-  const page = parseInt(searchParams.get('page') || '1', 10);
-  const pageSize = parseInt(searchParams.get('pageSize') || '10', 10);
-  const normalizeStatsText = (value: unknown): string => {
-    if (value === undefined || value === null) return '';
-    if (Array.isArray(value)) return value.map(normalizeStatsText).filter(Boolean).join('/');
-    if (typeof value === 'object') return '';
-    return String(value).toUpperCase().trim();
-  };
+  const page = Number.parseInt(searchParams.get('page') || '1', 10);
+  const pageSize = Number.parseInt(searchParams.get('pageSize') || '10', 10);
+  
 
   const safeDecode = (str: string): string => {
     if (!str) return '';
@@ -250,7 +239,7 @@ const ordersUiAccess = useFunctionAccessSet([
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [postSearchResults, setPostSearchResults] = useState<DataType[]>([]);
   const [postTotalCount, setPostTotalCount] = useState<number>(0);
-  const [postPayloadUsed, setPostPayloadUsed] = useState<OrderSearchPayloadDto | null>(null);
+  
   const [postSearchSignatureUsed, setPostSearchSignatureUsed] = useState<string>('');
 
 
@@ -275,22 +264,17 @@ const ordersUiAccess = useFunctionAccessSet([
       if (ordersUiAccess[SALES_ORDERS_SEARCH_PANEL]) form.resetFields();
       setPostSearchResults([]);
       setPostTotalCount(0);
-      setPostPayloadUsed(null);
+      
       setPostSearchSignatureUsed('');
       return;
     }
 
     // 2. Has query parameters in URL: Sync URL -> Form -> Execute POST API
-    const curPage = parseInt(searchParams.get('page') || '1', 10);
-    const curPageSize = parseInt(searchParams.get('pageSize') || '10', 10);
+    const curPage = Number.parseInt(searchParams.get('page') || '1', 10);
+    const curPageSize = Number.parseInt(searchParams.get('pageSize') || '10', 10);
 
-    const maSites = searchParams.get('maSites') 
-      ? searchParams.get('maSites')!.split(',').map(s => s.trim()).filter(Boolean)
-      : (searchParams.get('storeId') ? [searchParams.get('storeId')!] : undefined);
-
-    const soCTus = searchParams.get('soCTus')
-      ? searchParams.get('soCTus')!.split(',').map(s => s.trim()).filter(Boolean)
-      : (searchParams.get('orderId') ? [searchParams.get('orderId')!] : undefined);
+    const maSites = readQueryList(searchParams, 'maSites', 'storeId');
+    const soCTus = readQueryList(searchParams, 'soCTus', 'orderId');
 
     const maKH = searchParams.get('maKH') || searchParams.get('customerCode') || undefined;
     const keyword = searchParams.get('keyword') || searchParams.get('q') || undefined;
@@ -303,18 +287,14 @@ const ordersUiAccess = useFunctionAccessSet([
     const toDate = searchParams.get('toDate') || searchParams.get('endDate') || undefined;
     const dateRange = (fromDate && toDate) ? [dayjs(fromDate), dayjs(toDate)] : undefined;
 
-    const thucThuMin = searchParams.get('thucThuMin') !== null && searchParams.get('thucThuMin') !== '' ? Number(searchParams.get('thucThuMin')) : undefined;
-    const thucThuMax = searchParams.get('thucThuMax') !== null && searchParams.get('thucThuMax') !== '' ? Number(searchParams.get('thucThuMax')) : undefined;
-    const tienTheMin = searchParams.get('tienTheMin') !== null && searchParams.get('tienTheMin') !== '' ? Number(searchParams.get('tienTheMin')) : undefined;
-    const tienPhieuMin = searchParams.get('tienPhieuMin') !== null && searchParams.get('tienPhieuMin') !== '' ? Number(searchParams.get('tienPhieuMin')) : undefined;
-    const chietKhauMin = searchParams.get('chietKhauMin') !== null && searchParams.get('chietKhauMin') !== '' ? Number(searchParams.get('chietKhauMin')) : undefined;
-    const chietKhauMax = searchParams.get('chietKhauMax') !== null && searchParams.get('chietKhauMax') !== '' ? Number(searchParams.get('chietKhauMax')) : undefined;
-    const paymentKeyword = searchParams.get('paymentKeyword')
-      ? searchParams.get('paymentKeyword')!.split(',').map(s => s.trim()).filter(Boolean)
-      : undefined;
-    const invoiceKeyword = searchParams.get('invoiceKeyword')
-      ? searchParams.get('invoiceKeyword')!.split(',').map(s => s.trim()).filter(Boolean)
-      : undefined;
+    const thucThuMin = readQueryNumber(searchParams, 'thucThuMin');
+    const thucThuMax = readQueryNumber(searchParams, 'thucThuMax');
+    const tienTheMin = readQueryNumber(searchParams, 'tienTheMin');
+    const tienPhieuMin = readQueryNumber(searchParams, 'tienPhieuMin');
+    const chietKhauMin = readQueryNumber(searchParams, 'chietKhauMin');
+    const chietKhauMax = readQueryNumber(searchParams, 'chietKhauMax');
+    const paymentKeyword = readQueryList(searchParams, 'paymentKeyword');
+    const invoiceKeyword = readQueryList(searchParams, 'invoiceKeyword');
     const maLH = searchParams.get('maLH') || undefined;
     const maVV = searchParams.get('maVV') || undefined;
     const maNV = searchParams.get('maNV') || undefined;
@@ -392,7 +372,7 @@ const ordersUiAccess = useFunctionAccessSet([
         if (isMounted) {
           setPostSearchResults(res.items);
           setPostTotalCount(res.total);
-          setPostPayloadUsed(res.payload);
+          
           setPostSearchSignatureUsed(requestSignature);
           setIsLoading(false);
         }
@@ -516,19 +496,19 @@ const ordersUiAccess = useFunctionAccessSet([
   const handleOpenDetail = useCallback((record: DataType) => {
     const site = cleanSiteCode(record.storeId || (record as any).siteCode);
     const receipt = record.id || (record as any).receiptNumber || '';
-    navigate(`/sales/orders/detail/${encodeURIComponent(site)}/${encodeURIComponent(receipt)}?forceRefresh=false`);
+    void navigate(`/sales/orders/detail/${encodeURIComponent(site)}/${encodeURIComponent(receipt)}?forceRefresh=false`);
   }, [navigate]);
 
   const handleCloseDetail = () => {
     if (window.history.length > 2) {
-      navigate(-1);
+      void navigate(-1);
     } else {
-      navigate('/sales/orders');
+      void navigate('/sales/orders');
     }
   };
 
   const handleSearch = (values?: any) => {
-    setIsTableOpen(true);
+    
     setIsSearchOpen(true);
     const rawForm = values || form.getFieldsValue();
 
@@ -558,9 +538,7 @@ const ordersUiAccess = useFunctionAccessSet([
     message.info(t('ord_reset_hint'));
   };
 
-  const handleQuickLoadDefault = () => {
-    setSearchParams({ page: '1', pageSize: '10' });
-  };
+  
 
   // VAT Preview Modal State
   const [vatPreviewBlob, setVatPreviewBlob] = useState<Blob | null>(null);
@@ -598,7 +576,6 @@ const ordersUiAccess = useFunctionAccessSet([
     setDownloadingVatKey,
     setPrintOrder,
     setIsPrintModalOpen,
-    setDataSource,
     handleOpenDetail,
     modal,
     i18n,
@@ -613,7 +590,6 @@ const ordersUiAccess = useFunctionAccessSet([
     setDownloadingVatKey,
     setPrintOrder,
     setIsPrintModalOpen,
-    setDataSource,
     handleOpenDetail,
     modal,
     i18n,
@@ -622,93 +598,7 @@ const ordersUiAccess = useFunctionAccessSet([
   ]);
 
   // Table Statistics calculation (derived strictly from current page table data)
-  const tableStats: OrderStats = useMemo(() => {
-    const statsData = hasQueryParameters ? postSearchResults : EMPTY_ORDERS;
-    let totalOrders = 0;
-    let totalWithInvoice = 0;
-    let totalCashOrders = 0;
-    let totalAtmCkOrders = 0;
-    let totalQrOrders = 0;
-    let totalVoucherOrders = 0;
-    let totalAmount = 0;
-    let totalQuantity = 0;
-    let totalDiscounts = 0;
-    let discountedOrdersCount = 0;
-    let syncedCount = 0;
-    let pendingSapCount = 0;
-
-    // Derive all card totals in one pass over the currently displayed page.
-    for (const curr of statsData) {
-      if (!curr) continue;
-      totalOrders++;
-      if (curr.invoiceNo && curr.invoiceNo !== 'Chưa xuất' && curr.invoiceNo.trim() !== '') totalWithInvoice++;
-      totalAmount += curr.total || 0;
-      totalQuantity += curr.quantity || 0;
-
-      const discount = curr.totalDiscount !== undefined && curr.totalDiscount !== null
-        ? curr.totalDiscount
-        : (curr.lineDiscount ?? curr.discount ?? 0);
-      if (typeof discount === 'number' && !Number.isNaN(discount)) totalDiscounts += discount;
-      if (discount > 0 || (curr.discountsList && curr.discountsList.length > 0) || (curr.promotion && curr.promotion !== 'Không')) {
-        discountedOrdersCount++;
-      }
-
-      const isSynced = curr.sapStatus === 'sync' || curr.sapStatus === 1 || curr.sapStatus === true;
-      if (isSynced) syncedCount++; else pendingSapCount++;
-
-      const pay = parsePaymentDetails(curr);
-      const pm = normalizeStatsText(pay.paymentMethod || (curr as any).paymentMethod || (curr.rawJsonb?.paymentMethod) || (curr.rawJsonb?.payment?.paymentMethod));
-      const st = normalizeStatsText(pay.transactionStatus || (curr as any).transactionStatus || (curr as any).paymentStatus || (curr.rawJsonb?.transactionStatus) || (curr.rawJsonb?.payment?.transactionStatus));
-
-      const isSuccess = st === 'SUCCESS' || st.includes('SUCCESS') || (!st && curr.status !== 'cancelled');
-      if (isSuccess) {
-        for (const part of pm.split('/')) {
-          const method = part.trim();
-          if (method === 'TM') totalCashOrders++;
-          else if (method === 'VOUCHER') totalVoucherOrders++;
-          else if (method === 'CK' || method === 'ATM') totalAtmCkOrders++;
-          else if (
-            method.includes('QR') || method.includes('ZALOPAY') || method.includes('VNPAY') ||
-            (curr.qrTransactionId && curr.qrTransactionId !== 'N/A')
-          ) totalQrOrders++;
-          else totalCashOrders++;
-        }
-      }
-    }
-
-    const invoiceRate = totalOrders > 0 ? Math.round((totalWithInvoice / totalOrders) * 100) : 0;
-    const qrRate = totalOrders > 0 ? Math.round((totalQrOrders / totalOrders) * 100) : 0;
-    const cashRate = totalOrders > 0 ? Math.round((totalCashOrders / totalOrders) * 100) : 0;
-    const atmCkRate = totalOrders > 0 ? Math.round((totalAtmCkOrders / totalOrders) * 100) : 0;
-    const voucherRate = totalOrders > 0 ? Math.round((totalVoucherOrders / totalOrders) * 100) : 0;
-
-    const avgOrderValue = totalOrders > 0 ? Math.round(totalAmount / totalOrders) : 0;
-    const syncRate = totalOrders > 0 ? Math.round((syncedCount / totalOrders) * 100) : 0;
-    const pendingSapRate = totalOrders > 0 ? Math.round((pendingSapCount / totalOrders) * 100) : 0;
-
-    return {
-      totalOrders,
-      totalWithInvoice,
-      invoiceRate,
-      totalQrOrders,
-      qrRate,
-      totalCashOrders,
-      cashRate,
-      totalAtmCkOrders,
-      atmCkRate,
-      totalVoucherOrders,
-      voucherRate,
-      totalAmount,
-      avgOrderValue,
-      totalQuantity,
-      totalDiscounts,
-      discountedOrdersCount,
-      syncedCount,
-      pendingSapCount,
-      pendingSapRate,
-      syncRate,
-    };
-  }, [hasQueryParameters, postSearchResults]);
+  const tableStats: OrderStats = useMemo(() => calculateOrderStats(hasQueryParameters ? postSearchResults : EMPTY_ORDERS), [hasQueryParameters, postSearchResults]);
 
   const hiddenOrderStatsCards = useMemo(() => [
     SALES_ORDERS_STATS_TOTAL, SALES_ORDERS_STATS_SAP,
@@ -763,9 +653,7 @@ const ordersUiAccess = useFunctionAccessSet([
     }
   }), [page, pageSize, postTotalCount, isMobile, t, handleApplyCustomPageSize, setSearchParams]);
 
-  const orderIdOptions = useMemo(() => {
-    return Array.from(new Set((dataSource || []).filter(Boolean).map(d => d?.id).filter(Boolean))).map(id => ({ value: id, label: id }));
-  }, [dataSource]);
+  
 
   const tableContent = (
     <div className="bg-white space-y-4">
@@ -917,8 +805,7 @@ const ordersUiAccess = useFunctionAccessSet([
     return (
       <POSOrder 
         onClose={() => setIsCreating(false)}
-        onComplete={(newOrder) => {
-          setDataSource(prev => [newOrder, ...prev]);
+        onComplete={() => {
           setIsCreating(false);
           message.success(t('ord_created'));
         }}
@@ -970,11 +857,9 @@ const ordersUiAccess = useFunctionAccessSet([
         >
           <OrderFilterBar
             form={form}
-            quickSearch={quickSearch}
             isExpanded={isAdvancedSearchOpen}
             onToggleExpand={() => setIsAdvancedSearchOpen(!isAdvancedSearchOpen)}
             onSearch={handleSearch}
-            onRefresh={handleRefresh}
             onReset={handleReset}
             hiddenActions={[
               SALES_ORDERS_SEARCH_RESET, SALES_ORDERS_SEARCH_ADVANCED, SALES_ORDERS_SEARCH_SUBMIT,

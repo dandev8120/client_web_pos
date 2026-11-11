@@ -1,38 +1,110 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
+import { renderPrintDocument } from '../utils/printDocument';
+import { isPromoExpired } from '../utils/promotionSchedule';
 import {
-  Steps, Card, Form, Input, Select, InputNumber, Button, Table, Space, Tag, Tabs,
-  Alert, Row, Col, Typography, App, Switch, Segmented,
-  Modal, Progress, Divider, Popover, Badge, Dropdown, Checkbox,
-  DatePicker, TimePicker,
+AppstoreOutlined,
+ArrowDownOutlined,
+ArrowLeftOutlined,
+BulbOutlined,
+CalendarOutlined,
+ClockCircleOutlined,
+CopyOutlined,
+CrownOutlined,
+DeleteOutlined,
+DownloadOutlined,
+DownOutlined,
+EditOutlined,
+EyeOutlined,
+LaptopOutlined,
+NotificationOutlined,
+PlusOutlined,
+PrinterOutlined,
+ReloadOutlined,
+SearchOutlined,
+SettingOutlined,
+UpOutlined,
+} from '@ant-design/icons';
+import {
+Alert,
+App,
+Badge,
+Button,
+Card,
+Checkbox,
+Col,
+DatePicker,
+Divider,
+Dropdown,
+Form,Input,
+InputNumber,
+Modal,
+Popover,
+Progress,
+Row,
+Segmented,
+Select,
+Space,
+Steps,
+Switch,
+Table,
+Tabs,
+Tag,
+TimePicker,
+Typography,
 } from 'antd';
 import dayjs from 'dayjs';
 import {
-  EditOutlined, DeleteOutlined, PlusOutlined, SettingOutlined,
-  BulbOutlined, ReloadOutlined,
-  CrownOutlined, NotificationOutlined, LaptopOutlined, EyeOutlined,
-  DownloadOutlined, PrinterOutlined, SearchOutlined, DownOutlined,
-  ArrowLeftOutlined, CalendarOutlined, ArrowDownOutlined, AppstoreOutlined,
-  ClockCircleOutlined, UpOutlined,
-  CopyOutlined,
-} from '@ant-design/icons';
-import {
-  Gift, Zap, Sparkles, Award, CornerDownRight, PartyPopper, Laptop,
-  Tv, Tags, ShoppingCart, Users, Percent, Briefcase, ShieldCheck,
-  Palette, Settings, CheckCircle2, FileText,
-  Calendar, Clock, ChevronDown, ChevronUp,
-  Heart, Star, Bell, ShieldAlert, Shield, Check, X, Info,
+Award,
+Bell,
+Briefcase,
+Calendar,
+Check,
+CheckCircle2,
+ChevronDown,ChevronUp,
+Clock,
+CornerDownRight,
+FileText,
+Gift,
+Heart,
+Info,
+Laptop,
+Palette,
+PartyPopper,
+Percent,
+Settings,
+Shield,
+ShieldAlert,
+ShieldCheck,
+ShoppingCart,
+Sparkles,
+Star,
+Tags,
+Tv,
+Users,
+X,
+Zap,
 } from 'lucide-react';
+import React,{ useEffect,useMemo,useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 const { Title, Text, Paragraph } = Typography;
 
 import { SmartTable } from '../components/SmartTable';
-import { useFunctionAccessSet } from '../components/FunctionGate';
-import { escapeHtml } from '../utils/escapeHtml';
-import { promotionService } from '../services/promotionService';
-import { productService } from '../services/productService';
-import { message } from '../services/toastMessage';
 import { STORAGE_KEYS } from '../constants/storageKeys';
+import { productService } from '../services/productService';
+import { promotionService } from '../services/promotionService';
+import { message } from '../services/toastMessage';
+import { escapeHtml } from '../utils/escapeHtml';
+
+const WIZARD_TITLE_BY_ROLE = new Map<unknown, 'Hiệu chỉnh Luật' | 'Setup phím POS'>([
+  ['mtk', 'Hiệu chỉnh Luật'],
+  ['it', 'Setup phím POS']
+]);
+
+const ROLE_ACCENT_COLORS = new Map<unknown, '#52c41a' | '#1890ff'>([
+  ['mtk', '#52c41a'],
+  ['it', '#1890ff']
+]);
+
 
 // SẢN PHẨM LIÊN KẾT KHI CẤU HÌNH (Lấy động từ productService — StockItemDto)
 const DEFAULT_PRODUCTS = productService.getProducts().map(p => ({
@@ -41,6 +113,13 @@ const DEFAULT_PRODUCTS = productService.getProducts().map(p => ({
   category: p.tenNhom || p.maNhom,
   price: p.donGia
 }));
+
+function PromotionStepStatus({ hasError, complete, errorLabel }: Readonly<{ hasError: boolean; complete: boolean; errorLabel: string }>) {
+  if (hasError) return <Tag color="error" style={{ fontSize: 9, fontWeight: 'bold' }}>{errorLabel}</Tag>;
+  return complete
+    ? <Tag color="success" style={{ fontSize: 9 }}>✓ Đã hoàn tất</Tag>
+    : <Tag color="warning" style={{ fontSize: 9 }}>Yêu cầu</Tag>;
+}
 
 interface CheckboxMultiSelectProps {
   value: string[];
@@ -56,7 +135,7 @@ function CheckboxMultiSelect({
   options = [],
   placeholder,
   maxTagCount = 3,
-}: CheckboxMultiSelectProps) {
+}: Readonly<CheckboxMultiSelectProps>) {
   const [searchText, setSearchText] = useState('');
   const [visible, setVisible] = useState(false);
 
@@ -108,7 +187,7 @@ function CheckboxMultiSelect({
 
   // Content to display in the popover
   const popoverContent = (
-    <div style={{ width: 340, padding: '4px 0' }} onClick={(e) => e.stopPropagation()}>
+    <div onKeyDown={event => event.stopPropagation()} style={{ width: 340, padding: '4px 0' }} onClick={(e) => e.stopPropagation()}>
       {/* Search Input */}
       <div style={{ padding: '0 8px 8px 8px', borderBottom: '1px solid #f0f0f0' }}>
         <Input
@@ -142,9 +221,9 @@ function CheckboxMultiSelect({
           filteredOptions.map((opt, idx) => {
             const isChecked = value.includes(opt.value);
             return (
-              <div
+              <Checkbox checked={isChecked} onChange={e => handleToggleItem(opt.value, e.target.checked)} styles={{ label: { flex: 1, display: "flex", alignItems: "center", paddingInlineStart: 8 } }}   
                 key={opt.value}
-                onClick={() => handleToggleItem(opt.value, !isChecked)}
+                
                 style={{
                   padding: '8px 12px',
                   borderBottom: idx === filteredOptions.length - 1 ? 'none' : '1px dashed #f0f0f0',
@@ -155,12 +234,7 @@ function CheckboxMultiSelect({
                 }}
                 className="hover:bg-blue-50/50"
               >
-                <Checkbox
-                  checked={isChecked}
-                  onChange={e => handleToggleItem(opt.value, e.target.checked)}
-                  onClick={e => e.stopPropagation()}
-                  style={{ marginRight: 8 }}
-                />
+                
                 <span style={{ fontSize: 12, flex: 1, color: isChecked ? '#1677ff' : '#262626' }}>
                   {opt.label}
                 </span>
@@ -169,7 +243,7 @@ function CheckboxMultiSelect({
                     {opt.group}
                   </Tag>
                 )}
-              </div>
+              </Checkbox>
             );
           })
         )}
@@ -249,15 +323,11 @@ export default function Promotions() {
   const { modal } = App.useApp();
 
   // Quyền resolve live từ USER_PERMISSION_LIST (tự re-sync khi config đổi).
-  const promoAccess = useFunctionAccessSet([
-    'SALES_PROMOTIONS_CREATE',
-    'SALES_PROMOTIONS_EDIT',
-    'SALES_PROMOTIONS_VIEW',
-  ]);
-  const canCreate = promoAccess['SALES_PROMOTIONS_CREATE'];
-  const canEdit = promoAccess['SALES_PROMOTIONS_EDIT'];
-  const canDelete = promoAccess['SALES_PROMOTIONS_VIEW'];
-  const canExport = promoAccess['SALES_PROMOTIONS_VIEW'];
+  
+  
+  
+  
+  
   
   // State 1: Console Menus Tree
   const [consoleMenus, setConsoleMenus] = useState<any[]>(() => promotionService.getConsoleMenus());
@@ -521,7 +591,7 @@ export default function Promotions() {
     let folders: { key: string; title: string; depth: number }[] = [];
     if (!Array.isArray(nodes)) return folders;
     nodes.forEach(n => {
-      if (n && n.type === 'folder') {
+      if (n?.type === 'folder') {
         folders.push({ key: n.key, title: n.title, depth });
         if (n.children) {
           folders = [...folders, ...getAllFolders(n.children, depth + 1)];
@@ -551,8 +621,8 @@ export default function Promotions() {
   const [exportType, setExportType] = useState<string>('');
   const [isFlowAnimating, setIsFlowAnimating] = useState(false);
   const [activeFlowStep, setActiveFlowStep] = useState<number>(-1);
-  const [flowShowAlert, setFlowShowAlert] = useState(false);
-  const [isFlowCollapsed, setIsFlowCollapsed] = useState(false);
+  
+  
 
   const availablePromos = useMemo(() => {
     return extractPromotions(consoleMenus);
@@ -638,113 +708,19 @@ export default function Promotions() {
   const [extendNewEndDate, setExtendNewEndDate] = useState<string>('');
 
   // Utility to check if a promotion is expired or disabled
-  const isPromoExpired = (promo: any) => {
-    if (!promo) return false;
-    if (promo.isActive === false) return true; // Bị tắt thủ công
-
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonthNum = now.getMonth() + 1; // 1-12
-    const currentQuarter = `Q${Math.floor(now.getMonth() / 3) + 1}`;
-    const currentDayOfMonth = now.getDate(); // 1-31
-    const currentHourStr = now.toTimeString().substring(0, 5); // "HH:MM"
-
-    // Weekday checking (e.g., 'Mon', 'Tue'...)
-    const weekdayMap = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const currentWeekdayStr = weekdayMap[now.getDay()];
-
-    const depth = promo.timeDepth || (promo.timeType === 'always' ? 'always' : 'date_range');
-    const isAlways = depth === 'always';
-
-    // 1. If always active (Vô thời hạn)
-    if (isAlways) {
-      if (promo.startHour || promo.endHour) {
-        if (promo.startHour && currentHourStr < promo.startHour) return true;
-        if (promo.endHour && currentHourStr > promo.endHour) return true;
-      }
-      return false;
-    }
-
-    // 2. Cascade Year Limit (Check if list has items and doesn't include currentYear)
-    // Only enforced if isRecurring is false OR recurringType does not bypass year
-    const isRecur = promo.isRecurring === true;
-    const recurType = promo.recurringType || 'yearly';
-    
-    const enforceYear = !isRecur || recurType === 'daily'; // daily recurrence might still require year limit if specified
-    if (enforceYear && promo.selectedYears && promo.selectedYears.length > 0) {
-      if (!promo.selectedYears.includes(currentYear)) return true;
-    }
-
-    // 3. Cascade Quarter Limit (Only check if configured)
-    const enforceQuarter = !isRecur || ['yearly', 'daily'].includes(recurType);
-    if (enforceQuarter && promo.selectedQuarters && promo.selectedQuarters.length > 0) {
-      if (!promo.selectedQuarters.includes(currentQuarter)) return true;
-    }
-
-    // 4. Cascade Month Limit (Only check if configured)
-    const enforceMonth = !isRecur || ['yearly', 'quarterly', 'daily'].includes(recurType);
-    if (enforceMonth && promo.selectedMonths && promo.selectedMonths.length > 0) {
-      if (!promo.selectedMonths.includes(currentMonthNum)) return true;
-    }
-
-    // 5. Cascade Day Limit (Only check if configured)
-    const hasDaysConfigured = promo.selectedDays && promo.selectedDays.length > 0;
-    const hasWeekdaysConfigured = promo.selectedWeekdays && promo.selectedWeekdays.length > 0;
-
-    if (hasDaysConfigured || hasWeekdaysConfigured) {
-      let dayMatches = false;
-      let weekdayMatches = false;
-
-      if (hasDaysConfigured) {
-        if (promo.selectedDays.includes(currentDayOfMonth)) dayMatches = true;
-      }
-      if (hasWeekdaysConfigured) {
-        if (promo.selectedWeekdays.includes(currentWeekdayStr)) weekdayMatches = true;
-      }
-
-      // If both are configured, require at least one to match (OR match)
-      if (hasDaysConfigured && hasWeekdaysConfigured) {
-        if (!dayMatches && !weekdayMatches) return true;
-      } else if (hasDaysConfigured) {
-        if (!dayMatches) return true;
-      } else if (hasWeekdaysConfigured) {
-        if (!weekdayMatches) return true;
-      }
-    }
-
-    // 6. Cascade Hour Limit (Golden Hour)
-    if (promo.startHour || promo.endHour) {
-      if (promo.startHour && currentHourStr < promo.startHour) return true;
-      if (promo.endHour && currentHourStr > promo.endHour) return true;
-    }
-
-    return false;
-  };
+  
 
   // Step 3 variables: Styling
   const [promoFormPresetId, setPromoFormPresetId] = useState<string>('preset_green');
 
   // Helpers for multi-select Select All & Clear All features
-  const handleSelectAllProducts = () => {
-    const allIds = [
-      ...DEFAULT_PRODUCTS.map(p => p.id),
-      'Giày dép', 'Balo & Túi xách', 'Ví & Phụ kiện'
-    ];
-    setPromoFormTargetId(allIds.join(','));
-  };
+  
 
-  const handleClearAllProducts = () => {
-    setPromoFormTargetId('');
-  };
+  
 
-  const handleSelectAllExclusions = () => {
-    const allIds = availablePromos.filter(p => p.id !== promoFormId).map(p => p.id);
-    setPromoFormExclusions(allIds);
-  };
+  
 
-  const handleClearAllExclusions = () => {
-    setPromoFormExclusions([]);
-  };
+  
 
   // Load selected promo into form for editing
   const handleEditPromo = (promo: any) => {
@@ -1007,15 +983,15 @@ export default function Promotions() {
               const url = URL.createObjectURL(blob);
               const link = document.createElement('a');
               link.setAttribute('href', url);
-              link.setAttribute('download', `DS_Khuyen_Mai_${Date.now()}.${format === 'csv' ? 'csv' : 'csv'}`);
+              link.setAttribute('download', `DS_Khuyen_Mai_${Date.now()}.csv`);
               document.body.appendChild(link);
               link.click();
-              document.body.removeChild(link);
+              link.remove();
               message.success(`Đã xuất và tải thành công danh sách gồm ${listToExport.length} ưu đãi!`);
             } else {
               const printWindow = window.open('', '_blank');
               if (printWindow) {
-                printWindow.document.write(`
+                renderPrintDocument(printWindow.document, `
                   <html>
                     <head>
                       <title>Bao_Cao_Chinh_Sach_Khuyen_Mai</title>
@@ -1057,7 +1033,6 @@ export default function Promotions() {
                     </body>
                   </html>
                 `);
-                printWindow.document.close();
                 // In từ opener (không nhúng <script> vào document con).
                 setTimeout(() => { printWindow.focus(); printWindow.print(); }, 250);
               }
@@ -1096,7 +1071,7 @@ export default function Promotions() {
     const folderKey = findFolderForPromo(consoleMenus, promo.id);
     const folderLabel = getFolderTitleByKey(consoleMenus, folderKey);
     
-    printWindow.document.write(`
+    renderPrintDocument(printWindow.document, `
       <html>
         <head>
           <title>Quyet_Dinh_Khuyen_Mai_${escapeHtml(promo.id)}</title>
@@ -1230,8 +1205,8 @@ export default function Promotions() {
           <div class="section-title">Điều 2. Các quy định về Luật áp dụng và Định mức</div>
           <div class="content-block">
             <strong>2.1. Phạm vi chiết khấu:</strong> ${promo.scope === 'bill' ? 'TOÀN BỘ HÓA ĐƠN (BILL)' : 'DÒNG MÓN ĂN / SẢN PHẨM RIÊNG BIỆT'}<br/>
-            <strong>2.2. Trị giá ưu đãi:</strong> ${promo.isRate ? `Chiết khấu ${escapeHtml(promo.value * 100)}%` : `Giảm trừ trực tiếp -${escapeHtml(promo.value.toLocaleString())} VND`}<br/>
-            <strong>2.3. Ngưỡng hóa đơn tối thiểu (Threshold):</strong> ${promo.threshold ? `${escapeHtml(promo.threshold.toLocaleString())} VND` : 'Không yêu cầu (Áp dụng từ 0 đồng)'}<br/>
+            <strong>2.2. Trị giá ưu đãi:</strong> ${promo.isRate ? "Chiết khấu ".concat(escapeHtml(promo.value * 100), "%") : "Giảm trừ trực tiếp -".concat(escapeHtml(promo.value.toLocaleString()), " VND")}<br/>
+            <strong>2.3. Ngưỡng hóa đơn tối thiểu (Threshold):</strong> ${promo.threshold ? "".concat(escapeHtml(promo.threshold.toLocaleString()), " VND") : 'Không yêu cầu (Áp dụng từ 0 đồng)'}<br/>
             <strong>2.4. Đối tượng/Sản phẩm chỉ định:</strong> ${escapeHtml(promo.targetId || 'Áp dụng chung tất cả mã hàng của hệ thống')}<br/>
             <strong>2.5. Luật loại trừ chéo (Exclusions):</strong> ${escapeHtml(promo.excludePromoKeys && promo.excludePromoKeys.length > 0 ? promo.excludePromoKeys.join(', ') : 'Không áp dụng loại trừ chéo (Cộng dồn tự do)')}
           </div>
@@ -1274,7 +1249,6 @@ export default function Promotions() {
         </body>
       </html>
     `);
-    printWindow.document.close();
     // In từ opener (không nhúng <script> vào document con).
     setTimeout(() => { printWindow.focus(); printWindow.print(); }, 250);
   };
@@ -1282,7 +1256,7 @@ export default function Promotions() {
   const handleTriggerFlowAnimation = () => {
     if (isFlowAnimating) return;
     setIsFlowAnimating(true);
-    setFlowShowAlert(false);
+    
     setActiveFlowStep(0);
 
     const stepsTimeouts = [
@@ -1293,7 +1267,7 @@ export default function Promotions() {
       setTimeout(() => {
         setActiveFlowStep(5);
         setIsFlowAnimating(false);
-        setFlowShowAlert(true);
+        
         message.success('⚡ ĐÃ ĐỒNG BỘ LIÊN THÔNG TOÀN BỘ QUY TRÌNH XUỐNG POS THÀNH CÔNG!');
       }, 6000)
     ];
@@ -1304,90 +1278,27 @@ export default function Promotions() {
   };
 
   const validateStep2 = () => {
-    const errors: { [key: string]: boolean } = {};
-    let firstErrorCard: string | null = null;
+    const checks = [
+      { field: 'promoFormTitle', card: 'step2_1', invalid: !promoFormTitle.trim(), message: 'Vui lòng nhập Tên ưu đãi hiển thị tại POS (Bước 2.1)!' },
+      { field: 'promoFormId', card: 'step2_1', invalid: !promoFormId.trim(), message: 'Vui lòng nhập Mã hiệu duy nhất (Bước 2.1)!' },
+      { field: 'promoFormValue', card: 'step2_2', invalid: !promoFormValue || promoFormValue <= 0, message: 'Vui lòng nhập Giá trị chiết khấu / số tiền giảm lớn hơn 0 (Bước 2.2)!' },
+      { field: 'promoFormTargetId', card: 'step2_2', invalid: promoFormScope === 'item' && !promoFormTargetId.trim(), message: 'Vui lòng nhập Mã SP hoặc Mã ngành hàng được áp dụng (Bước 2.2)!' },
+      { field: 'promoFormValueOverLimit', card: 'step2_2', invalid: promoFormScope === 'bill' && promoFormValueType === 'rate' && promoFormValue > 1, message: 'Tỷ lệ giảm giá không được vượt quá 100% (1.0) (Bước 2.2)!' },
+      { field: 'promoFormSelectedYears', card: 'step2_3', invalid: promoFormTimeDepth !== 'always' && !promoFormSelectedYears?.length, message: 'Vui lòng chọn ít nhất một Năm áp dụng (Cấp độ 1 ở Bước 2.3)!' },
+      { field: 'promoFormRelatedDeps', card: 'step2_4', invalid: !promoFormRelatedDeps?.length, message: 'Vui lòng chọn ít nhất một Phòng ban triển khai (Bước 2.4)!' },
+    ] as const;
+    const invalid = checks.filter(check => check.invalid);
+    setValidationErrors(Object.fromEntries(invalid.map(check => [check.field, true])));
+    const first = invalid[0];
+    if (!first) return true;
 
-    const triggerShake = (cardKey: 'step2_1' | 'step2_2' | 'step2_3' | 'step2_4') => {
-      if (cardKey === 'step2_1') setShakeStep2_1(true);
-      if (cardKey === 'step2_2') setShakeStep2_2(true);
-      if (cardKey === 'step2_3') setShakeStep2_3(true);
-      if (cardKey === 'step2_4') setShakeStep2_4(true);
-      
-      setTimeout(() => {
-        if (cardKey === 'step2_1') setShakeStep2_1(false);
-        if (cardKey === 'step2_2') setShakeStep2_2(false);
-        if (cardKey === 'step2_3') setShakeStep2_3(false);
-        if (cardKey === 'step2_4') setShakeStep2_4(false);
-      }, 800);
-    };
-
-    // 1. Check Card 2.1
-    if (!promoFormTitle.trim()) {
-      errors.promoFormTitle = true;
-      if (!firstErrorCard) firstErrorCard = 'step2_1';
-    }
-    if (!promoFormId.trim()) {
-      errors.promoFormId = true;
-      if (!firstErrorCard) firstErrorCard = 'step2_1';
-    }
-
-    // 2. Check Card 2.2
-    if (!promoFormValue || promoFormValue <= 0) {
-      errors.promoFormValue = true;
-      if (!firstErrorCard) firstErrorCard = 'step2_2';
-    }
-    if (promoFormScope === 'item' && !promoFormTargetId.trim()) {
-      errors.promoFormTargetId = true;
-      if (!firstErrorCard) firstErrorCard = 'step2_2';
-    }
-    if (promoFormScope === 'bill' && promoFormValueType === 'rate' && promoFormValue > 1) {
-      errors.promoFormValueOverLimit = true;
-      if (!firstErrorCard) firstErrorCard = 'step2_2';
-    }
-
-    // 3. Check Card 2.3
-    if (promoFormTimeDepth !== 'always' && (!promoFormSelectedYears || promoFormSelectedYears.length === 0)) {
-      errors.promoFormSelectedYears = true;
-      if (!firstErrorCard) firstErrorCard = 'step2_3';
-    }
-
-    // 4. Check Card 2.4
-    if (!promoFormRelatedDeps || promoFormRelatedDeps.length === 0) {
-      errors.promoFormRelatedDeps = true;
-      if (!firstErrorCard) firstErrorCard = 'step2_4';
-    }
-
-    if (Object.keys(errors).length > 0) {
-      setValidationErrors(errors);
-      if (firstErrorCard) {
-        const cardToExpand = firstErrorCard;
-        setCollapsedCards(prev => ({
-          ...prev,
-          [cardToExpand]: false
-        }));
-        triggerShake(cardToExpand as any);
-
-        if (errors.promoFormTitle) {
-          message.error('Vui lòng nhập Tên ưu đãi hiển thị tại POS (Bước 2.1)!');
-        } else if (errors.promoFormId) {
-          message.error('Vui lòng nhập Mã hiệu duy nhất (Bước 2.1)!');
-        } else if (errors.promoFormValue) {
-          message.error('Vui lòng nhập Giá trị chiết khấu / số tiền giảm lớn hơn 0 (Bước 2.2)!');
-        } else if (errors.promoFormTargetId) {
-          message.error('Vui lòng nhập Mã SP hoặc Mã ngành hàng được áp dụng (Bước 2.2)!');
-        } else if (errors.promoFormValueOverLimit) {
-          message.error('Tỷ lệ giảm giá không được vượt quá 100% (1.0) (Bước 2.2)!');
-        } else if (errors.promoFormSelectedYears) {
-          message.error('Vui lòng chọn ít nhất một Năm áp dụng (Cấp độ 1 ở Bước 2.3)!');
-        } else if (errors.promoFormRelatedDeps) {
-          message.error('Vui lòng chọn ít nhất một Phòng ban triển khai (Bước 2.4)!');
-        }
-      }
-      return false;
-    }
-
-    setValidationErrors({});
-    return true;
+    setCollapsedCards(prev => ({ ...prev, [first.card]: false }));
+    const shakeSetters = { step2_1: setShakeStep2_1, step2_2: setShakeStep2_2, step2_3: setShakeStep2_3, step2_4: setShakeStep2_4 };
+    const setShake = shakeSetters[first.card];
+    setShake(true);
+    setTimeout(() => setShake(false), 800);
+    message.error(first.message);
+    return false;
   };
 
   // Handle final submission after Step 3
@@ -1397,7 +1308,7 @@ export default function Promotions() {
       return;
     }
 
-    const key = promoFormId.trim() || 'km_' + Math.random().toString(36).substr(2, 5);
+    const key = promoFormId.trim() || 'km_' + Math.random().toString(36).slice(2, 7);
     const chosenPreset = visualPresets.find(p => p.id === promoFormPresetId) || visualPresets[0];
 
     // Preserve active state if we are editing
@@ -1419,7 +1330,7 @@ export default function Promotions() {
       icon: chosenPreset.icon,
       description: promoFormDesc,
       excludePromoKeys: promoFormExclusions,
-      itConfigured: userRole === 'mtk' ? false : true,
+      itConfigured: userRole !== 'mtk',
       timeType: promoFormTimeType,
       timeDepth: promoFormTimeDepth,
       selectedYears: promoFormSelectedYears,
@@ -1454,7 +1365,7 @@ export default function Promotions() {
 
     if (isNewFolderMode) {
       // Create new folder dynamically
-      const folderKey = newFolderId.trim() || 'fld_' + Math.random().toString(36).substr(2, 5);
+      const folderKey = newFolderId.trim() || 'fld_' + Math.random().toString(36).slice(2, 7);
       const newFolderNode = {
         key: folderKey,
         title: newFolderName || 'Thư mục ưu đãi mới',
@@ -1533,7 +1444,7 @@ export default function Promotions() {
     localStorage.setItem(STORAGE_KEYS.POS_PROMOTIONS, JSON.stringify(flatPromos));
 
     // If currently viewing detailed promo, update the viewed object
-    if (selectedDetailPromo && selectedDetailPromo.id === promoToExtend.id) {
+    if (selectedDetailPromo?.id === promoToExtend.id) {
       setSelectedDetailPromo(updatedPayload);
     }
 
@@ -1562,7 +1473,7 @@ export default function Promotions() {
     const flatPromos = extractPromotions(updatedTree);
     localStorage.setItem(STORAGE_KEYS.POS_PROMOTIONS, JSON.stringify(flatPromos));
     
-    if (selectedDetailPromo && selectedDetailPromo.id === promoId) {
+    if (selectedDetailPromo?.id === promoId) {
       setSelectedDetailPromo(updatedPayload);
     }
     
@@ -1633,7 +1544,7 @@ export default function Promotions() {
     try {
       const parsed = JSON.parse(menusJsonText);
       if (!Array.isArray(parsed)) {
-        throw new Error('Dữ liệu Cây danh mục phải là một mảng [] cấu trúc lồng.');
+        throw new TypeError('Dữ liệu Cây danh mục phải là một mảng [] cấu trúc lồng.');
       }
       setConsoleMenus(parsed);
       localStorage.setItem(STORAGE_KEYS.POS_CONSOLE_MENUS, JSON.stringify(parsed));
@@ -1645,7 +1556,8 @@ export default function Promotions() {
         title: t('promotion_config_success'),
         content: 'Toàn bộ danh mục ưu đãi và luật lồng ghép đã được khớp nối hoàn hảo sang bộ nhớ POS!'
       });
-    } catch (err: any) {
+    } catch {
+      // Parser diagnostics may include pasted configuration; report a safe business message instead.
       modal.error({
         title: t('business_data_invalid_title'),
         content: t('business_data_invalid_description')
@@ -1656,7 +1568,7 @@ export default function Promotions() {
   // Helper to render Lucide Icons dynamically
   const renderIconWithColor = (name: string, size = 16, color = '#333') => {
     const iconStyle = { color, width: size, height: size, strokeWidth: 2.2 };
-    if (name && name.trim().length === 1) {
+    if (name?.trim().length === 1) {
       return (
         <span style={{ 
           color, 
@@ -1728,7 +1640,7 @@ export default function Promotions() {
       message.error('Vui lòng điền tên mẫu biểu diễn mạo!');
       return;
     }
-    const targetId = editingPresetId || 'preset_' + Math.random().toString(36).substr(2, 5);
+    const targetId = editingPresetId || 'preset_' + Math.random().toString(36).slice(2, 7);
     const payload = {
       id: targetId,
       name: presetFormName,
@@ -1763,991 +1675,18 @@ export default function Promotions() {
     message.success('Đã xóa mẫu diện mạo khỏi Thư viện.');
   };
 
-  return (
-    <div style={{ padding: '8px 16px', minHeight: '80vh', background: '#f5f7fa', borderRadius: 10 }}>
-      <style dangerouslySetInnerHTML={{__html: `
-        @keyframes shake {
-          0%, 100% { transform: translateX(0); }
-          15%, 45%, 75% { transform: translateX(-6px); }
-          30%, 60%, 90% { transform: translateX(6px); }
-        }
-        .shake-card-error {
-          animation: shake 0.6s cubic-bezier(.36,.07,.19,.97) both;
-          border-color: #ff4d4f !important;
-          box-shadow: 0 0 10px rgba(255, 77, 79, 0.2) !important;
-        }
-      `}} />
-      {/* Title Header Section */}
-      <Card variant="borderless" style={{ marginBottom: 16, borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
-        <Row justify="space-between" align="middle" gutter={16}>
-          <Col xs={24} sm={16}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ padding: 10, background: '#fff2e8', borderRadius: 8, color: '#fa541c' }}>
-                <Percent size={28} strokeWidth={2.5} />
-              </div>
-              <div>
-                <Title level={3} style={{ margin: 0, fontWeight: 700, color: '#262626' }}>
-                  HỆ THỐNG QUẢN TRỊ CHIẾN DỊCH KHUYẾN MÃI CHI TIẾT
-                </Title>
-                <Paragraph style={{ margin: '4px 0 0', color: '#595959', fontSize: 13 }}>
-                  Khởi chạy các chiến dịch chiết khấu tự động, thiết lập dải thư mục lồng kép hoặc chỉnh sửa giao diện đại diện hiển thị linh động tại POS.
-                </Paragraph>
-              </div>
-            </div>
-          </Col>
-          <Col xs={24} sm={8} style={{ textAlign: 'right' }}>
-            <Button 
-              type="dashed" 
-              danger
-              icon={<ReloadOutlined />}
-              onClick={() => {
-                modal.confirm({
-                  title: 'Reset Toàn Bộ Khuyến Mãi Gốc?',
-                  content: 'Tất cả cấu trúc danh mục, visual presets và luật lệ sẽ khôi phục về ban đầu.',
-                  okText: 'Xác nhận Reset',
-                  cancelText: 'Hủy bỏ',
-                  onOk: () => {
-                    localStorage.removeItem(STORAGE_KEYS.POS_CONSOLE_MENUS);
-                    localStorage.removeItem(STORAGE_KEYS.POS_PROMOTIONS);
-                    localStorage.removeItem(STORAGE_KEYS.PROMO_PRESETS);
-                    window.location.reload();
-                  }
-                });
-              }}
-            >
-              Reset Cấu Hình Gốc
-            </Button>
-          </Col>
-        </Row>
-      </Card>
-
-      {/* Simulation Account Switcher (Premium Design) */}
-      <Card 
-        style={{ 
-          marginBottom: 20, 
-          borderRadius: 16, 
-          background: '#fff',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.03)',
-          border: '1px solid #e8e8e8'
-        }}
-        styles={{ body: { padding: '16px 20px' } }}
-      >
-        <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 'bold', color: '#1f1f1f' }}>
-              🔑 CỔNG ĐĂNG NHẬP GIẢ LẬP HỆ THỐNG & PHÂN QUYỀN VAI TRÒ
-            </span>
-            <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 2 }}>
-              Thay đổi tài khoản đăng nhập để kiểm thử luồng quy trình phân cấp liên thông giữa bộ phận KT/Marketing và bộ phận Kỹ thuật IT.
-            </div>
-          </div>
-          <Tag color="purple" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 4 }}>
-            ⚡ Live Testing Env
-          </Tag>
-        </div>
-
-        <Row gutter={[16, 16]}>
-          {/* Admin Switcher Card */}
-          <Col xs={24} md={8}>
-            <div 
-              onClick={() => {
-                setUserRole('all');
-                setCurrentStep(0);
-                message.success('Đã đăng nhập giả lập tài khoản ADMIN_ROOT (Toàn quyền)');
-              }}
-              style={{ 
-                border: userRole === 'all' ? '2px solid #fa541c' : '1px solid #f0f0f0',
-                background: userRole === 'all' ? '#fff9f6' : '#fafafa',
-                padding: '12px 16px',
-                borderRadius: 12,
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-                position: 'relative'
-              }}
-            >
-              {userRole === 'all' && (
-                <div style={{ position: 'absolute', top: 10, right: 10, display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 6, height: 6, background: '#fa541c', borderRadius: '50%', display: 'inline-block' }}></span>
-                  <span style={{ fontSize: 9, color: '#fa541c', fontWeight: 'bold' }}>ACTIVE</span>
-                </div>
-              )}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                <div style={{ padding: 6, background: '#fff2e8', color: '#fa541c', borderRadius: 8, display: 'flex', alignItems: 'center' }}>
-                  <CrownOutlined style={{ fontSize: 18 }} />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 'bold', fontSize: 13, color: '#262626' }}>Trần Quốc Bảo (Admin)</div>
-                  <div style={{ fontSize: 11, color: '#8c8c8c' }}>admin_root | Ban Giám Đốc</div>
-                </div>
-              </div>
-              <div style={{ fontSize: 11, color: '#595959', lineHeight: '1.4' }}>
-                • Thấy toàn bộ quy trình cấu hình.<br />
-                • Cài đặt Luật KM ➔ Setup Vị trí ➔ Setup Diện mạo nút POS.
-              </div>
-            </div>
-          </Col>
-
-          {/* KT/Marketing Switcher Card */}
-          <Col xs={24} md={8}>
-            <div 
-              onClick={() => {
-                setUserRole('mtk');
-                setCurrentStep(1);
-                message.success('Đã đăng nhập giả lập tài khoản MTK_MANAGER (Phòng Marketing/KT)');
-              }}
-              style={{ 
-                border: userRole === 'mtk' ? '2px solid #52c41a' : '1px solid #f0f0f0',
-                background: userRole === 'mtk' ? '#f6ffed' : '#fafafa',
-                padding: '12px 16px',
-                borderRadius: 12,
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-                position: 'relative'
-              }}
-            >
-              {userRole === 'mtk' && (
-                <div style={{ position: 'absolute', top: 10, right: 10, display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 6, height: 6, background: '#52c41a', borderRadius: '50%', display: 'inline-block' }}></span>
-                  <span style={{ fontSize: 9, color: '#52c41a', fontWeight: 'bold' }}>ACTIVE</span>
-                </div>
-              )}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                <div style={{ padding: 6, background: '#f6ffed', color: '#52c41a', borderRadius: 8, display: 'flex', alignItems: 'center' }}>
-                  <NotificationOutlined style={{ fontSize: 18 }} />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 'bold', fontSize: 13, color: '#262626' }}>Nguyễn Thùy Chi (KT)</div>
-                  <div style={{ fontSize: 11, color: '#8c8c8c' }}>mtk_manager | Phòng Marketing</div>
-                </div>
-              </div>
-              <div style={{ fontSize: 11, color: '#595959', lineHeight: '1.4' }}>
-                • <strong style={{ color: '#389e0d' }}>Chỉ tập trung Bước 2 (Luật)</strong>.<br />
-                • Tạo chiến dịch, mức giảm, mốc bill. Ẩn bước 1 và 3 (Chờ IT Setup).
-              </div>
-            </div>
-          </Col>
-
-          {/* IT Switcher Card */}
-          <Col xs={24} md={8}>
-            <div 
-              onClick={() => {
-                setUserRole('it');
-                setCurrentStep(0);
-                message.success('Đã đăng nhập giả lập tài khoản IT_SYSTEM (Phòng Kỹ thuật IT)');
-              }}
-              style={{ 
-                border: userRole === 'it' ? '2px solid #1890ff' : '1px solid #f0f0f0',
-                background: userRole === 'it' ? '#e6f7ff' : '#fafafa',
-                padding: '12px 16px',
-                borderRadius: 12,
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-                position: 'relative'
-              }}
-            >
-              {userRole === 'it' && (
-                <div style={{ position: 'absolute', top: 10, right: 10, display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 6, height: 6, background: '#1890ff', borderRadius: '50%', display: 'inline-block' }}></span>
-                  <span style={{ fontSize: 9, color: '#1890ff', fontWeight: 'bold' }}>ACTIVE</span>
-                </div>
-              )}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                <div style={{ padding: 6, background: '#e6f7ff', color: '#1890ff', borderRadius: 8, display: 'flex', alignItems: 'center' }}>
-                  <LaptopOutlined style={{ fontSize: 18 }} />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 'bold', fontSize: 13, color: '#262626' }}>Lê Hoàng Nam (IT)</div>
-                  <div style={{ fontSize: 11, color: '#8c8c8c' }}>it_system | Phòng Kỹ thuật</div>
-                </div>
-              </div>
-              <div style={{ fontSize: 11, color: '#595959', lineHeight: '1.4' }}>
-                • <strong style={{ color: '#096dd9' }}>Chỉ làm Bước 1 & 3 (Vị trí & Nút)</strong>.<br />
-                • Click dòng KM do KT tạo ➔ Setup Nút bấm. Ẩn hoàn toàn Bước 2 (Luật).
-              </div>
-            </div>
-          </Col>
-        </Row>
-      </Card>
-
-      {/* Main Content Area - Full-Width Tabs like Orders tab layout */}
-      <Tabs 
-        activeKey={mainActiveTab}
-        onChange={(key) => setMainActiveTab(key)}
-        size="middle"
-        type="line"
-        style={{ background: '#fff', padding: '16px 20px', borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}
-        items={[
-          {
-            key: "promo_list",
-            label: (
-              <span className="font-bold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-                🎁 Danh Sách Chương Trình ({availablePromos.length})
-              </span>
-            ),
-            children: (
-              <div style={{ padding: '8px 0' }}>
-                
-                {/* 1. CHỈ SỐ THỐNG KÊ (STATS CARDS) */}
-                <Row gutter={16} style={{ marginBottom: 16 }}>
-                  <Col xs={24} sm={8}>
-                    <Card size="small" style={{ background: '#f9f0ff', border: '1px solid #d3adf7', borderRadius: 10 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <Text type="secondary" style={{ fontSize: 11, color: '#531dab', fontWeight: 'bold' }}>TỔNG CHƯƠNG TRÌNH</Text>
-                          <div style={{ fontSize: 20, fontWeight: 'bold', color: '#531dab', marginTop: 4 }}>
-                            {availablePromos.length} Chiến dịch
-                          </div>
-                        </div>
-                        <div style={{ background: '#f3e8ff', padding: '6px 10px', borderRadius: 8, color: '#722ed1', fontSize: 18 }}>
-                          🎁
-                        </div>
-                      </div>
-                      <div style={{ fontSize: 10, color: '#722ed1', marginTop: 8 }}>
-                        Toàn bill: {availablePromos.filter(p => p.scope === 'bill').length} | Dòng món: {availablePromos.filter(p => p.scope === 'item').length}
-                      </div>
-                    </Card>
-                  </Col>
-                  <Col xs={24} sm={8}>
-                    <Card size="small" style={{ background: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: 10 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <Text type="secondary" style={{ fontSize: 11, color: '#389e0d', fontWeight: 'bold' }}>ĐA LIÊN THÔNG POS</Text>
-                          <div style={{ fontSize: 20, fontWeight: 'bold', color: '#389e0d', marginTop: 4 }}>
-                            {availablePromos.filter(p => p.itConfigured !== false).length} Hoàn thiện
-                          </div>
-                        </div>
-                        <div style={{ background: '#e6ffed', padding: '6px 10px', borderRadius: 8, color: '#52c41a', fontSize: 18 }}>
-                          ●
-                        </div>
-                      </div>
-                      <div style={{ fontSize: 10, color: '#52c41a', marginTop: 8 }}>
-                        Đạt tỉ lệ phủ phím bấm: {availablePromos.length > 0 ? Math.round((availablePromos.filter(p => p.itConfigured !== false).length / availablePromos.length) * 100) : 0}%
-                      </div>
-                    </Card>
-                  </Col>
-                  <Col xs={24} sm={8}>
-                    <Card size="small" style={{ background: '#fffbe6', border: '1px solid #ffe58f', borderRadius: 10 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <Text type="secondary" style={{ fontSize: 11, color: '#d46b08', fontWeight: 'bold' }}>CHỜ IT SETUP PHÍM</Text>
-                          <div style={{ fontSize: 20, fontWeight: 'bold', color: '#d48008', marginTop: 4 }}>
-                            {availablePromos.filter(p => p.itConfigured === false).length} Ưu đãi
-                          </div>
-                        </div>
-                        <div style={{ background: '#fffbe6', padding: '6px 10px', borderRadius: 8, color: '#fa8c16', fontSize: 18 }}>
-                          ⚠️
-                        </div>
-                      </div>
-                      <div style={{ fontSize: 10, color: '#fa8c16', marginTop: 8 }}>
-                        Cần IT cấu hình bổ sung thư mục và nhãn hiển thị nút
-                      </div>
-                    </Card>
-                  </Col>
-                </Row>
-
-                {/* 3. QUẢN LÝ TIÊU ĐỀ & KHỞI TẠO BUTTON */}
-                <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                  <div>
-                    <Text strong style={{ fontSize: 14 }}>QUẢN LÝ CHƯƠNG TRÌNH KHUYẾN MÃI HIỆN HÀNH</Text>
-                    <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 2 }}>
-                      Toàn bộ ưu đãi kích cầu tiêu dùng được phân quyền liên thông đa bộ phận:
-                    </div>
-                  </div>
-                  {userRole !== 'it' ? (
-                    <Button 
-                      type="primary" 
-                      icon={<PlusOutlined />} 
-                      style={{ background: userRole === 'mtk' ? '#52c41a' : '#fa541c', borderColor: userRole === 'mtk' ? '#52c41a' : '#fa541c' }}
-                      onClick={() => {
-                        handleResetWizard();
-                        if (userRole === 'mtk') {
-                          setCurrentStep(1);
-                        } else {
-                          setCurrentStep(0);
-                        }
-                        setMainActiveTab('wizard');
-                      }}
-                    >
-                      {userRole === 'mtk' ? 'Thêm chương trình khuyến mãi mới (KT)' : 'Thêm chương trình khuyến mãi mới'}
-                    </Button>
-                  ) : (
-                    <div style={{ background: '#e6f7ff', padding: '8px 14px', borderRadius: 8, border: '1px solid #91d5ff', fontSize: 12, color: '#0050b3' }}>
-                      💡 <strong>Quy trình IT:</strong> Hãy chọn dòng khuyến mãi bên dưới và click <strong>"⚙️ Setup Nút POS"</strong> để bố trí thư mục & phím bấm.
-                    </div>
-                  )}
-                </div>
-
-                {/* 4. THANH BỘ LỌC TÌM KIẾM NÂNG CAO (Advanced Filters) */}
-                <Card size="small" style={{ marginBottom: 16, borderRadius: 10, background: '#fafafa', border: '1px solid #f0f0f0' }}>
-                  <Row gutter={[12, 12]} align="middle">
-                    <Col xs={24} md={8}>
-                      <Input
-                        placeholder="Tìm theo tên ưu đãi, mã ID, hoặc mô tả..."
-                        allowClear
-                        value={promoSearchText}
-                        onChange={(e) => setPromoSearchText(e.target.value)}
-                        prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
-                        style={{ width: '100%', borderRadius: 6 }}
-                      />
-                    </Col>
-                    <Col xs={12} md={5}>
-                      <Select
-                        value={promoSearchScope}
-                        onChange={(v) => setPromoSearchScope(v)}
-                        style={{ width: '100%' }}
-                        options={[
-                          { value: 'all', label: 'Tất cả Phạm vi' },
-                          { value: 'bill', label: 'Hóa đơn (Toàn Bill)' },
-                          { value: 'item', label: 'Món ăn (Dòng món)' },
-                        ]}
-                      />
-                    </Col>
-                    <Col xs={12} md={5}>
-                      <Select
-                        value={promoSearchStatus}
-                        onChange={(v) => setPromoSearchStatus(v)}
-                        style={{ width: '100%' }}
-                        options={[
-                          { value: 'all', label: 'Tất cả Trạng thái' },
-                          { value: 'configured', label: 'Đã hoàn thiện nút POS' },
-                          { value: 'waiting', label: 'Đang chờ IT thiết lập' },
-                        ]}
-                      />
-                    </Col>
-                    <Col xs={24} md={6} style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                      <Button 
-                        icon={<ReloadOutlined />}
-                        onClick={() => {
-                          setPromoSearchText('');
-                          setPromoSearchScope('all');
-                          setPromoSearchStatus('all');
-                          setSelectedRowKeys([]);
-                          message.info('Đã hoàn tác bộ lọc!');
-                        }}
-                        style={{ borderRadius: 6 }}
-                      >
-                        Làm mới
-                      </Button>
-                      {selectedRowKeys.length > 0 && (
-                        <Dropdown
-                          menu={{
-                            items: [
-                              { 
-                                key: 'batch_print', 
-                                label: 'In Quyết Định loạt', 
-                                icon: <PrinterOutlined style={{ color: '#1890ff' }} />,
-                                onClick: () => {
-                                  const items = filteredPromos.filter(p => selectedRowKeys.includes(p.id));
-                                  items.forEach(p => handlePrintMemo(p));
-                                }
-                              },
-                              { 
-                                key: 'batch_export_csv', 
-                                label: 'Kết xuất CSV hàng loạt', 
-                                icon: <DownloadOutlined style={{ color: '#52c41a' }} />,
-                                onClick: () => handleBatchExport(selectedRowKeys, 'csv')
-                              },
-                              { 
-                                key: 'batch_delete', 
-                                label: 'Xóa hàng loạt', 
-                                icon: <DeleteOutlined style={{ color: '#ff4d4f' }} />,
-                                danger: true,
-                                onClick: () => handleBatchDelete(selectedRowKeys)
-                              }
-                            ]
-                          }}
-                          placement="bottomRight"
-                        >
-                          <Button type="primary" danger style={{ borderRadius: 6 }}>
-                            Thao tác nhanh ({selectedRowKeys.length}) ▾
-                          </Button>
-                        </Dropdown>
-                      )}
-                    </Col>
-                  </Row>
-                </Card>
-
-                {/* 5. BẢNG DỮ LIỆU THÔNG MINH LIÊN THÔNG (Smart Table) */}
-                <SmartTable 
-                  dataSource={filteredPromos} 
-                  rowKey="id" 
-                  size="small" 
-                  pagination={{ pageSize: 8, showSizeChanger: true, showTotal: (total) => `Tổng cộng ${total} chương trình` }}
-                  selectedRowKeys={selectedRowKeys}
-                  rowSelection={{
-                    selectedRowKeys,
-                    onChange: (keys) => setSelectedRowKeys(keys)
-                  }}
-                  onBatchDelete={handleBatchDelete}
-                  onBatchExport={(keys, format) => handleBatchExport(keys, format)}
-                  onRow={(record: any) => {
-                    const isCurrentlyActive = record.isActive ?? true;
-                    if (!isCurrentlyActive) {
-                      return {
-                        style: {
-                          opacity: 0.55,
-                          filter: 'grayscale(45%)',
-                          backgroundColor: '#fafafa',
-                          transition: 'all 0.3s ease'
-                        }
-                      };
-                    }
-                    return {
-                      style: {
-                        transition: 'all 0.3s ease'
-                      }
-                    };
-                  }}
-                  rowClassName={(record, index) => `${index % 2 === 0 ? 'zebra-row-even' : 'zebra-row-odd'} hover-row-effect`}
-                  columns={[
-                    {
-                      title: 'Mã ID',
-                      key: 'p_id',
-                      dataIndex: 'id',
-                      width: 100,
-                      resizable: true,
-                      render: (id: string) => <Text style={{ fontFamily: 'monospace', fontWeight: 'bold', color: '#555' }}>{id}</Text>
-                    },
-                    {
-                      title: 'Chương trình ưu đãi',
-                      key: 'p_info',
-                      dataIndex: 'name',
-                      searchable: true,
-                      resizable: true,
-                      render: (_, promo: any) => (
-                        <div style={{ padding: '4px 0' }}>
-                          <strong style={{ fontSize: 13, color: '#1677ff', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            {promo.name}
-                            {promo.itConfigured !== false && (
-                              <span style={{ display: 'inline-block', width: 6, height: 6, background: '#52c41a', borderRadius: '50%' }}></span>
-                            )}
-                          </strong>
-                          {promo.description ? (
-                            <span style={{ fontSize: 11, color: '#595959', display: 'block', marginTop: 4, fontStyle: 'italic' }}>
-                              {promo.description}
-                            </span>
-                          ) : (
-                            <span style={{ fontSize: 11, color: '#bfbfbf', display: 'block', marginTop: 4 }}>
-                              Không có mô tả bổ sung.
-                            </span>
-                          )}
-                        </div>
-                      )
-                    },
-                    {
-                      title: 'Trạng thái POS',
-                      key: 'p_status',
-                      width: 150,
-                      render: (_, promo: any) => {
-                        const isConfigured = promo.itConfigured !== false;
-                        return isConfigured ? (
-                          <Badge status="success" text={<span style={{ color: '#389e0d', fontWeight: '500', fontSize: 12 }}>Đã gán nút POS</span>} />
-                        ) : (
-                          <Badge status="processing" text={<span style={{ color: '#fa8c16', fontWeight: '600', fontSize: 12 }}>Chờ IT Setup</span>} />
-                        );
-                      }
-                    },
-                    {
-                      title: 'Mức giảm & Điều kiện',
-                      key: 'p_conditions',
-                      dataIndex: 'value',
-                      resizable: true,
-                      width: 220,
-                      render: (_, promo: any) => (
-                        <div>
-                          <Space size={4}>
-                            <Tag color={promo.scope === 'bill' ? 'blue' : 'purple'} style={{ fontSize: 9, borderRadius: 4, fontWeight: 'bold' }}>
-                              {promo.scope === 'bill' ? 'BILL' : 'DÒNG MÓN'}
-                            </Tag>
-                            {promo.excludePromoKeys && promo.excludePromoKeys.length > 0 && (
-                              <Tag color="red" style={{ fontSize: 9, borderRadius: 4 }}>LOẠI TRỪ CHÉO</Tag>
-                            )}
-                          </Space>
-                          <div style={{ fontSize: 13, fontWeight: 'bold', marginTop: 4, color: '#262626' }}>
-                            {promo.isRate ? `Giảm ${promo.value * 100}%` : `Giảm -${promo.value.toLocaleString()} ₫`}
-                          </div>
-                          {promo.threshold ? (
-                            <span style={{ fontSize: 11, color: '#d46b08', display: 'block', marginTop: 2 }}>
-                              Ngưỡng tối thiểu: <strong>{promo.threshold.toLocaleString()} đ</strong>
-                            </span>
-                          ) : (
-                            <span style={{ fontSize: 10, color: '#8c8c8c', display: 'block', marginTop: 2 }}>Không yêu cầu ngưỡng</span>
-                          )}
-                        </div>
-                      )
-                    },
-                    {
-                      title: 'Bật/Tắt phím & Trạng thái',
-                      key: 'p_display_status',
-                      width: 210,
-                      render: (_, promo: any) => {
-                        const expired = isPromoExpired(promo);
-                        const isCurrentlyActive = promo.isActive ?? true;
-                        return (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <Switch 
-                                checked={isCurrentlyActive} 
-                                size="small"
-                                checkedChildren="Bật"
-                                unCheckedChildren="Tắt"
-                                onChange={(checked) => handleTogglePromoActive(promo.id, checked)}
-                              />
-                              <span style={{ fontSize: 12, fontWeight: 'bold', color: isCurrentlyActive ? '#52c41a' : '#bfbfbf' }}>
-                                {isCurrentlyActive ? 'Sẵn sàng' : 'Bị Khóa/Lỗi'}
-                              </span>
-                            </div>
-                            
-                            {isCurrentlyActive ? (
-                              expired ? (
-                                <Tag color="error" style={{ margin: 0, fontWeight: 'bold', fontSize: 10, width: 'fit-content' }}>
-                                  ⚠️ Hết hạn / Ngoài giờ
-                                </Tag>
-                              ) : (
-                                <Tag color="success" style={{ margin: 0, fontWeight: 'bold', fontSize: 10, width: 'fit-content' }}>
-                                  🟢 Hiện nút POS (Hiệu lực)
-                                </Tag>
-                              )
-                            ) : (
-                              <Tag color="default" style={{ margin: 0, fontWeight: 'bold', fontSize: 10, width: 'fit-content' }}>
-                                🔴 Đã tắt thủ công (Khóa phím)
-                              </Tag>
-                            )}
-
-                            {promo.endDate && (
-                              <span style={{ fontSize: 10, color: expired ? '#ff4d4f' : '#8c8c8c' }}>
-                                Hạn: {new Date(promo.endDate).toLocaleDateString('vi-VN')}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      }
-                    },
-                    {
-                      title: 'Thiết kế phím POS',
-                      key: 'p_layout',
-                      resizable: true,
-                      width: 200,
-                      render: (_, promo: any) => {
-                        const isConfigured = promo.itConfigured !== false;
-                        return (
-                          <div>
-                            <div style={{ 
-                              background: isConfigured ? (promo.background || '#ffffff') : '#fafafa', 
-                              border: isConfigured ? (promo.border || '1px solid #ddd') : '1px dashed #d9d9d9', 
-                              color: isConfigured ? (promo.color || '#333') : '#8c8c8c', 
-                              padding: '6px 12px', 
-                              borderRadius: 8, 
-                              fontSize: 11,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              fontWeight: 'bold',
-                              opacity: isConfigured ? 1 : 0.4,
-                              boxShadow: isConfigured ? '0 2px 4px rgba(0,0,0,0.04)' : 'none'
-                            }}>
-                              {renderIconWithColor(promo.icon || 'Gift', 14, isConfigured ? (promo.color || '#333') : '#bfbfbf')}
-                              <span>{promo.name || 'Mẫu Phím'}</span>
-                            </div>
-                            <div style={{ fontSize: 10, color: '#8c8c8c', marginTop: 4 }}>
-                              Folder: {isConfigured ? (getFolderTitleByKey(consoleMenus, findFolderForPromo(consoleMenus, promo.id))) : 'Chưa định vị'}
-                            </div>
-                          </div>
-                        );
-                      }
-                    },
-                    {
-                      title: 'Hành động liên thông',
-                      key: 'p_actions',
-                      width: 140,
-                      render: (_, promo: any) => {
-                        const expired = isPromoExpired(promo);
-                        const menuItems = [
-                          {
-                            key: 'view_details',
-                            label: 'Xem chi tiết hồ sơ',
-                            icon: <EyeOutlined style={{ color: '#1677ff' }} />,
-                            onClick: () => {
-                              setSelectedDetailPromo(promo);
-                              setMainActiveTab('promo_details');
-                            }
-                          },
-                          {
-                            key: 'edit_promo',
-                            label: userRole === 'mtk' ? 'Hiệu chỉnh Luật' : userRole === 'it' ? 'Setup phím POS' : 'Hiệu chỉnh toàn diện',
-                            icon: <EditOutlined style={{ color: '#722ed1' }} />,
-                            onClick: () => handleEditPromo(promo)
-                          },
-                          {
-                            key: 'extend_time',
-                            label: 'Gia hạn thời gian',
-                            icon: <ReloadOutlined style={{ color: '#fa8c16' }} />,
-                            onClick: () => {
-                              setPromoToExtend(promo);
-                              setExtendNewEndDate(promo.endDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
-                              setShowExtendModal(true);
-                            }
-                          },
-                          {
-                            key: 'duplicate_promo',
-                            label: 'Sao chép chương trình',
-                            icon: <CopyOutlined style={{ color: '#52c41a' }} />,
-                            onClick: () => handleDuplicatePromo(promo)
-                          },
-                          {
-                            key: 'divider',
-                            type: 'divider' as const
-                          },
-                          {
-                            key: 'delete_promo',
-                            label: 'Xóa chương trình',
-                            icon: <DeleteOutlined />,
-                            danger: true,
-                            onClick: () => {
-                              modal.confirm({
-                                title: `Bạn có chắc chắn muốn xóa chương trình "${promo.name || promo.title}"?`,
-                                content: 'Hành động này sẽ xóa hoàn toàn ưu đãi khỏi các quầy POS và không thể hoàn tác.',
-                                okText: 'Xóa ngay',
-                                okType: 'danger',
-                                cancelText: 'Hủy bỏ',
-                                onOk: () => {
-                                  handleDeletePromo(promo.id);
-                                }
-                              });
-                            }
-                          }
-                        ];
-
-                        return (
-                          <Dropdown menu={{ items: menuItems }} trigger={['click']} placement="bottomRight">
-                            <Button 
-                              type="primary" 
-                              icon={<SettingOutlined />} 
-                              style={{ 
-                                background: expired ? '#8c8c8c' : '#1677ff', 
-                                borderColor: expired ? '#8c8c8c' : '#1677ff',
-                                borderRadius: 6
-                              }}
-                              size="small"
-                            >
-                              Thao tác ▾
-                            </Button>
-                          </Dropdown>
-                        );
-                      }
-                    }
-                  ]}
-                />
-              </div>
-            )
-          },
-          {
-            key: "wizard",
-            label: (
-              <span className="font-bold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-                ✨ {editingPromoId ? `⚙️ Hiệu Chỉnh: ${promoFormTitle}` : '➕ Quy Trình Thiết Lập (Wizard)'}
-              </span>
-            ),
-            children: (
-              <div style={{ padding: '16px 0', width: '100%' }}>
-                <Card 
-                  title={
-                    <Space>
-                      <Palette size={18} style={{ color: userRole === 'mtk' ? '#52c41a' : userRole === 'it' ? '#1890ff' : '#fa541c' }} />
-                      <span style={{ fontSize: 13, fontWeight: 'bold' }}>
-                        {userRole === 'mtk' ? (
-                          editingPromoId ? `📣 KT: HIỆU CHỈNH LUẬT & ĐIỀU KIỆN - ${promoFormTitle}` : '📣 KT: KHỞI TẠO CHIẾN DỊCH KHUYẾN MÃI MỚI'
-                        ) : userRole === 'it' ? (
-                          `⚙️ IT: THIẾT LẬP NÚT BẤM POS - ${promoFormTitle}`
-                        ) : (
-                          editingPromoId ? `⚙️ ADMIN: HIỆU CHỈNH TOÀN DIỆN - ${promoFormTitle}` : '✨ ADMIN: KHỞI TẠO CHIẾN DỊCH KHUYẾN MÃI (3 BƯỚC)'
-                        )}
-                      </span>
-                      {editingPromoId && <Tag color="blue">Mã gốc: {editingPromoId}</Tag>}
-                    </Space>
-                  }
-                  extra={
-                    (editingPromoId || (userRole === 'all' && currentStep > 0) || (userRole === 'it' && currentStep === 2)) && (
-                      <Button size="small" type="text" onClick={() => {
-                        handleResetWizard();
-                        if (userRole === 'mtk') {
-                          setCurrentStep(1);
-                        }
-                      }}>
-                        Xóa bộ nhớ tạm / Tạo mới
-                      </Button>
-                    )
-                  }
-                  style={{ borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.01)' }}
-                >
-                  {/* Steps indicator based on role */}
-                  {userRole === 'all' && (
-                    <Steps 
-                      current={currentStep} 
-                      onChange={(step) => {
-                        if (step > currentStep && !promoFormTitle.trim() && currentStep === 1) {
-                          message.error('Nhập tên ưu đãi để đi tiếp!');
-                          return;
-                        }
-                        setCurrentStep(step);
-                      }}
-                      size="small" 
-                      style={{ marginBottom: 24 }}
-                      items={[
-                        { title: 'Bước 1', description: 'Vị trí hiển thị' },
-                        { title: 'Bước 2', description: 'Logic áp dụng' },
-                        { title: 'Bước 3', description: 'Diện mạo POS' }
-                      ]}
-                    />
-                  )}
-
-                  {userRole === 'it' && (
-                    <Steps 
-                      current={currentStep === 2 ? 1 : 0} 
-                      onChange={(step) => {
-                        if (step === 0) setCurrentStep(0);
-                        if (step === 1) setCurrentStep(2);
-                      }}
-                      size="small" 
-                      style={{ marginBottom: 24 }}
-                      items={[
-                        { title: 'Bước 1', description: 'Vị trí hiển thị' },
-                        { title: 'Bước 2', description: 'Diện mạo POS' }
-                      ]}
-                    />
-                  )}
-
-                  {userRole === 'mtk' && (
-                    <div style={{ marginBottom: 20, background: '#f6ffed', padding: '10px 14px', borderRadius: 8, border: '1px solid #b7eb8f' }}>
-                      <strong style={{ color: '#389e0d', display: 'block', fontSize: 12 }}>📣 KHÔNG GIAN LÀM VIỆC CỦA MARKETING / KT:</strong>
-                      <span style={{ fontSize: 11, color: '#237804' }}>Bạn có quyền cấu hình Luật & Điều kiện ưu đãi. Hệ thống tự động ẩn Bước 1 (Vị trí) và Bước 3 (Nút bấm) thuộc thẩm quyền của IT.</span>
-                    </div>
-                  )}
-
-                  <Form layout="vertical" size="small">
-                    
-                    {/* STEP 1: POSITION DIRECTORY SELECTION / DYNAMIC CREATION */}
-                    {currentStep === 0 && (
-                      <div style={{ minHeight: '260px' }}>
-                        {userRole === 'mtk' && (
-                          <Alert
-                            title="[PHÂN CẤP QUY TRÌNH] Thiết lập Thư mục & Vị trí nút bấm"
-                            description="Thông tin này thuộc chuyên môn kỹ thuật của bộ phận IT để thiết lập cấu trúc bàn phím POS. Bộ phận MTK có thể giữ nguyên mặc định và bấm 'Tiếp tục sang Bước 2' để cấu hình luật chương trình."
-                            type="warning"
-                            showIcon
-                            style={{ marginBottom: 16 }}
-                          />
-                        )}
-                        {(userRole === 'it' || userRole === 'all') && (
-                          <div style={{ marginBottom: 16, background: '#e6f7ff', padding: '10px 14px', borderRadius: 8, border: '1px solid #91d5ff' }}>
-                            <strong style={{ color: '#0050b3', display: 'block', fontSize: 12 }}>💻 BỘ PHẬN IT THỰC HIỆN CHÍNH:</strong>
-                            <span style={{ fontSize: 11, color: '#002c8c' }}>Xác lập sơ đồ phím bấm và phân cấp cây thư mục cha-con cho chiến dịch khuyến mãi này tại màn hình POS.</span>
-                          </div>
-                        )}
-
-                        <Alert 
-                          title={
-                            <div>
-                              <strong>Bước 1: Thiết lập thư mục vị trí hiển thị ưu đãi</strong><br/>
-                              <span style={{ fontSize: 11 }}>Quyết định nơi mã khuyến mại sẽ xuất hiện. Bạn có thể chọn thư mục có sẵn hoặc tạo một thư mục mới hoàn toàn linh động.</span>
-                            </div>
-                          }
-                          type="info" 
-                          showIcon 
-                          style={{ marginBottom: 16 }}
-                        />
-
-                        {/* Dynamic directory toggle */}
-                        <div style={{ background: '#f9f9f9', padding: '12px 14px', borderRadius: 8, border: '1px solid #e8e8e8', marginBottom: 14 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                            <Text strong style={{ fontSize: 12 }}>Tùy chọn tạo Folder vị trí linh hoạt:</Text>
-                            <Switch 
-                              checkedChildren="Tạo Folder mới 📁" 
-                              unCheckedChildren="Chọn Folder cũ 📁" 
-                              checked={isNewFolderMode} 
-                              onChange={(checked) => setIsNewFolderMode(checked)}
-                            />
-                          </div>
-
-                          {!isNewFolderMode ? (
-                            <Form.Item label="Chọn thư mục chứa hiện tại (Rê chuột để xem tên đầy đủ):" required style={{ marginBottom: 0 }}>
-                              <Select 
-                                showSearch
-                                optionFilterProp="label"
-                                value={promoFormFolder} 
-                                style={{ width: '100%' }}
-                                onChange={(val) => setPromoFormFolder(val)}
-                                placeholder="Tìm kiếm thư mục..."
-                              >
-                                {getAllFolders(consoleMenus).map(f => {
-                                  const indent = '\u00A0\u00A0\u00A0\u00A0'.repeat(f.depth);
-                                  const prefix = f.depth > 0 ? '↳ 📁 ' : '📁 ';
-                                  const optText = `${f.title} (Key: ${f.key})`;
-                                  return (
-                                    <Select.Option key={f.key} value={f.key} label={optText} title={optText}>
-                                      {indent}{prefix}{f.title} (Key: {f.key})
-                                    </Select.Option>
-                                  );
-                                })}
-                              </Select>
-                            </Form.Item>
-                          ) : (
-                            <div style={{ marginTop: 10, background: '#fff', padding: 10, borderRadius: 6, border: '1px solid #ffe7ba' }}>
-                              <strong style={{ fontSize: 11, color: '#d46b08', display: 'block', marginBottom: 8 }}>📁 KHỞI TẠO THƯ MỤC ƯU ĐÃI LIÊN KẾT MỚI:</strong>
-                              
-                              <Form.Item label="Tên Thư mục mới:" required style={{ marginBottom: 8 }}>
-                                <Input 
-                                  value={newFolderName}
-                                  placeholder="Ví dụ: Ưu Đãi Mùa Hè Rực Rỡ"
-                                  onChange={(e) => {
-                                    setNewFolderName(e.target.value);
-                                    const slug = e.target.value
-                                      .toLowerCase()
-                                      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-                                      .replace(/[đĐ]/g, 'd')
-                                      .replace(/\s+/g, '_');
-                                    setNewFolderId('fld_' + slug);
-                                  }}
-                                />
-                              </Form.Item>
-
-                              <Row gutter={8}>
-                                <Col span={12}>
-                                  <Form.Item label="Mã Folder đại diện (Unique):" required style={{ marginBottom: 8 }}>
-                                    <Input 
-                                      value={newFolderId}
-                                      placeholder="fld_summer_sale"
-                                      onChange={(e) => setNewFolderId(e.target.value)}
-                                    />
-                                  </Form.Item>
-                                </Col>
-                                <Col span={12}>
-                                  <Form.Item label="Đặt trong Thư mục cha (Rê chuột xem tên đầy đủ):" required style={{ marginBottom: 8 }}>
-                                    <Select 
-                                      showSearch
-                                      optionFilterProp="label"
-                                      value={newFolderParent} 
-                                      onChange={(val) => setNewFolderParent(val)}
-                                      placeholder="Chọn thư mục cha..."
-                                    >
-                                      <Select.Option key="static-folder-root" value="root" label="Cấp gốc cao nhất (Root Layout)" title="Cấp gốc cao nhất (Root Layout)">📁 Cấp gốc cao nhất (Root Layout)</Select.Option>
-                                      <Select.Option key="static-folder-promotions" value="promotions" label="Chương trình Khuyến mãi (Gốc)" title="Chương trình Khuyến mãi (Gốc)">📁 Chương trình Khuyến mãi (Gốc)</Select.Option>
-                                      {getAllFolders(consoleMenus).map(f => {
-                                        const indent = '\u00A0\u00A0\u00A0\u00A0'.repeat(f.depth + 1);
-                                        const prefix = '↳ 📁 ';
-                                        const optText = `${f.title} (Key: ${f.key})`;
-                                        return (
-                                          <Select.Option key={f.key} value={f.key} label={optText} title={optText}>
-                                            {indent}{prefix}{f.title}
-                                          </Select.Option>
-                                        );
-                                      })}
-                                    </Select>
-                                  </Form.Item>
-                                </Col>
-                              </Row>
-
-                              <Form.Item label="Icon biểu tượng Folder:" required style={{ marginBottom: 0 }}>
-                                <Select 
-                                  showSearch
-                                  optionFilterProp="label"
-                                  value={newFolderIcon} 
-                                  onChange={(val) => setNewFolderIcon(val)}
-                                  placeholder="Chọn biểu tượng..."
-                                >
-                                  {['Gift', 'Zap', 'Sparkles', 'Award', 'Tags', 'Laptop', 'Tv', 'Ticket', 'PartyPopper', 'ShoppingCart', 'Users', 'Percent', 'Briefcase', 'ShieldCheck'].map(ic => (
-                                    <Select.Option key={ic} value={ic} label={ic} title={ic}>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                        {renderIconWithColor(ic, 14, '#d46b08')} <span>{ic}</span>
-                                      </div>
-                                    </Select.Option>
-                                  ))}
-                                </Select>
-                              </Form.Item>
-                            </div>
-                          )}
-                        </div>
-
-                        <div style={{ marginTop: 24, textAlign: 'right' }}>
-                          {userRole === 'it' ? (
-                            <Button 
-                              type="primary" 
-                              onClick={() => {
-                                if (!promoFormTitle.trim()) {
-                                  message.error('Vui lòng quay lại danh sách chọn chương trình khuyến mãi để setup!');
-                                  return;
-                                }
-                                setCurrentStep(2);
-                              }} 
-                              style={{ background: '#1890ff', borderColor: '#1890ff', fontWeight: 'bold' }}
-                            >
-                              Tiếp tục: Cấu hình Diện Mạo Nút POS →
-                            </Button>
-                          ) : (
-                            <Button 
-                              type="primary" 
-                              onClick={() => setCurrentStep(1)} 
-                              style={{ background: '#fa541c', borderColor: '#fa541c' }}
-                            >
-                              Tiếp tục: Cài đặt Luật (Bước 2) →
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* STEP 2: PROMOTION RULES / LOGIC */}
-                    {currentStep === 1 && (
-                      <div style={{ minHeight: '260px' }}>
-                        {userRole === 'it' && (
-                          <Alert
-                            title="[PHÂN CẤP QUY TRÌNH] Cài đặt Luật & Điều kiện khuyến mãi"
-                            description="Nghiệp vụ cấu hình luật lệ, dải chiết khấu, mốc doanh thu và sản phẩm loại trừ thuộc chuyên môn chính của bộ phận Marketing (MTK). Bộ phận IT có thể xem tham khảo hoặc bấm 'Tiếp tục sang Bước 3' để cấu hình diện mạo nút bấm."
-                            type="warning"
-                            showIcon
-                            style={{ marginBottom: 16 }}
-                          />
-                        )}
-                        {(userRole === 'mtk' || userRole === 'all') && (
-                          <div style={{ marginBottom: 16, background: '#f6ffed', padding: '10px 14px', borderRadius: 8, border: '1px solid #b7eb8f' }}>
-                            <strong style={{ color: '#389e0d', display: 'block', fontSize: 12 }}>📣 BỘ PHẬN MARKETING (MTK) THỰC HIỆN CHÍNH:</strong>
-                            <span style={{ fontSize: 11, color: '#237804' }}>Định nghĩa dải điều kiện áp dụng, tỷ lệ % hoặc số tiền bớt, mặt hàng tặng kèm / loại trừ để kích hoạt doanh số POS.</span>
-                          </div>
-                        )}
-
-                        <Alert 
-                          title="Bước 2: Thiết lập Chi tiết Luật Áp dụng & Điều kiện Khuyến mãi" 
-                          type="info" 
-                          showIcon 
-                          style={{ marginBottom: 16 }}
-                        />
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                          {/* CARD A: 📋 TIÊU ĐỀ & MỤC TIÊU CHIẾN DỊCH */}
-                            <Card 
+  const renderCampaignIdentityCard = () => (<Card 
                               title={
-                                <div 
+                                <button type="button" className="native-action"    
                                   onClick={() => setCollapsedCards(prev => ({ ...prev, step2_1: !prev.step2_1 }))}
                                   style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', userSelect: 'none', width: '100%' }}
                                 >
                                   <Space>
                                     <span style={{ color: '#1677ff', fontWeight: 'bold' }}>📋 Bước 2.1: Tên gọi & Mục tiêu chiến dịch</span>
-                                    {validationErrors.promoFormTitle || validationErrors.promoFormId ? (
-                                      <Tag color="error" style={{ fontSize: 9, fontWeight: 'bold' }}>⚠️ THIẾU THÔNG TIN</Tag>
-                                    ) : (
-                                      promoFormTitle ? <Tag color="success" style={{ fontSize: 9 }}>✓ Đã hoàn tất</Tag> : <Tag color="warning" style={{ fontSize: 9 }}>Yêu cầu</Tag>
-                                    )}
+                                    {<PromotionStepStatus hasError={Boolean(validationErrors.promoFormTitle || validationErrors.promoFormId)} complete={Boolean(promoFormTitle)} errorLabel="⚠️ THIẾU THÔNG TIN" />}
                                   </Space>
-                                  <Button 
-                                    type="text" 
-                                    size="small" 
-                                    icon={collapsedCards.step2_1 ? <ChevronDown size={14} /> : <ChevronUp size={14} />} 
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setCollapsedCards(prev => ({ ...prev, step2_1: !prev.step2_1 }));
-                                    }} 
-                                  />
-                                </div>
+                                  <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", height: 24, padding: "0 7px" }}>{collapsedCards.step2_1 ? <ChevronDown size={14} /> : <ChevronUp size={14} />}</span>
+                                </button>
                               }
                           className={shakeStep2_1 ? 'shake-card-error' : ''}
                           variant="outlined"
@@ -2820,37 +1759,20 @@ export default function Promotions() {
                               </Form.Item>
                             </div>
                           )}
-                        </Card>
+                        </Card>);
 
-                        {/* CARD B: 🎯 PHẠM VI & ĐIỀU KIỆN ÁP DỤNG */}
-                        <Card 
+const renderCampaignDiscountCard = () => (<Card 
                           title={
-                            <div 
+                            <button type="button" className="native-action"    
                               onClick={() => setCollapsedCards(prev => ({ ...prev, step2_2: !prev.step2_2 }))}
                               style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', userSelect: 'none', width: '100%' }}
                             >
                               <Space>
                                 <span style={{ color: '#1677ff', fontWeight: 'bold' }}>🎯 Bước 2.2: Phạm vi & Điều kiện áp dụng</span>
-                                {(validationErrors.promoFormValue || validationErrors.promoFormTargetId || validationErrors.promoFormValueOverLimit) ? (
-                                  <Tag color="error" style={{ fontSize: 9, fontWeight: 'bold' }}>⚠️ LỖI KHAI BÁO</Tag>
-                                ) : (
-                                  (promoFormValue > 0 && (promoFormScope !== 'item' || promoFormTargetId)) ? (
-                                    <Tag color="success" style={{ fontSize: 9 }}>✓ Đã hoàn tất</Tag>
-                                  ) : (
-                                    <Tag color="warning" style={{ fontSize: 9 }}>Yêu cầu</Tag>
-                                  )
-                                )}
+                                {<PromotionStepStatus hasError={Boolean((validationErrors.promoFormValue || validationErrors.promoFormTargetId || validationErrors.promoFormValueOverLimit))} complete={Boolean((promoFormValue > 0 && (promoFormScope !== 'item' || promoFormTargetId)))} errorLabel="⚠️ LỖI KHAI BÁO" />}
                               </Space>
-                              <Button 
-                                type="text" 
-                                size="small" 
-                                icon={collapsedCards.step2_2 ? <ChevronDown size={14} /> : <ChevronUp size={14} />} 
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setCollapsedCards(prev => ({ ...prev, step2_2: !prev.step2_2 }));
-                                }} 
-                              />
-                            </div>
+                              <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", height: 24, padding: "0 7px" }}>{collapsedCards.step2_2 ? <ChevronDown size={14} /> : <ChevronUp size={14} />}</span>
+                            </button>
                           }
                           className={shakeStep2_2 ? 'shake-card-error' : ''}
                           variant="outlined"
@@ -2878,10 +1800,8 @@ export default function Promotions() {
                                         }
                                       }}
                                       placeholder="Chọn phạm vi..."
-                                    >
-                                      <Select.Option value="bill" label="Chiết khấu toàn hóa đơn (Bill)" title="Chiết khấu toàn hóa đơn (Bill)">Chiết khấu toàn hóa đơn (Bill)</Select.Option>
-                                      <Select.Option value="item" label="Chiết khấu theo dòng mặt hàng (Item)" title="Chiết khấu theo dòng mặt hàng (Item)">Chiết khấu theo dòng mặt hàng (Item)</Select.Option>
-                                    </Select>
+                                     optionLabelProp="children" optionRender={option => option.data.children} options={[{ value: "bill", title: "Chiết khấu toàn hóa đơn (Bill)", label: "Chiết khấu toàn hóa đơn (Bill)", children: "Chiết khấu toàn hóa đơn (Bill)" },
+{ value: "item", title: "Chiết khấu theo dòng mặt hàng (Item)", label: "Chiết khấu theo dòng mặt hàng (Item)", children: "Chiết khấu theo dòng mặt hàng (Item)" }]} />
                                   </Form.Item>
                                 </Col>
                                 <Col span={12}>
@@ -2899,10 +1819,8 @@ export default function Promotions() {
                                         }
                                       }}
                                       placeholder="Chọn hình thức..."
-                                    >
-                                      <Select.Option value="rate" label="Phần trăm chiết khấu %" title="Phần trăm chiết khấu %">Phần trăm chiết khấu %</Select.Option>
-                                      <Select.Option value="cash" label="Trừ tiền mặt cố định (VND)" title="Trừ tiền mặt cố định (VND)">Trừ tiền mặt cố định (VND)</Select.Option>
-                                    </Select>
+                                     optionLabelProp="children" optionRender={option => option.data.children} options={[{ value: "rate", title: "Phần trăm chiết khấu %", label: "Phần trăm chiết khấu %", children: "Phần trăm chiết khấu %" },
+{ value: "cash", title: "Trừ tiền mặt cố định (VND)", label: "Trừ tiền mặt cố định (VND)", children: "Trừ tiền mặt cố định (VND)" }]} />
                                   </Form.Item>
                                 </Col>
                               </Row>
@@ -3046,37 +1964,20 @@ export default function Promotions() {
                               </Form.Item>
                             </div>
                           )}
-                        </Card>
+                        </Card>);
 
-                        {/* CARD C: ⏰ CẤU HÌNH KHUNG THỜI GIAN HOẠT ĐỘNG (CASCADE LEVEL) */}
-                        <Card 
+const renderCampaignScheduleCard = () => (<Card 
                           title={
-                            <div 
+                            <button type="button" className="native-action"    
                               onClick={() => setCollapsedCards(prev => ({ ...prev, step2_3: !prev.step2_3 }))}
                               style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', userSelect: 'none', width: '100%' }}
                             >
                               <Space>
                                 <span style={{ color: '#1677ff', fontWeight: 'bold' }}>⏰ Bước 2.3: Cấu hình Khung thời gian hoạt động</span>
-                                {validationErrors.promoFormSelectedYears ? (
-                                  <Tag color="error" style={{ fontSize: 9, fontWeight: 'bold' }}>⚠️ THIẾU NĂM ÁP DỤNG</Tag>
-                                ) : (
-                                  (promoFormTimeDepth === 'always' || (promoFormSelectedYears && promoFormSelectedYears.length > 0)) ? (
-                                    <Tag color="success" style={{ fontSize: 9 }}>✓ Đã hoàn tất</Tag>
-                                  ) : (
-                                    <Tag color="warning" style={{ fontSize: 9 }}>Yêu cầu</Tag>
-                                  )
-                                )}
+                                {<PromotionStepStatus hasError={Boolean(validationErrors.promoFormSelectedYears)} complete={Boolean((promoFormTimeDepth === 'always' || (promoFormSelectedYears && promoFormSelectedYears.length > 0)))} errorLabel="⚠️ THIẾU NĂM ÁP DỤNG" />}
                               </Space>
-                              <Button 
-                                type="text" 
-                                size="small" 
-                                icon={collapsedCards.step2_3 ? <DownOutlined style={{ fontSize: 14 }} /> : <UpOutlined style={{ fontSize: 14 }} />} 
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setCollapsedCards(prev => ({ ...prev, step2_3: !prev.step2_3 }));
-                                }} 
-                              />
-                            </div>
+                              <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", height: 24, padding: "0 7px" }}>{collapsedCards.step2_3 ? <DownOutlined style={{ fontSize: 14 }} /> : <UpOutlined style={{ fontSize: 14 }} />}</span>
+                            </button>
                           }
                           className={shakeStep2_3 ? 'shake-card-error' : ''}
                           variant="outlined"
@@ -3485,37 +2386,20 @@ export default function Promotions() {
                               </div>
                             </div>
                           )}
-                        </Card>
+                        </Card>);
 
-                        {/* CARD D: 👥 TRIỂN KHAI & GIÁM SÁT */}
-                        <Card 
+const renderCampaignDepartmentsCard = () => (<Card 
                           title={
-                            <div 
+                            <button type="button" className="native-action"    
                               onClick={() => setCollapsedCards(prev => ({ ...prev, step2_4: !prev.step2_4 }))}
                               style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', userSelect: 'none', width: '100%' }}
                             >
                               <Space>
                                 <span style={{ color: '#1677ff', fontWeight: 'bold' }}>👥 Bước 2.4: Triển khai & Giám sát liên thông</span>
-                                {validationErrors.promoFormRelatedDeps ? (
-                                  <Tag color="error" style={{ fontSize: 9, fontWeight: 'bold' }}>⚠️ THIẾU PHÒNG BAN</Tag>
-                                ) : (
-                                  (promoFormRelatedDeps && promoFormRelatedDeps.length > 0) ? (
-                                    <Tag color="success" style={{ fontSize: 9 }}>✓ Đã hoàn tất</Tag>
-                                  ) : (
-                                    <Tag color="warning" style={{ fontSize: 9 }}>Yêu cầu</Tag>
-                                  )
-                                )}
+                                {<PromotionStepStatus hasError={Boolean(validationErrors.promoFormRelatedDeps)} complete={Boolean((promoFormRelatedDeps && promoFormRelatedDeps.length > 0))} errorLabel="⚠️ THIẾU PHÒNG BAN" />}
                               </Space>
-                              <Button 
-                                type="text" 
-                                size="small" 
-                                icon={collapsedCards.step2_4 ? <DownOutlined style={{ fontSize: 14 }} /> : <UpOutlined style={{ fontSize: 14 }} />} 
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setCollapsedCards(prev => ({ ...prev, step2_4: !prev.step2_4 }));
-                                }} 
-                              />
-                            </div>
+                              <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", height: 24, padding: "0 7px" }}>{collapsedCards.step2_4 ? <DownOutlined style={{ fontSize: 14 }} /> : <UpOutlined style={{ fontSize: 14 }} />}</span>
+                            </button>
                           }
                           className={shakeStep2_4 ? 'shake-card-error' : ''}
                           variant="outlined"
@@ -3555,7 +2439,663 @@ export default function Promotions() {
                               </Form.Item>
                             </div>
                           )}
-                        </Card>
+                        </Card>);
+
+const renderCampaignListTab = () => ((
+              <div style={{ padding: '8px 0' }}>
+                
+                {/* 1. CHỈ SỐ THỐNG KÊ (STATS CARDS) */}
+                <Row gutter={16} style={{ marginBottom: 16 }}>
+                  <Col xs={24} sm={8}>
+                    <Card size="small" style={{ background: '#f9f0ff', border: '1px solid #d3adf7', borderRadius: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 11, color: '#531dab', fontWeight: 'bold' }}>TỔNG CHƯƠNG TRÌNH</Text>
+                          <div style={{ fontSize: 20, fontWeight: 'bold', color: '#531dab', marginTop: 4 }}>
+                            {availablePromos.length} Chiến dịch
+                          </div>
+                        </div>
+                        <div style={{ background: '#f3e8ff', padding: '6px 10px', borderRadius: 8, color: '#722ed1', fontSize: 18 }}>
+                          🎁
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 10, color: '#722ed1', marginTop: 8 }}>
+                        Toàn bill: {availablePromos.filter(p => p.scope === 'bill').length} | Dòng món: {availablePromos.filter(p => p.scope === 'item').length}
+                      </div>
+                    </Card>
+                  </Col>
+                  <Col xs={24} sm={8}>
+                    <Card size="small" style={{ background: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 11, color: '#389e0d', fontWeight: 'bold' }}>ĐA LIÊN THÔNG POS</Text>
+                          <div style={{ fontSize: 20, fontWeight: 'bold', color: '#389e0d', marginTop: 4 }}>
+                            {availablePromos.filter(p => p.itConfigured !== false).length} Hoàn thiện
+                          </div>
+                        </div>
+                        <div style={{ background: '#e6ffed', padding: '6px 10px', borderRadius: 8, color: '#52c41a', fontSize: 18 }}>
+                          ●
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 10, color: '#52c41a', marginTop: 8 }}>
+                        Đạt tỉ lệ phủ phím bấm: {availablePromos.length > 0 ? Math.round((availablePromos.filter(p => p.itConfigured !== false).length / availablePromos.length) * 100) : 0}%
+                      </div>
+                    </Card>
+                  </Col>
+                  <Col xs={24} sm={8}>
+                    <Card size="small" style={{ background: '#fffbe6', border: '1px solid #ffe58f', borderRadius: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 11, color: '#d46b08', fontWeight: 'bold' }}>CHỜ IT SETUP PHÍM</Text>
+                          <div style={{ fontSize: 20, fontWeight: 'bold', color: '#d48008', marginTop: 4 }}>
+                            {availablePromos.filter(p => p.itConfigured === false).length} Ưu đãi
+                          </div>
+                        </div>
+                        <div style={{ background: '#fffbe6', padding: '6px 10px', borderRadius: 8, color: '#fa8c16', fontSize: 18 }}>
+                          ⚠️
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 10, color: '#fa8c16', marginTop: 8 }}>
+                        Cần IT cấu hình bổ sung thư mục và nhãn hiển thị nút
+                      </div>
+                    </Card>
+                  </Col>
+                </Row>
+
+                {/* 3. QUẢN LÝ TIÊU ĐỀ & KHỞI TẠO BUTTON */}
+                <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                  <div>
+                    <Text strong style={{ fontSize: 14 }}>QUẢN LÝ CHƯƠNG TRÌNH KHUYẾN MÃI HIỆN HÀNH</Text>
+                    <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 2 }}>
+                      Toàn bộ ưu đãi kích cầu tiêu dùng được phân quyền liên thông đa bộ phận:
+                    </div>
+                  </div>
+                  {userRole !== 'it' ? (
+                    <Button 
+                      type="primary" 
+                      icon={<PlusOutlined />} 
+                      style={{ background: userRole === 'mtk' ? '#52c41a' : '#fa541c', borderColor: userRole === 'mtk' ? '#52c41a' : '#fa541c' }}
+                      onClick={() => {
+                        handleResetWizard();
+                        if (userRole === 'mtk') {
+                          setCurrentStep(1);
+                        } else {
+                          setCurrentStep(0);
+                        }
+                        setMainActiveTab('wizard');
+                      }}
+                    >
+                      {userRole === 'mtk' ? 'Thêm chương trình khuyến mãi mới (KT)' : 'Thêm chương trình khuyến mãi mới'}
+                    </Button>
+                  ) : (
+                    <div style={{ background: '#e6f7ff', padding: '8px 14px', borderRadius: 8, border: '1px solid #91d5ff', fontSize: 12, color: '#0050b3' }}>
+                      💡 <strong>Quy trình IT:</strong> Hãy chọn dòng khuyến mãi bên dưới và click <strong>"⚙️ Setup Nút POS"</strong> để bố trí thư mục & phím bấm.
+                    </div>
+                  )}
+                </div>
+
+                {/* 4. THANH BỘ LỌC TÌM KIẾM NÂNG CAO (Advanced Filters) */}
+                <Card size="small" style={{ marginBottom: 16, borderRadius: 10, background: '#fafafa', border: '1px solid #f0f0f0' }}>
+                  <Row gutter={[12, 12]} align="middle">
+                    <Col xs={24} md={8}>
+                      <Input
+                        placeholder="Tìm theo tên ưu đãi, mã ID, hoặc mô tả..."
+                        allowClear
+                        value={promoSearchText}
+                        onChange={(e) => setPromoSearchText(e.target.value)}
+                        prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
+                        style={{ width: '100%', borderRadius: 6 }}
+                      />
+                    </Col>
+                    <Col xs={12} md={5}>
+                      <Select
+                        value={promoSearchScope}
+                        onChange={(v) => setPromoSearchScope(v)}
+                        style={{ width: '100%' }}
+                        options={[
+                          { value: 'all', label: 'Tất cả Phạm vi' },
+                          { value: 'bill', label: 'Hóa đơn (Toàn Bill)' },
+                          { value: 'item', label: 'Món ăn (Dòng món)' },
+                        ]}
+                      />
+                    </Col>
+                    <Col xs={12} md={5}>
+                      <Select
+                        value={promoSearchStatus}
+                        onChange={(v) => setPromoSearchStatus(v)}
+                        style={{ width: '100%' }}
+                        options={[
+                          { value: 'all', label: 'Tất cả Trạng thái' },
+                          { value: 'configured', label: 'Đã hoàn thiện nút POS' },
+                          { value: 'waiting', label: 'Đang chờ IT thiết lập' },
+                        ]}
+                      />
+                    </Col>
+                    <Col xs={24} md={6} style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                      <Button 
+                        icon={<ReloadOutlined />}
+                        onClick={() => {
+                          setPromoSearchText('');
+                          setPromoSearchScope('all');
+                          setPromoSearchStatus('all');
+                          setSelectedRowKeys([]);
+                          message.info('Đã hoàn tác bộ lọc!');
+                        }}
+                        style={{ borderRadius: 6 }}
+                      >
+                        Làm mới
+                      </Button>
+                      {selectedRowKeys.length > 0 && (
+                        <Dropdown
+                          menu={{
+                            items: [
+                              { 
+                                key: 'batch_print', 
+                                label: 'In Quyết Định loạt', 
+                                icon: <PrinterOutlined style={{ color: '#1890ff' }} />,
+                                onClick: () => {
+                                  const items = filteredPromos.filter(p => selectedRowKeys.includes(p.id));
+                                  items.forEach(p => handlePrintMemo(p));
+                                }
+                              },
+                              { 
+                                key: 'batch_export_csv', 
+                                label: 'Kết xuất CSV hàng loạt', 
+                                icon: <DownloadOutlined style={{ color: '#52c41a' }} />,
+                                onClick: () => handleBatchExport(selectedRowKeys, 'csv')
+                              },
+                              { 
+                                key: 'batch_delete', 
+                                label: 'Xóa hàng loạt', 
+                                icon: <DeleteOutlined style={{ color: '#ff4d4f' }} />,
+                                danger: true,
+                                onClick: () => handleBatchDelete(selectedRowKeys)
+                              }
+                            ]
+                          }}
+                          placement="bottomRight"
+                        >
+                          <Button type="primary" danger style={{ borderRadius: 6 }}>
+                            Thao tác nhanh ({selectedRowKeys.length}) ▾
+                          </Button>
+                        </Dropdown>
+                      )}
+                    </Col>
+                  </Row>
+                </Card>
+
+                {/* 5. BẢNG DỮ LIỆU THÔNG MINH LIÊN THÔNG (Smart Table) */}
+                <SmartTable 
+                  dataSource={filteredPromos} 
+                  rowKey="id" 
+                  size="small" 
+                  pagination={{ pageSize: 8, showSizeChanger: true, showTotal: (total) => `Tổng cộng ${total} chương trình` }}
+                  selectedRowKeys={selectedRowKeys}
+                  rowSelection={{
+                    selectedRowKeys,
+                    onChange: (keys) => setSelectedRowKeys(keys)
+                  }}
+                  onBatchDelete={handleBatchDelete}
+                  onBatchExport={(keys, format) => handleBatchExport(keys, format)}
+                  onRow={(record: any) => {
+                    const isCurrentlyActive = record.isActive ?? true;
+                    if (!isCurrentlyActive) {
+                      return {
+                        style: {
+                          opacity: 0.55,
+                          filter: 'grayscale(45%)',
+                          backgroundColor: '#fafafa',
+                          transition: 'all 0.3s ease'
+                        }
+                      };
+                    }
+                    return {
+                      style: {
+                        transition: 'all 0.3s ease'
+                      }
+                    };
+                  }}
+                  rowClassName={(record, index) => `${index % 2 === 0 ? 'zebra-row-even' : 'zebra-row-odd'} hover-row-effect`}
+                  columns={[
+                    {
+                      title: 'Mã ID',
+                      key: 'p_id',
+                      dataIndex: 'id',
+                      width: 100,
+                      resizable: true,
+                      render: (id: string) => <Text style={{ fontFamily: 'monospace', fontWeight: 'bold', color: '#555' }}>{id}</Text>
+                    },
+                    {
+                      title: 'Chương trình ưu đãi',
+                      key: 'p_info',
+                      dataIndex: 'name',
+                      searchable: true,
+                      resizable: true,
+                      render: (_, promo: any) => (
+                        <div style={{ padding: '4px 0' }}>
+                          <strong style={{ fontSize: 13, color: '#1677ff', display: 'flex', alignItems: 'center', gap: 6 }}>
+                            {promo.name}
+                            {promo.itConfigured !== false && (
+                              <span style={{ display: 'inline-block', width: 6, height: 6, background: '#52c41a', borderRadius: '50%' }}></span>
+                            )}
+                          </strong>
+                          {promo.description ? (
+                            <span style={{ fontSize: 11, color: '#595959', display: 'block', marginTop: 4, fontStyle: 'italic' }}>
+                              {promo.description}
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: 11, color: '#bfbfbf', display: 'block', marginTop: 4 }}>
+                              Không có mô tả bổ sung.
+                            </span>
+                          )}
+                        </div>
+                      )
+                    },
+                    {
+                      title: 'Trạng thái POS',
+                      key: 'p_status',
+                      width: 150,
+                      render: (_, promo: any) => {
+                        const isConfigured = promo.itConfigured !== false;
+                        return isConfigured ? (
+                          <Badge status="success" text={<span style={{ color: '#389e0d', fontWeight: '500', fontSize: 12 }}>Đã gán nút POS</span>} />
+                        ) : (
+                          <Badge status="processing" text={<span style={{ color: '#fa8c16', fontWeight: '600', fontSize: 12 }}>Chờ IT Setup</span>} />
+                        );
+                      }
+                    },
+                    {
+                      title: 'Mức giảm & Điều kiện',
+                      key: 'p_conditions',
+                      dataIndex: 'value',
+                      resizable: true,
+                      width: 220,
+                      render: (_, promo: any) => (
+                        <div>
+                          <Space size={4}>
+                            <Tag color={promo.scope === 'bill' ? 'blue' : 'purple'} style={{ fontSize: 9, borderRadius: 4, fontWeight: 'bold' }}>
+                              {promo.scope === 'bill' ? 'BILL' : 'DÒNG MÓN'}
+                            </Tag>
+                            {promo.excludePromoKeys && promo.excludePromoKeys.length > 0 && (
+                              <Tag color="red" style={{ fontSize: 9, borderRadius: 4 }}>LOẠI TRỪ CHÉO</Tag>
+                            )}
+                          </Space>
+                          <div style={{ fontSize: 13, fontWeight: 'bold', marginTop: 4, color: '#262626' }}>
+                            {promo.isRate ? `Giảm ${promo.value * 100}%` : `Giảm -${promo.value.toLocaleString()} ₫`}
+                          </div>
+                          {promo.threshold ? (
+                            <span style={{ fontSize: 11, color: '#d46b08', display: 'block', marginTop: 2 }}>
+                              Ngưỡng tối thiểu: <strong>{promo.threshold.toLocaleString()} đ</strong>
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: 10, color: '#8c8c8c', display: 'block', marginTop: 2 }}>Không yêu cầu ngưỡng</span>
+                          )}
+                        </div>
+                      )
+                    },
+                    {
+                      title: 'Bật/Tắt phím & Trạng thái',
+                      key: 'p_display_status',
+                      width: 210,
+                      render: (_, promo: any) => {
+                        const expired = isPromoExpired(promo);
+                        const isCurrentlyActive = promo.isActive ?? true;
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <Switch 
+                                checked={isCurrentlyActive} 
+                                size="small"
+                                checkedChildren="Bật"
+                                unCheckedChildren="Tắt"
+                                onChange={(checked) => handleTogglePromoActive(promo.id, checked)}
+                              />
+                              <span style={{ fontSize: 12, fontWeight: 'bold', color: isCurrentlyActive ? '#52c41a' : '#bfbfbf' }}>
+                                {isCurrentlyActive ? 'Sẵn sàng' : 'Bị Khóa/Lỗi'}
+                              </span>
+                            </div>
+                            
+                            {isCurrentlyActive ? (
+                              expired ? (
+                                <Tag color="error" style={{ margin: 0, fontWeight: 'bold', fontSize: 10, width: 'fit-content' }}>
+                                  ⚠️ Hết hạn / Ngoài giờ
+                                </Tag>
+                              ) : (
+                                <Tag color="success" style={{ margin: 0, fontWeight: 'bold', fontSize: 10, width: 'fit-content' }}>
+                                  🟢 Hiện nút POS (Hiệu lực)
+                                </Tag>
+                              )
+                            ) : (
+                              <Tag color="default" style={{ margin: 0, fontWeight: 'bold', fontSize: 10, width: 'fit-content' }}>
+                                🔴 Đã tắt thủ công (Khóa phím)
+                              </Tag>
+                            )}
+
+                            {promo.endDate && (
+                              <span style={{ fontSize: 10, color: expired ? '#ff4d4f' : '#8c8c8c' }}>
+                                Hạn: {new Date(promo.endDate).toLocaleDateString('vi-VN')}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      }
+                    },
+                    {
+                      title: 'Thiết kế phím POS',
+                      key: 'p_layout',
+                      resizable: true,
+                      width: 200,
+                      render: (_, promo: any) => {
+                        const isConfigured = promo.itConfigured !== false;
+                        return (
+                          <div>
+                            <div style={{ 
+                              background: isConfigured ? (promo.background || '#ffffff') : '#fafafa', 
+                              border: isConfigured ? (promo.border || '1px solid #ddd') : '1px dashed #d9d9d9', 
+                              color: isConfigured ? (promo.color || '#333') : '#8c8c8c', 
+                              padding: '6px 12px', 
+                              borderRadius: 8, 
+                              fontSize: 11,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              fontWeight: 'bold',
+                              opacity: isConfigured ? 1 : 0.4,
+                              boxShadow: isConfigured ? '0 2px 4px rgba(0,0,0,0.04)' : 'none'
+                            }}>
+                              {renderIconWithColor(promo.icon || 'Gift', 14, isConfigured ? (promo.color || '#333') : '#bfbfbf')}
+                              <span>{promo.name || 'Mẫu Phím'}</span>
+                            </div>
+                            <div style={{ fontSize: 10, color: '#8c8c8c', marginTop: 4 }}>
+                              Folder: {isConfigured ? (getFolderTitleByKey(consoleMenus, findFolderForPromo(consoleMenus, promo.id))) : 'Chưa định vị'}
+                            </div>
+                          </div>
+                        );
+                      }
+                    },
+                    {
+                      title: 'Hành động liên thông',
+                      key: 'p_actions',
+                      width: 140,
+                      render: (_, promo: any) => {
+                        const expired = isPromoExpired(promo);
+                        const menuItems = [
+                          {
+                            key: 'view_details',
+                            label: 'Xem chi tiết hồ sơ',
+                            icon: <EyeOutlined style={{ color: '#1677ff' }} />,
+                            onClick: () => {
+                              setSelectedDetailPromo(promo);
+                              setMainActiveTab('promo_details');
+                            }
+                          },
+                          {
+                            key: 'edit_promo',
+                            label: (WIZARD_TITLE_BY_ROLE.get(userRole) ?? 'Hiệu chỉnh toàn diện'),
+                            icon: <EditOutlined style={{ color: '#722ed1' }} />,
+                            onClick: () => handleEditPromo(promo)
+                          },
+                          {
+                            key: 'extend_time',
+                            label: 'Gia hạn thời gian',
+                            icon: <ReloadOutlined style={{ color: '#fa8c16' }} />,
+                            onClick: () => {
+                              setPromoToExtend(promo);
+                              setExtendNewEndDate(promo.endDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+                              setShowExtendModal(true);
+                            }
+                          },
+                          {
+                            key: 'duplicate_promo',
+                            label: 'Sao chép chương trình',
+                            icon: <CopyOutlined style={{ color: '#52c41a' }} />,
+                            onClick: () => handleDuplicatePromo(promo)
+                          },
+                          {
+                            key: 'divider',
+                            type: 'divider' as const
+                          },
+                          {
+                            key: 'delete_promo',
+                            label: 'Xóa chương trình',
+                            icon: <DeleteOutlined />,
+                            danger: true,
+                            onClick: () => {
+                              modal.confirm({
+                                title: `Bạn có chắc chắn muốn xóa chương trình "${promo.name || promo.title}"?`,
+                                content: 'Hành động này sẽ xóa hoàn toàn ưu đãi khỏi các quầy POS và không thể hoàn tác.',
+                                okText: 'Xóa ngay',
+                                okType: 'danger',
+                                cancelText: 'Hủy bỏ',
+                                onOk: () => {
+                                  handleDeletePromo(promo.id);
+                                }
+                              });
+                            }
+                          }
+                        ];
+
+                        return (
+                          <Dropdown menu={{ items: menuItems }} trigger={['click']} placement="bottomRight">
+                            <Button 
+                              type="primary" 
+                              icon={<SettingOutlined />} 
+                              style={{ 
+                                background: expired ? '#8c8c8c' : '#1677ff', 
+                                borderColor: expired ? '#8c8c8c' : '#1677ff',
+                                borderRadius: 6
+                              }}
+                              size="small"
+                            >
+                              Thao tác ▾
+                            </Button>
+                          </Dropdown>
+                        );
+                      }
+                    }
+                  ]}
+                />
+              </div>
+            ));
+
+const renderWizardPlacementStep = () => ((
+                      <div style={{ minHeight: '260px' }}>
+                        {userRole === 'mtk' && (
+                          <Alert
+                            title="[PHÂN CẤP QUY TRÌNH] Thiết lập Thư mục & Vị trí nút bấm"
+                            description="Thông tin này thuộc chuyên môn kỹ thuật của bộ phận IT để thiết lập cấu trúc bàn phím POS. Bộ phận MTK có thể giữ nguyên mặc định và bấm 'Tiếp tục sang Bước 2' để cấu hình luật chương trình."
+                            type="warning"
+                            showIcon
+                            style={{ marginBottom: 16 }}
+                          />
+                        )}
+                        {(userRole === 'it' || userRole === 'all') && (
+                          <div style={{ marginBottom: 16, background: '#e6f7ff', padding: '10px 14px', borderRadius: 8, border: '1px solid #91d5ff' }}>
+                            <strong style={{ color: '#0050b3', display: 'block', fontSize: 12 }}>💻 BỘ PHẬN IT THỰC HIỆN CHÍNH:</strong>
+                            <span style={{ fontSize: 11, color: '#002c8c' }}>Xác lập sơ đồ phím bấm và phân cấp cây thư mục cha-con cho chiến dịch khuyến mãi này tại màn hình POS.</span>
+                          </div>
+                        )}
+
+                        <Alert 
+                          title={
+                            <div>
+                              <strong>Bước 1: Thiết lập thư mục vị trí hiển thị ưu đãi</strong><br/>
+                              <span style={{ fontSize: 11 }}>Quyết định nơi mã khuyến mại sẽ xuất hiện. Bạn có thể chọn thư mục có sẵn hoặc tạo một thư mục mới hoàn toàn linh động.</span>
+                            </div>
+                          }
+                          type="info" 
+                          showIcon 
+                          style={{ marginBottom: 16 }}
+                        />
+
+                        {/* Dynamic directory toggle */}
+                        <div style={{ background: '#f9f9f9', padding: '12px 14px', borderRadius: 8, border: '1px solid #e8e8e8', marginBottom: 14 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                            <Text strong style={{ fontSize: 12 }}>Tùy chọn tạo Folder vị trí linh hoạt:</Text>
+                            <Switch 
+                              checkedChildren="Tạo Folder mới 📁" 
+                              unCheckedChildren="Chọn Folder cũ 📁" 
+                              checked={isNewFolderMode} 
+                              onChange={(checked) => setIsNewFolderMode(checked)}
+                            />
+                          </div>
+
+                          {!isNewFolderMode ? (
+                            <Form.Item label="Chọn thư mục chứa hiện tại (Rê chuột để xem tên đầy đủ):" required style={{ marginBottom: 0 }}>
+                              <Select 
+                                showSearch
+                                optionFilterProp="label"
+                                value={promoFormFolder} 
+                                style={{ width: '100%' }}
+                                onChange={(val) => setPromoFormFolder(val)}
+                                placeholder="Tìm kiếm thư mục..."
+                               optionLabelProp="children" optionRender={option => option.data.children} options={[...getAllFolders(consoleMenus).map(f => {
+                                  const indent = '\u00A0\u00A0\u00A0\u00A0'.repeat(f.depth);
+                                  const prefix = f.depth > 0 ? '↳ 📁 ' : '📁 ';
+                                  const optText = `${f.title} (Key: ${f.key})`;
+                                  return (
+                                    ({ value: f.key, title: optText, label: optText, children: <>
+                                      {indent}{prefix}{f.title} (Key: {f.key})
+                                    </> })
+                                  );
+                                })]} />
+                            </Form.Item>
+                          ) : (
+                            <div style={{ marginTop: 10, background: '#fff', padding: 10, borderRadius: 6, border: '1px solid #ffe7ba' }}>
+                              <strong style={{ fontSize: 11, color: '#d46b08', display: 'block', marginBottom: 8 }}>📁 KHỞI TẠO THƯ MỤC ƯU ĐÃI LIÊN KẾT MỚI:</strong>
+                              
+                              <Form.Item label="Tên Thư mục mới:" required style={{ marginBottom: 8 }}>
+                                <Input 
+                                  value={newFolderName}
+                                  placeholder="Ví dụ: Ưu Đãi Mùa Hè Rực Rỡ"
+                                  onChange={(e) => {
+                                    setNewFolderName(e.target.value);
+                                    const slug = e.target.value
+                                      .toLowerCase()
+                                      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                                      .replace(/[đĐ]/g, 'd')
+                                      .replace(/\s+/g, '_');
+                                    setNewFolderId('fld_' + slug);
+                                  }}
+                                />
+                              </Form.Item>
+
+                              <Row gutter={8}>
+                                <Col span={12}>
+                                  <Form.Item label="Mã Folder đại diện (Unique):" required style={{ marginBottom: 8 }}>
+                                    <Input 
+                                      value={newFolderId}
+                                      placeholder="fld_summer_sale"
+                                      onChange={(e) => setNewFolderId(e.target.value)}
+                                    />
+                                  </Form.Item>
+                                </Col>
+                                <Col span={12}>
+                                  <Form.Item label="Đặt trong Thư mục cha (Rê chuột xem tên đầy đủ):" required style={{ marginBottom: 8 }}>
+                                    <Select 
+                                      showSearch
+                                      optionFilterProp="label"
+                                      value={newFolderParent} 
+                                      onChange={(val) => setNewFolderParent(val)}
+                                      placeholder="Chọn thư mục cha..."
+                                     optionLabelProp="children" optionRender={option => option.data.children} options={[{ value: "root", title: "Cấp gốc cao nhất (Root Layout)", label: "Cấp gốc cao nhất (Root Layout)", children: "📁 Cấp gốc cao nhất (Root Layout)" },
+{ value: "promotions", title: "Chương trình Khuyến mãi (Gốc)", label: "Chương trình Khuyến mãi (Gốc)", children: "📁 Chương trình Khuyến mãi (Gốc)" },
+...getAllFolders(consoleMenus).map(f => {
+                                        const indent = '\u00A0\u00A0\u00A0\u00A0'.repeat(f.depth + 1);
+                                        const prefix = '↳ 📁 ';
+                                        const optText = `${f.title} (Key: ${f.key})`;
+                                        return (
+                                          ({ value: f.key, title: optText, label: optText, children: <>
+                                            {indent}{prefix}{f.title}
+                                          </> })
+                                        );
+                                      })]} />
+                                  </Form.Item>
+                                </Col>
+                              </Row>
+
+                              <Form.Item label="Icon biểu tượng Folder:" required style={{ marginBottom: 0 }}>
+                                <Select 
+                                  showSearch
+                                  optionFilterProp="label"
+                                  value={newFolderIcon} 
+                                  onChange={(val) => setNewFolderIcon(val)}
+                                  placeholder="Chọn biểu tượng..."
+                                 optionLabelProp="children" optionRender={option => option.data.children} options={[...['Gift', 'Zap', 'Sparkles', 'Award', 'Tags', 'Laptop', 'Tv', 'Ticket', 'PartyPopper', 'ShoppingCart', 'Users', 'Percent', 'Briefcase', 'ShieldCheck'].map(ic => (
+                                    ({ value: ic, title: ic, label: ic, children: <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                        {renderIconWithColor(ic, 14, '#d46b08')} <span>{ic}</span>
+                                      </div> })
+                                  ))]} />
+                              </Form.Item>
+                            </div>
+                          )}
+                        </div>
+
+                        <div style={{ marginTop: 24, textAlign: 'right' }}>
+                          {userRole === 'it' ? (
+                            <Button 
+                              type="primary" 
+                              onClick={() => {
+                                if (!promoFormTitle.trim()) {
+                                  message.error('Vui lòng quay lại danh sách chọn chương trình khuyến mãi để setup!');
+                                  return;
+                                }
+                                setCurrentStep(2);
+                              }} 
+                              style={{ background: '#1890ff', borderColor: '#1890ff', fontWeight: 'bold' }}
+                            >
+                              Tiếp tục: Cấu hình Diện Mạo Nút POS →
+                            </Button>
+                          ) : (
+                            <Button 
+                              type="primary" 
+                              onClick={() => setCurrentStep(1)} 
+                              style={{ background: '#fa541c', borderColor: '#fa541c' }}
+                            >
+                              Tiếp tục: Cài đặt Luật (Bước 2) →
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ));
+
+const renderWizardRulesStep = () => ((
+                      <div style={{ minHeight: '260px' }}>
+                        {userRole === 'it' && (
+                          <Alert
+                            title="[PHÂN CẤP QUY TRÌNH] Cài đặt Luật & Điều kiện khuyến mãi"
+                            description="Nghiệp vụ cấu hình luật lệ, dải chiết khấu, mốc doanh thu và sản phẩm loại trừ thuộc chuyên môn chính của bộ phận Marketing (MTK). Bộ phận IT có thể xem tham khảo hoặc bấm 'Tiếp tục sang Bước 3' để cấu hình diện mạo nút bấm."
+                            type="warning"
+                            showIcon
+                            style={{ marginBottom: 16 }}
+                          />
+                        )}
+                        {(userRole === 'mtk' || userRole === 'all') && (
+                          <div style={{ marginBottom: 16, background: '#f6ffed', padding: '10px 14px', borderRadius: 8, border: '1px solid #b7eb8f' }}>
+                            <strong style={{ color: '#389e0d', display: 'block', fontSize: 12 }}>📣 BỘ PHẬN MARKETING (MTK) THỰC HIỆN CHÍNH:</strong>
+                            <span style={{ fontSize: 11, color: '#237804' }}>Định nghĩa dải điều kiện áp dụng, tỷ lệ % hoặc số tiền bớt, mặt hàng tặng kèm / loại trừ để kích hoạt doanh số POS.</span>
+                          </div>
+                        )}
+
+                        <Alert 
+                          title="Bước 2: Thiết lập Chi tiết Luật Áp dụng & Điều kiện Khuyến mãi" 
+                          type="info" 
+                          showIcon 
+                          style={{ marginBottom: 16 }}
+                        />
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                          {/* CARD A: 📋 TIÊU ĐỀ & MỤC TIÊU CHIẾN DỊCH */}
+                            {renderCampaignIdentityCard()}
+
+                        {/* CARD B: 🎯 PHẠM VI & ĐIỀU KIỆN ÁP DỤNG */}
+                        {renderCampaignDiscountCard()}
+
+                        {/* CARD C: ⏰ CẤU HÌNH KHUNG THỜI GIAN HOẠT ĐỘNG (CASCADE LEVEL) */}
+                        {renderCampaignScheduleCard()}
+
+                        {/* CARD D: 👥 TRIỂN KHAI & GIÁM SÁT */}
+                        {renderCampaignDepartmentsCard()}
                         </div>
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 24 }}>
@@ -3596,10 +3136,9 @@ export default function Promotions() {
                           )}
                         </div>
                       </div>
-                    )}
+                    ));
 
-                    {/* STEP 3: VISUAL DESIGN PRESET & LIVE PREVIEW */}
-                    {currentStep === 2 && (
+const renderWizardAppearanceStep = () => ((
                       <div style={{ minHeight: '260px' }}>
                         <div style={{ marginBottom: 16, background: '#f9f0ff', padding: '10px 14px', borderRadius: 8, border: '1px solid #d3adf7' }}>
                           <strong style={{ color: '#531dab', display: 'block', fontSize: 12 }}>🎨 PHỐI HỢP LIÊN BỘ PHẬN (MTK & IT):</strong>
@@ -3620,14 +3159,12 @@ export default function Promotions() {
                             value={promoFormPresetId} 
                             onChange={(val) => setPromoFormPresetId(val)}
                             placeholder="Tìm kiếm mẫu diện mạo..."
-                          >
-                            {visualPresets.map(p => {
+                           optionLabelProp="children" optionRender={option => option.data.children} options={[...visualPresets.map(p => {
                               const optText = `${p.name} (${p.icon})`;
                               return (
-                                <Select.Option key={p.id} value={p.id} label={optText} title={optText}>🎨 {p.name} ({p.icon})</Select.Option>
+                                ({ value: p.id, title: optText, label: optText, children: <>🎨 {p.name} ({p.icon})</> })
                               );
-                            })}
-                          </Select>
+                            })]} />
                         </Form.Item>
 
                         {/* LIVE PREVIEW OF CARD IN OPERATOR CONSOLE */}
@@ -3702,21 +3239,101 @@ export default function Promotions() {
                           )}
                         </div>
                       </div>
-                    )}
+                    ));
+
+  const renderCampaignWizardTab = () => ((
+              <div style={{ padding: '16px 0', width: '100%' }}>
+                <Card 
+                  title={
+                    <Space>
+                      <Palette size={18} style={{ color: (ROLE_ACCENT_COLORS.get(userRole) ?? '#fa541c') }} />
+                      <span style={{ fontSize: 13, fontWeight: 'bold' }}>
+                        {userRole === 'mtk' ? (
+                          editingPromoId ? `📣 KT: HIỆU CHỈNH LUẬT & ĐIỀU KIỆN - ${promoFormTitle}` : '📣 KT: KHỞI TẠO CHIẾN DỊCH KHUYẾN MÃI MỚI'
+                        ) : userRole === 'it' ? (
+                          `⚙️ IT: THIẾT LẬP NÚT BẤM POS - ${promoFormTitle}`
+                        ) : (
+                          editingPromoId ? `⚙️ ADMIN: HIỆU CHỈNH TOÀN DIỆN - ${promoFormTitle}` : '✨ ADMIN: KHỞI TẠO CHIẾN DỊCH KHUYẾN MÃI (3 BƯỚC)'
+                        )}
+                      </span>
+                      {editingPromoId && <Tag color="blue">Mã gốc: {editingPromoId}</Tag>}
+                    </Space>
+                  }
+                  extra={
+                    (editingPromoId || (userRole === 'all' && currentStep > 0) || (userRole === 'it' && currentStep === 2)) && (
+                      <Button size="small" type="text" onClick={() => {
+                        handleResetWizard();
+                        if (userRole === 'mtk') {
+                          setCurrentStep(1);
+                        }
+                      }}>
+                        Xóa bộ nhớ tạm / Tạo mới
+                      </Button>
+                    )
+                  }
+                  style={{ borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.01)' }}
+                >
+                  {/* Steps indicator based on role */}
+                  {userRole === 'all' && (
+                    <Steps 
+                      current={currentStep} 
+                      onChange={(step) => {
+                        if (step > currentStep && !promoFormTitle.trim() && currentStep === 1) {
+                          message.error('Nhập tên ưu đãi để đi tiếp!');
+                          return;
+                        }
+                        setCurrentStep(step);
+                      }}
+                      size="small" 
+                      style={{ marginBottom: 24 }}
+                      items={[
+                        { title: 'Bước 1', description: 'Vị trí hiển thị' },
+                        { title: 'Bước 2', description: 'Logic áp dụng' },
+                        { title: 'Bước 3', description: 'Diện mạo POS' }
+                      ]}
+                    />
+                  )}
+
+                  {userRole === 'it' && (
+                    <Steps 
+                      current={currentStep === 2 ? 1 : 0} 
+                      onChange={(step) => {
+                        if (step === 0) setCurrentStep(0);
+                        if (step === 1) setCurrentStep(2);
+                      }}
+                      size="small" 
+                      style={{ marginBottom: 24 }}
+                      items={[
+                        { title: 'Bước 1', description: 'Vị trí hiển thị' },
+                        { title: 'Bước 2', description: 'Diện mạo POS' }
+                      ]}
+                    />
+                  )}
+
+                  {userRole === 'mtk' && (
+                    <div style={{ marginBottom: 20, background: '#f6ffed', padding: '10px 14px', borderRadius: 8, border: '1px solid #b7eb8f' }}>
+                      <strong style={{ color: '#389e0d', display: 'block', fontSize: 12 }}>📣 KHÔNG GIAN LÀM VIỆC CỦA MARKETING / KT:</strong>
+                      <span style={{ fontSize: 11, color: '#237804' }}>Bạn có quyền cấu hình Luật & Điều kiện ưu đãi. Hệ thống tự động ẩn Bước 1 (Vị trí) và Bước 3 (Nút bấm) thuộc thẩm quyền của IT.</span>
+                    </div>
+                  )}
+
+                  <Form layout="vertical" size="small">
+                    
+                    {/* STEP 1: POSITION DIRECTORY SELECTION / DYNAMIC CREATION */}
+                    {currentStep === 0 && renderWizardPlacementStep()}
+
+                    {/* STEP 2: PROMOTION RULES / LOGIC */}
+                    {currentStep === 1 && renderWizardRulesStep()}
+
+                    {/* STEP 3: VISUAL DESIGN PRESET & LIVE PREVIEW */}
+                    {currentStep === 2 && renderWizardAppearanceStep()}
 
                   </Form>
                 </Card>
               </div>
-            )
-          },
-          {
-            key: "preset_mgr",
-            label: (
-              <span className="font-bold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-                🎨 Thư Viện Diện Mạo ({visualPresets.length})
-              </span>
-            ),
-            children: (
+            ));
+
+const renderCampaignPresetsTab = () => ((
               <div style={{ padding: '8px 0' }}>
                 <Card size="small" style={{ borderRadius: 8 }}>
                   <Row gutter={24}>
@@ -3742,20 +3359,16 @@ export default function Promotions() {
                               value={presetFormIcon} 
                               onChange={(val) => setPresetFormIcon(val)}
                               placeholder="Chọn icon..."
-                            >
-                              {[
+                             optionLabelProp="children" optionRender={option => option.data.children} options={[...[
                                 'Gift', 'Zap', 'Sparkles', 'Award', 'Tags', 'Laptop', 'Tv', 'PartyPopper', 
                                 'ShoppingCart', 'Users', 'Percent', 'Briefcase', 'ShieldCheck',
                                 'Heart', 'Star', 'Bell', 'ShieldAlert', 'Shield', 'Check', 'X', 'Info', 'Calendar', 'Clock',
                                 'A', 'B', 'C', '1', '2', '3'
                               ].map(ic => (
-                                <Select.Option key={ic} value={ic} label={ic} title={ic}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                ({ value: ic, title: ic, label: ic, children: <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                     {renderIconWithColor(ic, 14, '#333')} <span>{ic}</span>
-                                  </div>
-                                </Select.Option>
-                              ))}
-                            </Select>
+                                  </div> })
+                              ))]} />
                           </Form.Item>
 
                           <Form.Item label="Màu nền (Background Hex):" required style={{ marginBottom: 12 }}>
@@ -3861,16 +3474,9 @@ export default function Promotions() {
                   </Row>
                 </Card>
               </div>
-            )
-          },
-          {
-            key: "promo_details",
-            label: (
-              <span className="font-bold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-                📁 Chi Tiết Hồ Sơ Ưu Đãi
-              </span>
-            ),
-            children: (
+            ));
+
+const renderCampaignDetailsTab = () => ((
               <div style={{ padding: '8px 0' }}>
                 {selectedDetailPromo ? (
                   <div>
@@ -4041,7 +3647,7 @@ export default function Promotions() {
                         {/* Interactive flow inside detail view */}
                         <div style={{ position: 'relative', height: 130, width: '100%', margin: '16px 0 8px 0', overflowX: 'auto', overflowY: 'hidden', border: '1px solid #f0f0f0', background: '#fafafa', borderRadius: 8 }}>
                           {/* Sơ đồ giống y chang ngoài nhưng đặt dưới nội dung bảng */}
-                          <svg 
+                          <svg aria-hidden="true" 
                             style={{ 
                               position: 'absolute', 
                               top: 0, 
@@ -4127,7 +3733,257 @@ export default function Promotions() {
                   </Card>
                 )}
               </div>
-            )
+            ));
+
+  return (
+    <div style={{ padding: '8px 16px', minHeight: '80vh', background: '#f5f7fa', borderRadius: 10 }}>
+      <style dangerouslySetInnerHTML={{__html: `
+        @keyframes shake {
+          0%, 100% { transform: translateX(0); }
+          15%, 45%, 75% { transform: translateX(-6px); }
+          30%, 60%, 90% { transform: translateX(6px); }
+        }
+        .shake-card-error {
+          animation: shake 0.6s cubic-bezier(.36,.07,.19,.97) both;
+          border-color: #ff4d4f !important;
+          box-shadow: 0 0 10px rgba(255, 77, 79, 0.2) !important;
+        }
+      `}} />
+      {/* Title Header Section */}
+      <Card variant="borderless" style={{ marginBottom: 16, borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
+        <Row justify="space-between" align="middle" gutter={16}>
+          <Col xs={24} sm={16}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ padding: 10, background: '#fff2e8', borderRadius: 8, color: '#fa541c' }}>
+                <Percent size={28} strokeWidth={2.5} />
+              </div>
+              <div>
+                <Title level={3} style={{ margin: 0, fontWeight: 700, color: '#262626' }}>
+                  HỆ THỐNG QUẢN TRỊ CHIẾN DỊCH KHUYẾN MÃI CHI TIẾT
+                </Title>
+                <Paragraph style={{ margin: '4px 0 0', color: '#595959', fontSize: 13 }}>
+                  Khởi chạy các chiến dịch chiết khấu tự động, thiết lập dải thư mục lồng kép hoặc chỉnh sửa giao diện đại diện hiển thị linh động tại POS.
+                </Paragraph>
+              </div>
+            </div>
+          </Col>
+          <Col xs={24} sm={8} style={{ textAlign: 'right' }}>
+            <Button 
+              type="dashed" 
+              danger
+              icon={<ReloadOutlined />}
+              onClick={() => {
+                modal.confirm({
+                  title: 'Reset Toàn Bộ Khuyến Mãi Gốc?',
+                  content: 'Tất cả cấu trúc danh mục, visual presets và luật lệ sẽ khôi phục về ban đầu.',
+                  okText: 'Xác nhận Reset',
+                  cancelText: 'Hủy bỏ',
+                  onOk: () => {
+                    localStorage.removeItem(STORAGE_KEYS.POS_CONSOLE_MENUS);
+                    localStorage.removeItem(STORAGE_KEYS.POS_PROMOTIONS);
+                    localStorage.removeItem(STORAGE_KEYS.PROMO_PRESETS);
+                    window.location.reload();
+                  }
+                });
+              }}
+            >
+              Reset Cấu Hình Gốc
+            </Button>
+          </Col>
+        </Row>
+      </Card>
+
+      {/* Simulation Account Switcher (Premium Design) */}
+      <Card 
+        style={{ 
+          marginBottom: 20, 
+          borderRadius: 16, 
+          background: '#fff',
+          boxShadow: '0 4px 12px rgba(0,0,0,0.03)',
+          border: '1px solid #e8e8e8'
+        }}
+        styles={{ body: { padding: '16px 20px' } }}
+      >
+        <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 'bold', color: '#1f1f1f' }}>
+              🔑 CỔNG ĐĂNG NHẬP GIẢ LẬP HỆ THỐNG & PHÂN QUYỀN VAI TRÒ
+            </span>
+            <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 2 }}>
+              Thay đổi tài khoản đăng nhập để kiểm thử luồng quy trình phân cấp liên thông giữa bộ phận KT/Marketing và bộ phận Kỹ thuật IT.
+            </div>
+          </div>
+          <Tag color="purple" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 4 }}>
+            ⚡ Live Testing Env
+          </Tag>
+        </div>
+
+        <Row gutter={[16, 16]}>
+          {/* Admin Switcher Card */}
+          <Col xs={24} md={8}>
+            <button type="button" className="native-action"    
+              onClick={() => {
+                setUserRole('all');
+                setCurrentStep(0);
+                message.success('Đã đăng nhập giả lập tài khoản ADMIN_ROOT (Toàn quyền)');
+              }}
+              style={{ 
+                border: userRole === 'all' ? '2px solid #fa541c' : '1px solid #f0f0f0',
+                background: userRole === 'all' ? '#fff9f6' : '#fafafa',
+                padding: '12px 16px',
+                borderRadius: 12,
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                position: 'relative'
+              }}
+            >
+              {userRole === 'all' && (
+                <div style={{ position: 'absolute', top: 10, right: 10, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ width: 6, height: 6, background: '#fa541c', borderRadius: '50%', display: 'inline-block' }}></span>
+                  <span style={{ fontSize: 9, color: '#fa541c', fontWeight: 'bold' }}>ACTIVE</span>
+                </div>
+              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                <div style={{ padding: 6, background: '#fff2e8', color: '#fa541c', borderRadius: 8, display: 'flex', alignItems: 'center' }}>
+                  <CrownOutlined style={{ fontSize: 18 }} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 'bold', fontSize: 13, color: '#262626' }}>Trần Quốc Bảo (Admin)</div>
+                  <div style={{ fontSize: 11, color: '#8c8c8c' }}>admin_root | Ban Giám Đốc</div>
+                </div>
+              </div>
+              <div style={{ fontSize: 11, color: '#595959', lineHeight: '1.4' }}>
+                • Thấy toàn bộ quy trình cấu hình.<br />
+                • Cài đặt Luật KM ➔ Setup Vị trí ➔ Setup Diện mạo nút POS.
+              </div>
+            </button>
+          </Col>
+
+          {/* KT/Marketing Switcher Card */}
+          <Col xs={24} md={8}>
+            <button type="button" className="native-action"    
+              onClick={() => {
+                setUserRole('mtk');
+                setCurrentStep(1);
+                message.success('Đã đăng nhập giả lập tài khoản MTK_MANAGER (Phòng Marketing/KT)');
+              }}
+              style={{ 
+                border: userRole === 'mtk' ? '2px solid #52c41a' : '1px solid #f0f0f0',
+                background: userRole === 'mtk' ? '#f6ffed' : '#fafafa',
+                padding: '12px 16px',
+                borderRadius: 12,
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                position: 'relative'
+              }}
+            >
+              {userRole === 'mtk' && (
+                <div style={{ position: 'absolute', top: 10, right: 10, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ width: 6, height: 6, background: '#52c41a', borderRadius: '50%', display: 'inline-block' }}></span>
+                  <span style={{ fontSize: 9, color: '#52c41a', fontWeight: 'bold' }}>ACTIVE</span>
+                </div>
+              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                <div style={{ padding: 6, background: '#f6ffed', color: '#52c41a', borderRadius: 8, display: 'flex', alignItems: 'center' }}>
+                  <NotificationOutlined style={{ fontSize: 18 }} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 'bold', fontSize: 13, color: '#262626' }}>Nguyễn Thùy Chi (KT)</div>
+                  <div style={{ fontSize: 11, color: '#8c8c8c' }}>mtk_manager | Phòng Marketing</div>
+                </div>
+              </div>
+              <div style={{ fontSize: 11, color: '#595959', lineHeight: '1.4' }}>
+                • <strong style={{ color: '#389e0d' }}>Chỉ tập trung Bước 2 (Luật)</strong>.<br />
+                • Tạo chiến dịch, mức giảm, mốc bill. Ẩn bước 1 và 3 (Chờ IT Setup).
+              </div>
+            </button>
+          </Col>
+
+          {/* IT Switcher Card */}
+          <Col xs={24} md={8}>
+            <button type="button" className="native-action"    
+              onClick={() => {
+                setUserRole('it');
+                setCurrentStep(0);
+                message.success('Đã đăng nhập giả lập tài khoản IT_SYSTEM (Phòng Kỹ thuật IT)');
+              }}
+              style={{ 
+                border: userRole === 'it' ? '2px solid #1890ff' : '1px solid #f0f0f0',
+                background: userRole === 'it' ? '#e6f7ff' : '#fafafa',
+                padding: '12px 16px',
+                borderRadius: 12,
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                position: 'relative'
+              }}
+            >
+              {userRole === 'it' && (
+                <div style={{ position: 'absolute', top: 10, right: 10, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ width: 6, height: 6, background: '#1890ff', borderRadius: '50%', display: 'inline-block' }}></span>
+                  <span style={{ fontSize: 9, color: '#1890ff', fontWeight: 'bold' }}>ACTIVE</span>
+                </div>
+              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                <div style={{ padding: 6, background: '#e6f7ff', color: '#1890ff', borderRadius: 8, display: 'flex', alignItems: 'center' }}>
+                  <LaptopOutlined style={{ fontSize: 18 }} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 'bold', fontSize: 13, color: '#262626' }}>Lê Hoàng Nam (IT)</div>
+                  <div style={{ fontSize: 11, color: '#8c8c8c' }}>it_system | Phòng Kỹ thuật</div>
+                </div>
+              </div>
+              <div style={{ fontSize: 11, color: '#595959', lineHeight: '1.4' }}>
+                • <strong style={{ color: '#096dd9' }}>Chỉ làm Bước 1 & 3 (Vị trí & Nút)</strong>.<br />
+                • Click dòng KM do KT tạo ➔ Setup Nút bấm. Ẩn hoàn toàn Bước 2 (Luật).
+              </div>
+            </button>
+          </Col>
+        </Row>
+      </Card>
+
+      {/* Main Content Area - Full-Width Tabs like Orders tab layout */}
+      <Tabs 
+        activeKey={mainActiveTab}
+        onChange={(key) => setMainActiveTab(key)}
+        size="middle"
+        type="line"
+        style={{ background: '#fff', padding: '16px 20px', borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}
+        items={[
+          {
+            key: "promo_list",
+            label: (
+              <span className="font-bold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                🎁 Danh Sách Chương Trình ({availablePromos.length})
+              </span>
+            ),
+            children: renderCampaignListTab()
+          },
+          {
+            key: "wizard",
+            label: (
+              <span className="font-bold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                ✨ {editingPromoId ? `⚙️ Hiệu Chỉnh: ${promoFormTitle}` : '➕ Quy Trình Thiết Lập (Wizard)'}
+              </span>
+            ),
+            children: renderCampaignWizardTab()
+          },
+          {
+            key: "preset_mgr",
+            label: (
+              <span className="font-bold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                🎨 Thư Viện Diện Mạo ({visualPresets.length})
+              </span>
+            ),
+            children: renderCampaignPresetsTab()
+          },
+          {
+            key: "promo_details",
+            label: (
+              <span className="font-bold" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                📁 Chi Tiết Hồ Sơ Ưu Đãi
+              </span>
+            ),
+            children: renderCampaignDetailsTab()
           },
           {
             key: "json_source",

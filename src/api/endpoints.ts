@@ -10,7 +10,6 @@ import { apiPos, apiSap, apiSf } from './apiClient';
 import { ApiResponse } from './response';
 import type { AxiosRequestConfig } from 'axios';
 import { TOKEN_STORAGE_KEY } from '../services/authStorage';
-import { APP_VERSION } from '../generated/version';
 
 import { OrderResponseDto, OrderRequestDto, OrderSearchPayloadDto } from '../dtos/OrderDto';
 import { ReceiptReportPayload, InvoiceReportPayload, PaymentReportPayload, VoucherReportPayload } from '../dtos/ReportDto';
@@ -32,7 +31,7 @@ import {
 import type { AuditLogExportResponseDto, AuditLogResponseDto } from '../dtos/AuditLogDto';
 import { InvoiceRepresentationRequestDto } from '../dtos/InvoiceDto';
 import { VatFormConfigDto } from '../dtos/VatDto';
-import type { AppConfigAdminDto, AppConfigDto, AppConfigRequestDto } from '../dtos/AppConfigDto';
+import type { AppConfigAdminDto, AppConfigDto, AppConfigRequestDto, AppPreferencesDto, UserAppearanceDto, UserAppearanceRequest } from '../dtos/AppConfigDto';
 import { StockDetailPayload, StockSearchPayload } from '../dtos/ProductDto';
 import {
   EmailServerDto,
@@ -51,13 +50,20 @@ import {
 export const appConfigEndpoints = {
   get: (): Promise<ApiResponse<AppConfigDto>> => apiPos.get<AppConfigDto>('/api/v1/app-config', {
     platform: 'web',
-    version: APP_VERSION.display,
   }),
   getAdmin: (): Promise<ApiResponse<AppConfigAdminDto>> =>
-    apiPos.get<AppConfigAdminDto>('/api/v1/app-config/admin', { version: APP_VERSION.display }),
+    apiPos.get<AppConfigAdminDto>('/api/v1/app-config/admin'),
   saveAdmin: (value: AppConfigRequestDto): Promise<ApiResponse<AppConfigDto>> =>
     apiPos.put<AppConfigDto, AppConfigRequestDto>('/api/v1/app-config', value),
   resetAdmin: (): Promise<ApiResponse<AppConfigDto>> => apiPos.delete<AppConfigDto>('/api/v1/app-config'),
+  saveAppearance: (value: AppPreferencesDto): Promise<ApiResponse<AppConfigDto>> =>
+    apiPos.put<AppConfigDto, typeof value>('/api/v1/app-config/appearance', value, { params: { platform: 'web' } }),
+  searchUsers: (value: { keyword?: string; pageIndex: number; pageSize: number }): Promise<ApiResponse<SearchPage<UserAppearanceDto>>> =>
+    apiPos.post('/api/v1/app-config/users/search', value),
+  saveUserAppearance: (value: UserAppearanceRequest): Promise<ApiResponse<unknown>> =>
+    apiPos.put('/api/v1/app-config/users/appearance', value),
+  deleteUserAppearance: (key: string): Promise<ApiResponse<unknown>> =>
+    apiPos.delete(`/api/v1/app-config/users/appearance/${encodeURIComponent(key)}`),
 };
 
 export const receiptEndpoints = {

@@ -1,3 +1,7 @@
+export type ThemeMode = 'light' | 'dark' | 'system';
+export type AppLayout = 'sidebar' | 'top';
+export type AppLanguage = 'vi' | 'en';
+
 export interface AppConfigDto {
   configVersion: number;
   clientVersion: string;
@@ -5,17 +9,33 @@ export interface AppConfigDto {
   currentVersion: string;
   minimumSupportedVersion: string;
   forceUpdate: boolean;
-  themeMode: 'light' | 'dark' | 'system';
-  layout: 'sidebar' | 'top';
-  defaultLanguage: 'vi' | 'en';
+  themeMode: ThemeMode;
+  layout: AppLayout;
+  defaultLanguage: AppLanguage;
   featureFlags: Record<string, boolean>;
   serverTime: number;
+  userId: string;
+  hasCustomAppearance: boolean;
 }
 
 export interface AppPreferencesDto {
-  themeMode: 'light' | 'dark' | 'system';
-  layout: 'sidebar' | 'top';
-  language: 'vi' | 'en';
+  themeMode: ThemeMode;
+  layout: AppLayout;
+  language: AppLanguage;
+}
+
+export interface UserAppearanceRequest {
+  userId: string;
+  username: string;
+  displayName: string;
+  email: string;
+  appearance: AppPreferencesDto;
+}
+
+export interface UserAppearanceDto extends UserAppearanceRequest {
+  key: string;
+  modifiedAt: string;
+  modifiedBy: string | null;
 }
 
 export interface AppFeatureFlagDto {
@@ -30,9 +50,9 @@ export interface AppConfigRequestDto {
   currentVersion: string;
   minimumSupportedVersion: string;
   forceUpdate: boolean;
-  themeMode: 'light' | 'dark' | 'system';
-  layout: 'sidebar' | 'top';
-  defaultLanguage: 'vi' | 'en';
+  themeMode: ThemeMode;
+  layout: AppLayout;
+  defaultLanguage: AppLanguage;
   featureFlags: Record<string, AppFeatureFlagDto>;
 }
 

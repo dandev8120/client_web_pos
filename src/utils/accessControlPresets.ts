@@ -104,8 +104,7 @@ export function getFunctionTitleByCode(
  */
 export function currentAppLanguage(): string {
   try {
-    const lng = (i18n as unknown as { language?: unknown })?.language;
-    return String(lng || 'vi');
+    return i18n.language || 'vi';
   } catch {
     return 'vi';
   }

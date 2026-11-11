@@ -19,4 +19,6 @@
 .product-image-gallery__thumbnail[aria-pressed="true"] { border: 2px solid var(--gallery-primary); padding: 2px; }
 .product-image-gallery__thumbnail:focus-visible { outline: 2px solid var(--gallery-primary); outline-offset: 2px; }
 .product-image-gallery__empty { display: flex; align-items: center; justify-content: center; min-height: 216px; border: 1px dashed var(--gallery-border); border-radius: 12px; background: var(--gallery-surface); }
-@media (prefers-reduced-motion: reduce) { .product-image-gallery .slick-track { transition: none !important; } }
+
+
+fieldset.product-image-gallery__thumbnails { margin-inline: 0; min-inline-size: 0; padding: 0; border: 0; }

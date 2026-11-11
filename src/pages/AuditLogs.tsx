@@ -48,7 +48,7 @@ const getModuleLabel = (path: string) => {
   if (path.startsWith('/system/access-control')) return 'Phân quyền';
   if (path.startsWith('/system/forms')) return 'Biểu mẫu';
   if (path === '/') return 'Dashboard';
-  return path.split('/').filter(Boolean)[0] || 'Hệ thống';
+  return path.split('/').find(Boolean) || 'Hệ thống';
 };
 
 const isApiLog = (log: AuditLog) => log.action.startsWith('API_') || Boolean(log.request);
@@ -218,7 +218,7 @@ const AuditLogs: React.FC = () => {
       auditWorker.flush();
       const { sent, failed, error } = await auditService.pushAll();
       if (error && !failed) message.warning(`Không thể đồng bộ hàng đợi trên thiết bị này. ${error}`);
-      else if (failed) message.warning(`Đã phát lệnh toàn hệ thống. Thiết bị này gửi ${sent}, còn ${failed} log chưa được xác nhận.${error ? ` ${error}` : ''}`);
+      else if (failed) message.warning(`Đã phát lệnh toàn hệ thống. Thiết bị này gửi ${sent}, còn ${failed} log chưa được xác nhận.${error ? " ".concat(error, "") : ''}`);
       else message.success(`Đã phát lệnh đồng bộ tới các phiên đang hoạt động. Thiết bị này gửi ${sent} log.`);
       await refreshLogs();
     } finally {
@@ -289,7 +289,7 @@ const AuditLogs: React.FC = () => {
       const file = result.data?.data;
       if (!result.success || !file?.content) throw new Error(result.message || 'Xuất Excel thất bại.');
       const binary = atob(file.content);
-      const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+      const bytes = Uint8Array.from(binary, character => (character.codePointAt(0) ?? 0));
       const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');

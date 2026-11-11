@@ -45,6 +45,12 @@ import { LIBRARY_FORMS_VIEW } from '../constants/accessControl';
 import { errorPath } from './error/ErrorPages';
 import { Navigate } from 'react-router-dom';
 
+const SAMPLE_PRODUCT_NAMES = new Map<unknown, 'Áo sơ mi công sở cao cấp' | 'Quần Jeans Slimfit Nam'>([
+  [1, 'Áo sơ mi công sở cao cấp'],
+  [2, 'Quần Jeans Slimfit Nam']
+]);
+
+
 const { Title, Paragraph, Text } = Typography;
 const { RangePicker } = DatePicker;
 const { TextArea } = Input;
@@ -197,7 +203,7 @@ export const Forms: React.FC = () => {
                                   <tr key={row} className="border-b border-slate-100 hover:bg-slate-50/50">
                                     <td className="p-2 font-mono font-bold text-blue-600">SP-00{row}</td>
                                     <td className="p-2">
-                                      <Input defaultValue={row === 1 ? 'Áo sơ mi công sở cao cấp' : row === 2 ? 'Quần Jeans Slimfit Nam' : 'Giày Sneaker Sport Line'} variant="borderless" size="small" />
+                                      <Input defaultValue={(SAMPLE_PRODUCT_NAMES.get(row) ?? 'Giày Sneaker Sport Line')} variant="borderless" size="small" />
                                     </td>
                                     <td className="p-2">
                                       <InputNumber defaultValue={row * 5} variant="borderless" size="small" className="w-20" />
@@ -206,10 +212,8 @@ export const Forms: React.FC = () => {
                                       <InputNumber defaultValue={row * 150000} variant="borderless" size="small" className="w-28" />
                                     </td>
                                     <td className="p-2">
-                                      <Select defaultValue="main" variant="borderless" size="small" className="w-28">
-                                        <Select.Option value="main">Kho chính Q1</Select.Option>
-                                        <Select.Option value="sub">Kho phụ Q3</Select.Option>
-                                      </Select>
+                                      <Select defaultValue="main" variant="borderless" size="small" className="w-28" options={[{ value: "main", label: "Kho chính Q1" },
+{ value: "sub", label: "Kho phụ Q3" }]} />
                                     </td>
                                     <td className="p-2 text-center">
                                       <Button type="link" danger size="small">Xóa</Button>
@@ -251,11 +255,9 @@ export const Forms: React.FC = () => {
                                   </Col>
                                   <Col span={12}>
                                     <Form.Item label="Loại hình" name="category" required>
-                                      <Select defaultValue="Sales">
-                                        <Select.Option value="Sales">Kinh doanh & Khuyến mãi</Select.Option>
-                                        <Select.Option value="R&D">Nghiên cứu & Phát triển</Select.Option>
-                                        <Select.Option value="Marketing">Tiếp thị</Select.Option>
-                                      </Select>
+                                      <Select defaultValue="Sales" options={[{ value: "Sales", label: "Kinh doanh & Khuyến mãi" },
+{ value: "R&D", label: "Nghiên cứu & Phát triển" },
+{ value: "Marketing", label: "Tiếp thị" }]} />
                                     </Form.Item>
                                   </Col>
                                 </Row>
@@ -269,10 +271,8 @@ export const Forms: React.FC = () => {
                                 </Form.Item>
 
                                 <Form.Item label="Người duyệt cấp cao">
-                                  <Select mode="multiple" placeholder="Chọn người duyệt...">
-                                    <Select.Option value="ceo">Nguyễn Văn A (Tổng Giám Đốc)</Select.Option>
-                                    <Select.Option value="cto">Trần Thị B (Giám Đốc Công Nghệ)</Select.Option>
-                                  </Select>
+                                  <Select mode="multiple" placeholder="Chọn người duyệt..." options={[{ value: "ceo", label: "Nguyễn Văn A (Tổng Giám Đốc)" },
+{ value: "cto", label: "Trần Thị B (Giám Đốc Công Nghệ)" }]} />
                                 </Form.Item>
 
                                 <Space>
@@ -364,10 +364,8 @@ export const Forms: React.FC = () => {
                                   <Row gutter={16}>
                                     <Col xs={24} sm={12}>
                                       <Form.Item label="Ngôn ngữ mặc định">
-                                        <Select defaultValue="vi">
-                                          <Select.Option value="vi">Tiếng Việt</Select.Option>
-                                          <Select.Option value="en">English</Select.Option>
-                                        </Select>
+                                        <Select defaultValue="vi" options={[{ value: "vi", label: "Tiếng Việt" },
+{ value: "en", label: "English" }]} />
                                       </Form.Item>
                                     </Col>
                                     <Col xs={24} sm={12}>

@@ -39,11 +39,14 @@ function normalizeMaHHBC(raw: unknown): StockMaHHBC | null {
 }
 
 function normalizeMaHHBCList(data: unknown): StockMaHHBC[] {
-  const source = Array.isArray(data)
-    ? data
-    : isRecord(data) && Array.isArray(data.data)
-      ? data.data
-      : [];
+  let source: any[];
+  if (Array.isArray(data)) {
+    source = data;
+  } else if (isRecord(data) && Array.isArray(data.data)) {
+    source = data.data;
+  } else {
+    source = [];
+  }
   const seen = new Set<string>();
   const list = source
     .map(normalizeMaHHBC)
@@ -58,11 +61,14 @@ function normalizeMaHHBCList(data: unknown): StockMaHHBC[] {
 }
 
 function normalizeMaKhoList(data: unknown): string[] {
-  const source = Array.isArray(data)
-    ? data
-    : isRecord(data) && Array.isArray(data.data)
-      ? data.data
-      : [];
+  let source: any[];
+  if (Array.isArray(data)) {
+    source = data;
+  } else if (isRecord(data) && Array.isArray(data.data)) {
+    source = data.data;
+  } else {
+    source = [];
+  }
   const seen = new Set<string>();
   const list = source
     .map(v => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : ''))

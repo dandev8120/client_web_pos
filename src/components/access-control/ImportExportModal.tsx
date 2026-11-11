@@ -42,7 +42,7 @@ interface UserRow {
 
 function escapeCsv(val: string): string {
   if (val.includes(',') || val.includes('"') || val.includes('\n')) {
-    return `"${val.replace(/"/g, '""')}"`;
+    return `"${val.replaceAll("\"", '""')}"`;
   }
   return val;
 }
@@ -55,7 +55,7 @@ function downloadFile(content: string, filename: string, mime: string) {
   link.download = filename;
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+  link.remove();
   URL.revokeObjectURL(url);
 }
 
@@ -164,10 +164,8 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
     setTimeout(() => setCopied(false), 2000);
   }, [activeTab, userRows, roleRows]);
 
-  const handleFileImport = useCallback((file: File) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const text = e.target?.result as string;
+  const handleFileImport = useCallback(async (file: File) => {
+      const text = await file.text();
       if (!text) return;
       const lines = text.split(/\r?\n/).filter(l => l.trim());
       if (lines.length < 2) {
@@ -187,7 +185,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
       for (let i = 1; i < lines.length; i++) {
         const cols = parseCsvLine(lines[i]);
         const code = (cols[codeIdx] || '').trim();
-        const fns = (cols[fnIdx] || '').trim().split(/[;]/).map(s => s.trim()).filter(Boolean);
+        const fns = (cols[fnIdx] || '').trim().split(';').map(s => s.trim()).filter(Boolean);
         if (!code) continue;
         if (isUser) {
           userRowsParsed.push({ subject: code, functionCodes: fns });
@@ -203,8 +201,6 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
         setImportRows(rows.map((r, i) => ({ ...r, key: `import-${i}` })));
         antMessage.success(t('access_control_import_export_read_role_rows_success', { count: rows.length }));
       }
-    };
-    reader.readAsText(file);
   }, [activeTab]);
 
   const handleConfirmImport = useCallback(() => {
@@ -397,7 +393,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                       accept=".csv"
                       showUploadList={false}
                       beforeUpload={(file) => {
-                        handleFileImport(file as File);
+                        handleFileImport(file as File).catch(error => antMessage.error(error instanceof Error ? error.message : String(error)));
                         return false;
                       }}
                     >
@@ -443,7 +439,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
                       accept=".csv"
                       showUploadList={false}
                       beforeUpload={(file) => {
-                        handleFileImport(file as File);
+                        handleFileImport(file as File).catch(error => antMessage.error(error instanceof Error ? error.message : String(error)));
                         return false;
                       }}
                     >

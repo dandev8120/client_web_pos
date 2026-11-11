@@ -1,26 +1,64 @@
-import { copyToClipboard } from '../utils/clipboard';
-import React, { useState, useEffect } from 'react';
-import { useSearchParams, Navigate } from 'react-router-dom';
-import { Card, Typography, Switch, Table, Input, Checkbox, Button, App, Row, Col, Tabs, Space, Divider, Alert, Tooltip, Badge, Modal, Form, Select, Dropdown } from 'antd';
-import { SaveOutlined, ReloadOutlined, EyeOutlined, InfoCircleOutlined, BuildOutlined, UserOutlined, SettingOutlined, PlusOutlined, DeleteOutlined, CodeOutlined, CopyOutlined, UpOutlined, DownOutlined, GlobalOutlined, ArrowUpOutlined, ArrowDownOutlined, ShopOutlined, HomeOutlined, FileTextOutlined } from '@ant-design/icons';
+import { ArrowDownOutlined,ArrowUpOutlined,BuildOutlined,CodeOutlined,CopyOutlined,DeleteOutlined,DownOutlined,EyeOutlined,FileTextOutlined,GlobalOutlined,HomeOutlined,InfoCircleOutlined,PlusOutlined,ReloadOutlined,SaveOutlined,SettingOutlined,ShopOutlined,UpOutlined,UserOutlined } from '@ant-design/icons';
+import { Alert,App,Badge,Button,Card,Checkbox,Col,Divider,Dropdown,Form,Input,Modal,Row,Select,Space,Switch,Table,Tabs,Tooltip,Typography } from 'antd';
+import { useEffect,useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import PageContainer from '../components/PageContainer';
-import { errorPath } from './error/ErrorPages';
-import { VatFormConfigDto, VatFormFieldDto, VatTypeConfigDto } from '../dtos/VatDto';
-import { vatService } from '../services/vatService';
-import { vatRegistrationService } from '../services/vatRegistrationService';
-import { message } from '../services/toastMessage';
+import { Navigate,useSearchParams } from 'react-router-dom';
 import { useFunctionAccessSet } from '../components/FunctionGate';
+import PageContainer from '../components/PageContainer';
 import {
-  SYSTEM_VAT_CONFIG_VIEW,
-  SYSTEM_VAT_CONFIG_SAVE,
-  SYSTEM_VAT_CONFIG_CREATE,
-  SYSTEM_VAT_CONFIG_EDIT,
-  SYSTEM_VAT_CONFIG_DELETE,
-  SYSTEM_VAT_CONFIG_TAB_ENTERPRISE,
-  SYSTEM_VAT_CONFIG_TAB_PERSONAL,
-  SYSTEM_VAT_CONFIG_PREVIEW,
+SYSTEM_VAT_CONFIG_CREATE,
+SYSTEM_VAT_CONFIG_DELETE,
+SYSTEM_VAT_CONFIG_EDIT,
+SYSTEM_VAT_CONFIG_PREVIEW,
+SYSTEM_VAT_CONFIG_SAVE,
+SYSTEM_VAT_CONFIG_TAB_ENTERPRISE,
+SYSTEM_VAT_CONFIG_TAB_PERSONAL,
+SYSTEM_VAT_CONFIG_VIEW,
 } from '../constants/accessControl';
+import { VatFormConfigDto,VatFormFieldDto,VatTypeConfigDto } from '../dtos/VatDto';
+import { message } from '../services/toastMessage';
+import { vatRegistrationService } from '../services/vatRegistrationService';
+import { vatService } from '../services/vatService';
+import { copyToClipboard } from '../utils/clipboard';
+import { errorPath } from './error/ErrorPages';
+
+function VatPreviewInput({ field, previewLang }: Readonly<{ field: FieldConfig; previewLang: string }>) {
+  const { t } = useTranslation();
+  const pvLabel = (value: string, english?: string) => previewLang === 'en' ? english || value : value;
+  if (field.type === 'checkbox') return (<div className="flex items-start gap-2 py-1">
+                                  <input
+                                    type="checkbox"
+                                    disabled
+                                    checked={field.defaultValue === 'true'}
+                                    className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                  />
+                                  <div className="flex flex-col">
+                                    <label className="text-[11px] font-semibold text-slate-600">
+                                      {pvLabel(field.label, field.labelEn)} {field.required && <span className="text-rose-500 text-[10px]">* {previewLang === 'en' ? t('vat_config_required_en') : t('vat_config_required')}</span>}
+                                    </label>
+                                    {pvLabel(field.placeholder, field.placeholderEn) && (
+                                      <span className="text-[10px] text-slate-400">{pvLabel(field.placeholder, field.placeholderEn)}</span>
+                                    )}
+                                  </div>
+                                </div>);
+  if (field.type === 'select') return (<select className="h-8 text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 text-slate-700 outline-none w-full" disabled>
+                                  <option>{pvLabel(field.placeholder, field.placeholderEn) || t('vat_config_select_placeholder_vi')}</option>
+                                  {field.options?.map(o => <option key={o.value}>{previewLang === 'en' ? (o.textEn || o.text) : o.text}</option>)}
+                                </select>);
+  if (field.type === 'textarea') return (<textarea
+                                  className="text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 py-1.5 text-slate-700 outline-none w-full resize-none"
+                                  rows={2}
+                                  placeholder={pvLabel(field.placeholder, field.placeholderEn)}
+                                  disabled
+                                />);
+  return (<input
+                                  className="h-8 text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 text-slate-700 outline-none w-full"
+                                  placeholder={pvLabel(field.placeholder, field.placeholderEn)}
+                                  disabled
+                                />);
+}
+
+
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -95,9 +133,11 @@ export default function VatConfig() {
 
   // Quyền xem từng tab: 2 loại legacy giữ gate cũ; loại mới chỉ cần quyền VIEW trang.
   const canViewType = (typeKey: string) =>
-    typeKey === 'enterprise' ? canTabEnterprise
-    : typeKey === 'individual' ? canTabPersonal
-    : canView;
+    {
+                        if (typeKey === 'enterprise') return canTabEnterprise;
+                        if (typeKey === 'individual') return canTabPersonal;
+                        return canView;
+                      };
 
   const getType = (typeKey: string): VatTypeConfigDto | undefined =>
     (config.types || []).find(t => t.type === typeKey);
@@ -125,7 +165,7 @@ export default function VatConfig() {
   };
 
   useEffect(() => {
-    loadConfig();
+    void loadConfig();
   }, []);
 
   // Active tab đang trỏ tới type đã bị xóa/không có quyền → chuyển về tab đầu xem được.
@@ -292,7 +332,7 @@ export default function VatConfig() {
 
   // Thêm N dòng trống cuối bảng (ô trống = 1 dòng, tối đa 10) — không toast, chỉ báo khi Lưu.
   const handleAddFields = (typeKey: string) => {
-    const n = Math.min(10, Math.max(1, parseInt(addCount, 10) || 1));
+    const n = Math.min(10, Math.max(1, Number.parseInt(addCount, 10) || 1));
     const blanks: FieldConfig[] = Array.from({ length: n }, () => ({
       key: '',
       label: '',
@@ -792,10 +832,10 @@ export default function VatConfig() {
               {previewMode === 'json' ? (
                 <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                   <div
-                    className="flex justify-between items-center px-4 py-3 bg-slate-900 cursor-pointer select-none"
-                    onClick={() => setIsJsonbOpen(v => !v)}
+                    className="flex justify-between items-center bg-slate-900 select-none"
                   >
-                    <div className="flex items-center gap-2.5">
+                    <button type="button" className="native-action flex flex-1 items-center gap-2.5 px-4 py-3"
+                      aria-expanded={isJsonbOpen} onClick={() => setIsJsonbOpen(v => !v)}>
                       <div className="flex items-center gap-1.5 mr-1">
                         <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
                         <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
@@ -803,8 +843,8 @@ export default function VatConfig() {
                       </div>
                       <CodeOutlined className="text-emerald-400 text-base" />
                       <span className="font-bold text-slate-100 text-xs uppercase tracking-wider font-mono">{t('vat_config_jsonb_data')}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
+                    </button>
+                    <div className="flex items-center gap-2 py-3 pr-4">
                       <Button
                         size="small"
                         type="text"
@@ -894,42 +934,7 @@ export default function VatConfig() {
                                   {field.required && <span className="text-rose-500 text-[10px]">* {previewLang === 'en' ? t('vat_config_required_en') : t('vat_config_required')}</span>}
                                 </div>
                               )}
-                              {field.type === 'checkbox' ? (
-                                <div className="flex items-start gap-2 py-1">
-                                  <input
-                                    type="checkbox"
-                                    disabled
-                                    checked={field.defaultValue === 'true'}
-                                    className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                  />
-                                  <div className="flex flex-col">
-                                    <label className="text-[11px] font-semibold text-slate-600">
-                                      {pvLabel(field.label, field.labelEn)} {field.required && <span className="text-rose-500 text-[10px]">* {previewLang === 'en' ? t('vat_config_required_en') : t('vat_config_required')}</span>}
-                                    </label>
-                                    {pvLabel(field.placeholder, field.placeholderEn) && (
-                                      <span className="text-[10px] text-slate-400">{pvLabel(field.placeholder, field.placeholderEn)}</span>
-                                    )}
-                                  </div>
-                                </div>
-                              ) : field.type === 'select' ? (
-                                <select className="h-8 text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 text-slate-700 outline-none w-full" disabled>
-                                  <option>{pvLabel(field.placeholder, field.placeholderEn) || t('vat_config_select_placeholder_vi')}</option>
-                                  {field.options?.map(o => <option key={o.value}>{previewLang === 'en' ? (o.textEn || o.text) : o.text}</option>)}
-                                </select>
-                              ) : field.type === 'textarea' ? (
-                                <textarea
-                                  className="text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 py-1.5 text-slate-700 outline-none w-full resize-none"
-                                  rows={2}
-                                  placeholder={pvLabel(field.placeholder, field.placeholderEn)}
-                                  disabled
-                                />
-                              ) : (
-                                <input
-                                  className="h-8 text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 text-slate-700 outline-none w-full"
-                                  placeholder={pvLabel(field.placeholder, field.placeholderEn)}
-                                  disabled
-                                />
-                              )}
+                              {<VatPreviewInput field={field} previewLang={previewLang} />}
                             </div>
                           ))
                       )}

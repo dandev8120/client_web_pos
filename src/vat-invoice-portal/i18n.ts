@@ -87,10 +87,11 @@ vatInvoicePortalI18n
     interpolation: {
       escapeValue: false
     }
-  });
+  }).catch(error => console.error("vatInvoicePortalI18n: Không nạp được ngôn ngữ.", error));
 
 export const setVatInvoicePortalLanguage = (lang: 'vi' | 'en') => {
-  if (vatInvoicePortalI18n.language !== lang) vatInvoicePortalI18n.changeLanguage(lang);
+  if (vatInvoicePortalI18n.language !== lang) void vatInvoicePortalI18n.changeLanguage(lang)
+    .catch(error => console.error("setVatInvoicePortalLanguage: Không đổi được ngôn ngữ.", error));
 };
 
 export default vatInvoicePortalI18n;

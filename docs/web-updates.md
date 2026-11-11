@@ -32,3 +32,11 @@ Cache ứng dụng dùng camelCase: `stockMaHhBc`, `stockMaKho`, `functionTree`,
 Danh mục lớn nằm trong IndexedDB `pos-reference-cache` / `catalogs` / `stockMaHhBc`; localStorage chỉ giữ marker revision. Key IDB cũ được chuyển bằng transaction; không serialize/base64 danh mục vào localStorage. DB `pos-audit` giữ nguyên. Các key cache localStorage cũ chuyển trước khi App/service được import; dữ liệu mới đã có được ưu tiên, lỗi ghi giữ bản cũ.
 
 Credential `@POS-PORTAL:TOKEN@`, namespace `oidc.user:*` và các khóa điều phối đăng nhập không phải cache nghiệp vụ nên không đổi tên. VAT dùng `vatLinkSession` và migrate cache link cũ riêng, không kéo code auth/admin vào public entry.
+
+## Appearance theo tài khoản
+
+`appConfig` là cache duy nhất của cấu hình hiệu lực. Ba thuộc tính giao diện `themeMode`, `layout`, `language` lưu theo tài khoản trong database, tách khỏi cấu hình mặc định. Không có cấu hình riêng thì kế thừa mặc định; xóa cấu hình riêng sẽ trở lại mặc định ở lần tải cấu hình tiếp theo. Đăng xuất chỉ xóa cache cục bộ, không xóa dữ liệu đã lưu của người dùng.
+
+`PUT /api/v1/app-config/appearance` cập nhật đúng người dùng trong phiên đã xác thực; client không truyền danh tính cho thao tác này. Trang quản trị dùng `tab=1` cho mặc định, `tab=2` cho giao diện người dùng, và các thao tác tìm/thêm/sửa/xóa qua `app-config/users/*` với quyền xem/sửa cấu hình được kiểm tra ở BE. Lưu mã tài khoản ổn định, tài khoản, họ tên, email và thông tin cập nhật, không dùng mã phiên làm khóa người dùng.
+
+Cache gắn `userId` để bỏ phản hồi của tài khoản cũ, đồng bộ các tab trong cùng trình duyệt và cập nhật sau khi lưu thành công. Các lần đổi giao diện được gửi tuần tự; lỗi lưu sẽ báo cho người dùng và khôi phục cache đã xác nhận. Key `appPreferences` cũ được loại bỏ, không còn ghi dữ liệu giao diện chỉ ở localStorage.

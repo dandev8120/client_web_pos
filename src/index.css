@@ -1,5 +1,7 @@
-@import "tailwindcss";
+@import "tailwindcss" source("./");
 @import "antd/dist/reset.css";
+@source "../index.html";
+@source "../vat.html";
 
 @custom-variant dark (&:where(.dark-theme, .dark-theme *));
 
@@ -485,4 +487,11 @@
 /* Ẩn dòng attribution/link góc canvas của @xyflow/react (không dùng gói Pro). */
 .react-flow__attribution {
   display: none !important;
+}
+
+/* Preserve existing clickable-control appearance after using native buttons. */
+@layer components {
+.native-action, .native-action-inline { appearance: none; background: transparent; border: 0; padding: 0; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.native-action { display: block; width: 100%; }
+.native-action-inline { display: inline; }
 }

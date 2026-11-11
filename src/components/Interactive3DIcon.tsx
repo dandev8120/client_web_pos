@@ -13,7 +13,7 @@ export const Revenue3D: React.FC = () => {
       onTouchStart={() => setIsHovered(true)}
       onTouchEnd={() => setIsHovered(false)}
     >
-      <svg viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(59,130,246,0.25)]">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(59,130,246,0.25)]">
         <defs>
           <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#fbbf24" />
@@ -117,7 +117,7 @@ export const Order3D: React.FC = () => {
       onTouchStart={() => setIsHovered(true)}
       onTouchEnd={() => setIsHovered(false)}
     >
-      <svg viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(245,158,11,0.25)]">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(245,158,11,0.25)]">
         <defs>
           <linearGradient id="boxFront" x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="#f8a5c2" />
@@ -206,7 +206,7 @@ export const User3D: React.FC = () => {
       onTouchStart={() => setIsHovered(true)}
       onTouchEnd={() => setIsHovered(false)}
     >
-      <svg viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(16,185,129,0.25)]">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(16,185,129,0.25)]">
         <defs>
           <linearGradient id="userGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#a7f3d0" />
@@ -321,7 +321,7 @@ export const Product3D: React.FC = () => {
       onTouchStart={() => setIsHovered(true)}
       onTouchEnd={() => setIsHovered(false)}
     >
-      <svg viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(239,68,68,0.25)]">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(239,68,68,0.25)]">
         <defs>
           <linearGradient id="cubeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#fca5a5" />
@@ -431,7 +431,7 @@ export const OrdersList3D: React.FC<{ externalHover?: boolean }> = ({ externalHo
       onMouseLeave={() => setInternalHover(false)}
     >
       <IconRippleEffect isHovered={isHovered} color="#f97316" />
-      <svg viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(249,115,22,0.25)] relative z-10">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(249,115,22,0.25)] relative z-10">
         <defs>
           <linearGradient id="paperGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#ffffff" />
@@ -492,7 +492,7 @@ export const BillingMachine3D: React.FC<{ externalHover?: boolean }> = ({ extern
       onMouseLeave={() => setInternalHover(false)}
     >
       <IconRippleEffect isHovered={isHovered} color="#0ea5e9" />
-      <svg viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(14,165,233,0.25)] relative z-10">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(14,165,233,0.25)] relative z-10">
         <defs>
           <linearGradient id="safeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#0ea5e9" />
@@ -527,7 +527,7 @@ export const ShoppingBasket3D: React.FC<{ externalHover?: boolean }> = ({ extern
       onMouseLeave={() => setInternalHover(false)}
     >
       <IconRippleEffect isHovered={isHovered} color="#10b981" />
-      <svg viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(16,185,129,0.25)] relative z-10">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(16,185,129,0.25)] relative z-10">
         <ellipse cx="50" cy="80" rx="30" ry="6" fill="#cbd5e1" opacity="0.5" />
         <motion.g animate={{ y: isHovered ? -10 : 0 }} transition={{ type: 'spring', stiffness: 220, damping: 10 }}>
           {/* Basket Body */}
@@ -557,7 +557,7 @@ export const SyncServer3D: React.FC<{ externalHover?: boolean }> = ({ externalHo
       onMouseLeave={() => setInternalHover(false)}
     >
       <IconRippleEffect isHovered={isHovered} color="#f59e0b" />
-      <svg viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(245,158,11,0.25)] relative z-10">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(245,158,11,0.25)] relative z-10">
         <ellipse cx="50" cy="80" rx="30" ry="7" fill="#cbd5e1" opacity="0.5" />
         <motion.g animate={{ y: isHovered ? -8 : 0 }} transition={{ type: 'spring', stiffness: 200, damping: 11 }}>
           {/* Server Unit 1 */}
@@ -594,7 +594,7 @@ export const DiscountTag3D: React.FC<{ externalHover?: boolean }> = ({ externalH
       onMouseLeave={() => setInternalHover(false)}
     >
       <IconRippleEffect isHovered={isHovered} color="#f43f5e" />
-      <svg viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(244,63,94,0.25)] relative z-10">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(244,63,94,0.25)] relative z-10">
         <ellipse cx="50" cy="80" rx="28" ry="6" fill="#cbd5e1" opacity="0.5" />
         <motion.g animate={{ y: isHovered ? -8 : 0, rotateZ: isHovered ? 14 : 0 }} transition={{ type: 'spring', stiffness: 200, damping: 10 }}>
           {/* Coupon Tag */}
@@ -624,7 +624,7 @@ export const ShieldLock3D: React.FC<{ externalHover?: boolean }> = ({ externalHo
       onMouseLeave={() => setInternalHover(false)}
     >
       <IconRippleEffect isHovered={isHovered} color="#0284c7" />
-      <svg viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(2,132,199,0.3)] relative z-10">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(2,132,199,0.3)] relative z-10">
         <defs>
           <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#38bdf8" />
@@ -690,7 +690,7 @@ export const KeyMatrix3D: React.FC<{ externalHover?: boolean }> = ({ externalHov
       onMouseLeave={() => setInternalHover(false)}
     >
       <IconRippleEffect isHovered={isHovered} color="#8b5cf6" />
-      <svg viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(139,92,246,0.3)] relative z-10">
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className="w-full h-full filter drop-shadow-[0_8px_16px_rgba(139,92,246,0.3)] relative z-10">
         <defs>
           <linearGradient id="keyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#c084fc" />

@@ -1,3 +1,4 @@
+import { trimEdgeCharacter } from '../utils/text';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { pdf } from '@react-pdf/renderer';
@@ -42,6 +43,7 @@ export interface PrintInvoiceProps {
   onClose?: () => void;
   autoPrint?: boolean;
   isModal?: boolean;
+  paperWidth?: PaperWidth;
 }
 
 type PaperWidth = 'k80' | 'k57';
@@ -104,8 +106,9 @@ function numberToVietnameseWords(num: number): string {
     const ten = Math.floor(remainder / 10);
     const unit = remainder % 10;
     let result = '';
+    const readHundred = hundred > 0 || showZeroHundred;
 
-    if (hundred > 0 || showZeroHundred) result += `${units[hundred]} trăm `;
+    if (readHundred) result += `${units[hundred]} trăm `;
     if (ten > 1) {
       result += `${units[ten]} mươi `;
       if (unit === 1) result += 'mốt ';
@@ -116,8 +119,8 @@ function numberToVietnameseWords(num: number): string {
       if (unit === 5) result += 'lăm ';
       else if (unit > 0) result += `${units[unit]} `;
     } else if (unit > 0) {
-      if (hundred > 0 || showZeroHundred) result += 'lẻ ';
-      result += `${unit === 5 && (hundred > 0 || showZeroHundred) ? 'lăm' : units[unit]} `;
+      if (readHundred) result += 'lẻ ';
+      result += `${unit === 5 && (readHundred) ? 'lăm' : units[unit]} `;
     }
 
     return result.trim();
@@ -152,6 +155,7 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
   onClose,
   autoPrint = false,
   isModal = true,
+  paperWidth = 'k80',
 }) => {
   const [activeTab, setActiveTab] = useState<'pos' | 'vat'>('pos');
   const { t } = useTranslation();
@@ -162,7 +166,6 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
   const [lastRefreshAt, setLastRefreshAt] = useState('');
 
   const [printerModalOpen, setPrinterModalOpen] = useState(false);
-  const [paperWidth, setPaperWidth] = useState<PaperWidth>('k80');
   // Danh sách máy in dùng chung (service quản lý lưu trữ).
   const [printerConfig, setPrinterConfig] = useState<PrinterConfig>(() => loadPrinterConfig());
   const [printerStatuses, setPrinterStatuses] = useState<Record<string, PrinterStatus>>(() => loadPrinterStatuses());
@@ -328,9 +331,14 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     shift: textValue(raw.employee?.shiftName || detail.employees?.workShift),
   };
 
-  const payments = Array.isArray(raw.payments) && raw.payments.length > 0
-    ? raw.payments
-    : (Array.isArray(detail.payment?.splits) ? detail.payment.splits : []);
+  let payments: any;
+  if (Array.isArray(raw.payments) && raw.payments.length > 0) {
+    payments = raw.payments;
+  } else if (Array.isArray(detail.payment?.splits)) {
+    payments = detail.payment.splits;
+  } else {
+    payments = [];
+  }
   const paymentName = textValue(payments[0]?.paymentMethodName || payments[0]?.paymentMethodCode || payments[0]?.method || detail.payment?.method);
 
   // In nhanh TEXT: canh cột theo khổ giấy thật (K80=48, K57=32), nội dung mirror đúng
@@ -360,46 +368,60 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     };
 
     const lines: string[] = [];
-    lines.push(center('Cong Ty TNHH SX HTD Binh Tien'));
-    lines.push(center('BITIS'));
+    lines.push(
+center('Cong Ty TNHH SX HTD Binh Tien'),
+center('BITIS')
+);
     if (clean(seller.storeName)) lines.push(center(clean(seller.storeName).toUpperCase()));
     if (clean(seller.address)) lines.push(center(clean(seller.address)));
     if (clean(seller.taxCode)) lines.push(center(`MST: ${clean(seller.taxCode)}`));
-    lines.push(sep);
-    lines.push(center(activeTab === 'vat' ? 'HOA DON VAT (BAN THE HIEN)' : 'PHIEU THANH TOAN'));
-    lines.push(sep);
-    lines.push(row('So CT:', clean(receipt.number)));
+    lines.push(
+sep,
+center(activeTab === 'vat' ? 'HOA DON VAT (BAN THE HIEN)' : 'PHIEU THANH TOAN'),
+sep,
+row('So CT:', clean(receipt.number))
+);
     if (clean(customer.name)) lines.push(row('Khach hang:', clean(customer.name)));
     if (clean(customer.phone)) lines.push(row('Dien thoai:', clean(customer.phone)));
     if (clean(customer.tier)) lines.push(row('Hang the:', clean(customer.tier)));
     if (clean(employee.name)) lines.push(row('Thu ngan:', clean(employee.name)));
     if (clean(employee.shift)) lines.push(row('Ca:', clean(employee.shift)));
-    lines.push(row('Ngay in:', clean(receipt.time)));
-    lines.push(sep);
-    lines.push(row('HANG HOA', 'TIEN'));
+    lines.push(
+row('Ngay in:', clean(receipt.time)),
+sep,
+row('HANG HOA', 'TIEN')
+);
     items.forEach((item: any, index: number) => {
       lines.push(`${index + 1}. ${clean(item.productName, 'San pham')}`.slice(0, W));
       const sku = clean(item.sku);
       const barcode = clean(item.barcode);
-      if (sku || barcode) lines.push(`SKU: ${sku}${barcode ? ` - ${barcode}` : ''}`.slice(0, W));
+      if (sku || barcode) lines.push(`SKU: ${sku}${barcode ? " - ".concat(barcode, "") : ''}`.slice(0, W));
       lines.push(row(`${fmt(item.price)} x ${numberValue(item.quantity)}`, `${fmt(item.total)} d`));
     });
-    lines.push(sep);
-    lines.push(row('Tong luong hang', `${numberValue(totalQuantity)}`));
-    lines.push(row('Cong tien hang', `${fmt(subtotal)} d`));
+    lines.push(
+sep,
+row('Tong luong hang', "".concat(String(numberValue(totalQuantity)), "")),
+row('Cong tien hang', "".concat(fmt(subtotal), " d"))
+);
     if (discountTotal > 0) lines.push(row('Chiet khau', `${fmt(discountTotal)} d`));
-    lines.push(row('Thue GTGT (VAT)', `${fmt(vatTotal)} d`));
-    lines.push(row('TONG CONG', `${fmt(totalAmount)} d`));
+    lines.push(
+row('Thue GTGT (VAT)', "".concat(fmt(vatTotal), " d")),
+row('TONG CONG', "".concat(fmt(totalAmount), " d"))
+);
     if (clean(paymentName)) lines.push(row('Thanh toan', clean(paymentName)));
-    lines.push(row('Khach dua', `${fmt(paidAmount)} d`));
-    lines.push(row('Phieu qua tang', `${fmt(voucherAmount)} d`));
-    lines.push(row('Tra lai', `${fmt(changeAmount)} d`));
-    lines.push(sep);
+    lines.push(
+row('Khach dua', "".concat(fmt(paidAmount), " d")),
+row('Phieu qua tang', "".concat(fmt(voucherAmount), " d")),
+row('Tra lai', "".concat(fmt(changeAmount), " d")),
+sep
+);
     if (clean(receipt.uuid)) lines.push(center(`UUID: ${clean(receipt.uuid)}`));
-    lines.push(center('Khach hang vui long giu hoa don'));
-    lines.push(center('doi trong 7 ngay, con tem nhan'));
-    lines.push(center('HANG GIAM GIA KHONG DOI TRA'));
-    lines.push(center('Cam on Quy khach!'));
+    lines.push(
+center('Khach hang vui long giu hoa don'),
+center('doi trong 7 ngay, con tem nhan'),
+center('HANG GIAM GIA KHONG DOI TRA'),
+center('Cam on Quy khach!')
+);
     return lines.join('\n');
   };
 
@@ -553,7 +575,7 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     }
   };
 
-  const sanitizeFilePart = (value: string) => (value || '').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50) || 'bill';
+  const sanitizeFilePart = (value: string) => trimEdgeCharacter((value || '').replace(/[^\w-]+/g, '_'), '_').slice(0, 50) || 'bill';
 
   const buildPdfFileName = () => {
     const d = new Date();
@@ -615,7 +637,7 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
           background: #fff !important;
         }
 
-        @page { size: ${isVatPrint ? 'A4' : `${paperMm}mm auto`}; margin: 0; }
+        @page { size: ${isVatPrint ? 'A4' : "".concat(String(paperMm), "mm auto")}; margin: 0; }
         html, body {
            height: auto !important;
            overflow: visible !important;
@@ -677,34 +699,13 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
           box-shadow: none !important;
           border: 0 !important;
         }
-        ` : `
-        .print-receipt {
-          width: ${PRINT_MM[paperWidth]}mm !important;
-          max-width: ${PRINT_MM[paperWidth]}mm !important;
-          margin: 0 auto !important;
-          padding: 2mm !important;
-          box-shadow: none !important;
-          border: 0 !important;
-          font-size: 11px !important;
-        }
-        .print-receipt > section, .print-receipt > header, .print-receipt > footer {
-          break-inside: avoid;
-          page-break-inside: avoid;
-        }
-        .receipt-copy + .receipt-copy {
-          break-before: page;
-          page-break-before: always;
-        }
-        `}
+        ` : "\n        .print-receipt {\n          width: ".concat(String(PRINT_MM[paperWidth]), "mm !important;\n          max-width: ").concat(String(PRINT_MM[paperWidth]), "mm !important;\n          margin: 0 auto !important;\n          padding: 2mm !important;\n          box-shadow: none !important;\n          border: 0 !important;\n          font-size: 11px !important;\n        }\n        .print-receipt > section, .print-receipt > header, .print-receipt > footer {\n          break-inside: avoid;\n          page-break-inside: avoid;\n        }\n        .receipt-copy + .receipt-copy {\n          break-before: page;\n          page-break-before: always;\n        }\n        ")}
       }
 
       /* preview = mm thật cả trên màn hình -> WYSIWYG trước khi mở hộp thoại in */
       ${isVatPrint ? `
       .print-a4 { width: 210mm; max-width: 100%; }
-      ` : `
-      .print-receipt { width: ${PRINT_MM[paperWidth]}mm; max-width: 100%; }
-      @media screen { .receipt-copy + .receipt-copy { display: none; } } /* bản 2..N chỉ hiện khi in */
-      `}
+      ` : "\n      .print-receipt { width: ".concat(String(PRINT_MM[paperWidth]), "mm; max-width: 100%; }\n      @media screen { .receipt-copy + .receipt-copy { display: none; } } /* bản 2..N chỉ hiện khi in */\n      ")}
     `}</style>
   );
 
@@ -923,25 +924,30 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     </section>
   );
 
-  const invoiceContent = isLoading ? (
-    showInvoiceLoadingSkeleton ? (
-      <DataSectionSkeleton
+  let invoiceContent: React.JSX.Element | React.JSX.Element[] | null;
+  if (isLoading) {
+    if (showInvoiceLoadingSkeleton) {
+      invoiceContent = <DataSectionSkeleton
         rows={5}
         titleKey="invoice_loading_title"
         className="no-print min-h-[360px]"
-      />
-    ) : null
-  ) : error ? (
-    <div className="no-print flex min-h-[260px] flex-col items-center justify-center gap-2 text-center text-rose-600">
+      />;
+    } else {
+      invoiceContent = null;
+    }
+  } else if (error) {
+    invoiceContent = <div className="no-print flex min-h-[260px] flex-col items-center justify-center gap-2 text-center text-rose-600">
       <ExclamationCircleOutlined className="text-2xl" />
       <div className="font-bold">{t('pi_load_error')}</div>
       <div className="text-xs text-slate-500">{error}</div>
-    </div>
-  ) : activeTab === 'vat' ? a4Invoice : (
-    Array.from({ length: safeCopyCount }, (_, i) => (
+    </div>;
+  } else if (activeTab === 'vat') {
+    invoiceContent = a4Invoice;
+  } else {
+    invoiceContent = Array.from({ length: safeCopyCount }, (_, i) => (
       <div key={i} className="receipt-copy">{k80Receipt}</div>
-    ))
-  );
+    ));
+  }
 
   const printContent = (
     <div className="print-root">

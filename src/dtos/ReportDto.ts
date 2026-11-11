@@ -210,7 +210,7 @@ export interface PaymentReportRow {
 
 function pickArray(json: any): any[] {
   if (!json) return [];
-  const payload = json.data !== undefined && json.data !== null ? json.data : json;
+  const payload = (json.data ?? json);
   if (Array.isArray(payload)) return payload;
   if (payload && Array.isArray(payload.data)) return payload.data;
   return [];

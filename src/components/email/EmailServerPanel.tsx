@@ -1,3 +1,4 @@
+import { isEmailAddress } from '../../utils/text';
 ﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Form, Input, InputNumber, Select, Button, Space, Tooltip, Modal, App } from 'antd';
 import {
@@ -46,7 +47,7 @@ const EMPTY: EmailServerRequestDto = {
   sortOrder: 0,
 };
 
-export default function EmailServerPanel({ access }: Props) {
+export default function EmailServerPanel({ access }: Readonly<Props>) {
   const { t, i18n } = useTranslation();
   const { modal } = App.useApp();
 
@@ -72,7 +73,7 @@ export default function EmailServerPanel({ access }: Props) {
   }, [t]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   const openCreate = () => {
@@ -174,7 +175,7 @@ export default function EmailServerPanel({ access }: Props) {
       new Set(
         testTo
           .map((x) => x.trim().toLowerCase())
-          .filter((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))
+          .filter((x) => isEmailAddress(x))
       ),
     );
 

@@ -1,64 +1,65 @@
-import React, { useState, useMemo } from 'react';
-import { oidcAuthority } from '../services/oidcConfig';
-import { Layout, Menu, Button, Avatar, Dropdown, Space, Typography, theme, Badge, Input, Popover, Divider, AutoComplete, Modal, FloatButton } from 'antd';
 import {
-  DesktopOutlined,
-  BookOutlined,
-  PieChartOutlined,
-  TeamOutlined,
-  UserOutlined,
-  ShoppingCartOutlined,
-  AppstoreOutlined,
-  LogoutOutlined,
-  MenuUnfoldOutlined,
-  MenuFoldOutlined,
-  CloseOutlined,
-  BellOutlined,
-  SearchOutlined,
-  MessageOutlined,
-  SettingOutlined,
-  KeyOutlined,
-  IdcardOutlined,
-  MailOutlined,
-  FormatPainterOutlined,
-  LayoutOutlined,
-  CheckOutlined,
-  HistoryOutlined,
-  PlusOutlined,
-  SafetyCertificateOutlined,
-  MoonOutlined,
-  SunOutlined,
-  RiseOutlined,
-  HomeOutlined,
-  FileTextOutlined,
-  GiftOutlined,
-  EyeOutlined,
-  FilterOutlined,
-  ExportOutlined,
-  DollarOutlined,
-  EditOutlined,
-  DeleteOutlined,
-  PrinterOutlined,
-  SaveOutlined,
-  SyncOutlined,
+AppstoreOutlined,
+BellOutlined,
+BookOutlined,
+CheckOutlined,
+CloseOutlined,
+DeleteOutlined,
+DesktopOutlined,
+DollarOutlined,
+EditOutlined,
+ExportOutlined,
+EyeOutlined,
+FileTextOutlined,
+FilterOutlined,
+FormatPainterOutlined,
+GiftOutlined,
+HistoryOutlined,
+HomeOutlined,
+IdcardOutlined,
+KeyOutlined,
+LayoutOutlined,
+LogoutOutlined,
+MailOutlined,
+MenuFoldOutlined,
+MenuUnfoldOutlined,
+MessageOutlined,
+MoonOutlined,
+PieChartOutlined,
+PlusOutlined,
+PrinterOutlined,
+RiseOutlined,
+SafetyCertificateOutlined,
+SaveOutlined,
+SearchOutlined,
+SettingOutlined,
+ShoppingCartOutlined,
+SunOutlined,
+SyncOutlined,
+TeamOutlined,
+UserOutlined,
 } from '@ant-design/icons';
-import { Outlet, useNavigate, useLocation, Link, Navigate } from 'react-router-dom';
+import { AutoComplete,Avatar,Badge,Breadcrumb,Button,Divider,Drawer,Dropdown,FloatButton,Input,Layout,Menu,Modal,Popover,Radio,Space,Tag,Tooltip,Typography,theme } from 'antd';
+import React,{ useMemo,useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Breadcrumb, Drawer, Radio, Tooltip, Tag } from 'antd';
-import TopLoadingBar from '../components/TopLoadingBar';
-import ErrorBoundary from '../components/ErrorBoundary';
-import DataSectionSkeleton from '../components/DataSectionSkeleton';
-import { PrinterConfigModal } from '../components/PrinterConfigModal';
-import { loadPrinterConfig, loadPrinterStatuses } from '../services/printerService';
-import { getLocalizedFunctionTitle, getFunctionTitleByCode } from '../utils/accessControlPresets';
-import { errorPath } from '../pages/error/ErrorPages';
+import { Link,Navigate,Outlet,useLocation,useNavigate } from 'react-router-dom';
+import { oidcAuthority } from '../services/oidcConfig';
+import { trimTrailingSlashes } from '../utils/text';
+
 import appMetadata from '../../metadata.json';
+import DataSectionSkeleton from '../components/DataSectionSkeleton';
+import ErrorBoundary from '../components/ErrorBoundary';
+import { PrinterConfigModal } from '../components/PrinterConfigModal';
+import TopLoadingBar from '../components/TopLoadingBar';
+import { DEFAULT_ICON,ICON_NAMES,LAYOUT_MESSAGE,LAYOUT_NOTIFICATION,LAYOUT_SETTING,LAYOUT_THEME,LAYOUT_USER } from '../constants/accessControl';
+import { FunctionNodeDto } from '../dtos/AccessControlDto';
+import { InboxMessageDto,InboxNotificationDto } from '../dtos/InboxDto';
 import { APP_VERSION } from '../generated/version';
+import { errorPath } from '../pages/error/ErrorPages';
 import { accessControlService } from '../services/accessControlService';
 import { inboxService } from '../services/inboxService';
-import { InboxMessageDto, InboxNotificationDto } from '../dtos/InboxDto';
-import { FunctionNodeDto } from '../dtos/AccessControlDto';
-import { ICON_NAMES, DEFAULT_ICON, LAYOUT_MESSAGE, LAYOUT_NOTIFICATION, LAYOUT_THEME, LAYOUT_SETTING, LAYOUT_USER } from '../constants/accessControl';
+import { loadPrinterConfig,loadPrinterStatuses } from '../services/printerService';
+import { getFunctionTitleByCode,getLocalizedFunctionTitle } from '../utils/accessControlPresets';
 
 const { Header, Content, Sider, Footer } = Layout;
 const { Title, Text } = Typography;
@@ -182,6 +183,18 @@ function buildMenuItemsFromNavTree(nodes: FunctionNodeDto[], language: string): 
   });
 }
 
+function appearanceLabelKey(mode: string): string {
+  if (mode === 'light') return 'theme_light';
+  if (mode === 'dark') return 'theme_dark';
+  return 'theme_system';
+}
+
+function AppearanceIcon({ mode }: Readonly<{ mode: string }>) {
+  if (mode === 'light') return <SunOutlined />;
+  if (mode === 'dark') return <MoonOutlined />;
+  return <DesktopOutlined />;
+}
+
 const DashboardLayout: React.FC<DashboardLayoutProps> = ({ 
   user, 
   onLogout, 
@@ -251,7 +264,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const openSsoAccountManagement = () => {
     const accountPath = import.meta.env.VITE_OIDC_ACCOUNT_MANAGEMENT_PATH || '/manage';
-    window.location.assign(`${oidcAuthority}${accountPath.startsWith('/') ? accountPath : `/${accountPath}`}`);
+    window.location.assign(`${oidcAuthority}${accountPath.startsWith('/') ? accountPath : "/".concat(accountPath, "")}`);
   };
 
   const openSsoChangePassword = () => {
@@ -270,15 +283,15 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   // Browser tab title follows the backend-owned function tree. Match the
   // deepest route so detail pages inherit their parent page title.
   React.useEffect(() => {
-    const pathname = location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+    const pathname = trimTrailingSlashes(location.pathname).toLowerCase() || '/';
     const candidates: FunctionNodeDto[] = [];
     const visit = (nodes: FunctionNodeDto[]) => nodes.forEach(node => {
-      const url = String(node.url || '').split('?')[0].replace(/\/+$/, '').toLowerCase() || '/';
+      const url = trimTrailingSlashes(String(node.url || '').split('?')[0]).toLowerCase() || '/';
       if (url !== '/' && (pathname === url || pathname.startsWith(`${url}/`))) candidates.push(node);
       if (node.children?.length) visit(node.children);
     });
     visit(accessControlService.getFunctionTree());
-    const pageNode = candidates.sort((a, b) => String(b.url || '').length - String(a.url || '').length)[0];
+    const pageNode = candidates.toSorted((a, b) => String(b.url || '').length - String(a.url || '').length)[0];
     const pageTitle = pageNode ? getLocalizedFunctionTitle(pageNode, i18n.language) : '';
     document.title = pageTitle ? `${appMetadata.title} | ${pageTitle}` : appMetadata.title;
   }, [location.pathname, i18n.language, aclRevision]);
@@ -320,7 +333,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const displayUser = useMemo(() => {
     const profile = readOidcProfile();
-    const roles = Array.isArray(user?.roles) ? user.roles : Array.isArray(activeUser?.roles) ? activeUser.roles : [];
+    let roles: any;
+    if (Array.isArray(user?.roles)) {
+      roles = user.roles;
+    } else if (Array.isArray(activeUser?.roles)) {
+      roles = activeUser.roles;
+    } else {
+      roles = [];
+    }
     const role = firstText(user?.role, activeUser?.role, profile.role, roles[0]);
     const code = firstText(
       profile.employeeCode,
@@ -391,7 +411,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   }, [userRoles, aclRevision, i18n.language]);
 
   const breadcrumbs = useMemo(() => {
-    const pathSnippets = location.pathname.split('/').filter(i => i);
+    const pathSnippets = location.pathname.split('/').filter(Boolean);
     
     const pathMap: Record<string, string> = {
       'home': t('home'),
@@ -429,9 +449,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     return [homeItem, ...breadcrumbItems];
   }, [location.pathname, t]);
 
-  const toggleTheme = () => {
-    setThemeMode(themeMode === 'dark' ? 'light' : 'dark');
-  };
+  
 
   const markAllAsRead = () => {
     setNotifications(notifications.map(n => ({ ...n, read: true })));
@@ -471,7 +489,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div style={{ padding: 24, textAlign: 'center', color: token.colorTextSecondary }}>{t('no_notifications')}</div>
         ) : (
           notifications.map((item) => (
-            <div 
+            <button type="button"    
               key={item.id} 
               onClick={() => markAsRead(item.id)}
               style={{ 
@@ -481,7 +499,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 transition: 'all 0.2s',
                 background: item.read ? 'transparent' : `${token.colorPrimaryBg}`
               }}
-              className="notification-item"
+              className="native-action notification-item"
             >
               <div style={{ display: 'flex', gap: 12 }}>
                 <div style={{ 
@@ -505,7 +523,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   <div style={{ fontSize: 11, color: token.colorTextDescription, marginTop: 8 }}>{item.time}</div>
                 </div>
               </div>
-            </div>
+            </button>
           ))
         )}
       </div>
@@ -524,7 +542,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div style={{ padding: 24, textAlign: 'center', color: token.colorTextSecondary }}>{t('no_notifications')}</div>
         ) : (
         messages.map((item, index) => (
-          <div 
+          <div onFocus={(e) => (e.currentTarget.style.background = '#f5f5f5')} 
             key={item.id} 
             style={{ 
               padding: '12px 16px', 
@@ -536,6 +554,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             }}
             onMouseOver={(e) => (e.currentTarget.style.background = '#f5f5f5')}
             onMouseOut={(e) => (e.currentTarget.style.background = 'transparent')}
+            onBlur={(e) => (e.currentTarget.style.background = 'transparent')}
           >
             <Avatar icon={<UserOutlined />} />
             <div style={{ flex: 1, overflow: 'hidden' }}>
@@ -599,20 +618,22 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
   };
 
+  const sidebarBackground = themeMode === 'dark' ? '#111a2b' : '#f8f9fa';
   const logoSection = (isCollapsed: boolean, isSidebar: boolean) => {
     const logoUrl = (appMetadata as any)?.logoUrl;
     const projectName = (appMetadata as any)?.shortName || 'POS CENTER';
 
     return (
-      <div
-        onClick={() => navigate('/')}
+      <button type="button" className="native-action"   
+        onClick={() => void navigate('/')}
         style={{
         height: 64,
+        width: 'auto',
         margin: isSidebar ? '16px 12px' : '0 24px 0 0',
         display: 'flex',
         alignItems: 'center',
         justifyContent: (isCollapsed && isSidebar) ? 'center' : 'flex-start',
-        background: isSidebar ? (themeMode === 'dark' ? '#111a2b' : '#f8f9fa') : 'transparent',
+        background: isSidebar ? sidebarBackground : 'transparent',
         borderRadius: 12,
         padding: (isCollapsed && isSidebar) ? 0 : '0 16px',
         flexShrink: 0,
@@ -646,7 +667,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             {projectName}
           </Title>
         )}
-      </div>
+      </button>
     );
   };
 
@@ -660,13 +681,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       theme={themeMode === 'dark' ? 'dark' : 'light'} 
       selectedKeys={[location.pathname]} 
       mode={mode} 
+
       items={filteredMenuItems} 
       onClick={({ key, domEvent }) => {
         // Left-click trên <a>: chặn reload trang, giữ navigation SPA.
         // Chuột phải / Ctrl+click: browser tự handle (mở tab mới, copy link...).
         (domEvent as React.MouseEvent).preventDefault();
         if (String(key).startsWith('/')) {
-          navigate(key);
+          void navigate(key);
         }
         setMobileMenuVisible(false);
       }}
@@ -683,7 +705,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     {
       key: 'theme',
       label: t('layout_mobile_menu_theme'),
-      icon: themeMode === 'light' ? <SunOutlined /> : themeMode === 'dark' ? <MoonOutlined /> : <DesktopOutlined />,
+      icon: <AppearanceIcon mode={themeMode} />,
       children: [
         { key: 'theme-light', label: t('theme_light'), icon: <SunOutlined />, onClick: () => setThemeMode('light') },
         { key: 'theme-dark', label: t('theme_dark'), icon: <MoonOutlined />, onClick: () => setThemeMode('dark') },
@@ -735,7 +757,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             onChange={setSearchValue}
             style={{ width: '100%' }}
             onSelect={(value, option) => {
-              navigate(option.path);
+              void navigate(option.path);
               setSearchValue('');
               if (isDrawer) setMobileMenuVisible(false);
             }}
@@ -864,9 +886,9 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   style={{ fontSize: '18px', width: 40, height: 40, flexShrink: 0 }}
                 />
               ) : (
-                <div style={{ display: 'flex', alignItems: 'center', minWidth: 0, flexShrink: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', minWidth: 0, flex: 1 }}>
                   {logoSection(false, false)}
-                  <div style={{ minWidth: 0 }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
                     {mainMenu('horizontal')}
                   </div>
                 </div>
@@ -885,10 +907,10 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <Space size={isMobile ? "small" : "middle"} style={{ marginLeft: 12, display: 'flex', alignItems: 'center' }} align="center">
             {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_THEME, userRoles) && (
               <Dropdown menu={{ items: themeMenuItems }} placement="bottomRight" trigger={['click']}>
-                <Tooltip title={getFunctionTitleByCode(LAYOUT_THEME, themeMode === 'light' ? t('theme_light') : themeMode === 'dark' ? t('theme_dark') : t('theme_system'), currentLang)}>
+                <Tooltip title={getFunctionTitleByCode(LAYOUT_THEME, t(appearanceLabelKey(themeMode)), currentLang)}>
                   <Button
                     type="text"
-                    icon={themeMode === 'light' ? <SunOutlined /> : themeMode === 'dark' ? <MoonOutlined /> : <DesktopOutlined />}
+                    icon={<AppearanceIcon mode={themeMode} />}
                     style={{ color: themeMode === 'dark' ? '#faad14' : 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 32, width: 32 }}
                   />
                 </Tooltip>
@@ -996,7 +1018,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <div>
           <Text strong style={{ display: 'block', marginBottom: 12 }}><LayoutOutlined /> {t('layout_style')}</Text>
           <div style={{ display: 'flex', gap: 12 }}>
-            <div 
+            <button type="button" className="native-action"    
               style={{ 
                 cursor: 'pointer', 
                 border: `2px solid ${layout === 'sidebar' ? token.colorPrimary : 'transparent'}`,
@@ -1012,8 +1034,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 </div>
               </div>
               <Text type="secondary" style={{ fontSize: 12, textAlign: 'center', display: 'block' }}>{t('sidebar')}</Text>
-            </div>
-            <div 
+            </button>
+            <button type="button" className="native-action"    
               style={{ 
                 cursor: 'pointer', 
                 border: `2px solid ${layout === 'top' ? token.colorPrimary : 'transparent'}`,
@@ -1029,7 +1051,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 </div>
               </div>
               <Text type="secondary" style={{ fontSize: 12, textAlign: 'center', display: 'block' }}>{t('top_nav')}</Text>
-            </div>
+            </button>
           </div>
         </div>
       </Drawer>
@@ -1100,7 +1122,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   alignItems: 'center',
                   gap: 12,
                   padding: '12px 14px',
-                  borderBottom: item.key === userProfileRows[userProfileRows.length - 1].key ? 'none' : `1px solid ${token.colorBorderSecondary}`,
+                  borderBottom: item.key === userProfileRows.at(-1)?.key ? 'none' : `1px solid ${token.colorBorderSecondary}`,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, color: token.colorTextSecondary, fontSize: 13, fontWeight: 600 }}>

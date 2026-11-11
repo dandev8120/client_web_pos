@@ -13,7 +13,6 @@ export const STORAGE_KEYS = {
   USER_PERMISSION_LIST: 'userPermissionList',
   FUNCTION: 'functionTree',
   APP_CONFIG: 'appConfig',
-  APP_PREFERENCES: 'appPreferences',
   TENANT_BRANCHES: 'tenantBranches',
   STOCK_MAHH_BC: 'stockMaHhBc',
   STOCK_MAKHO: 'stockMaKho',
@@ -62,27 +61,7 @@ export function migrateStorageKeys(): void {
     for (const oldKey of scopedKeys) {
       moveStorageKey(oldKey, `${STORAGE_KEYS.USER_PERMISSION_LIST}${oldKey.slice('USER_PERMISSION_LIST'.length)}`);
     }
-    // 1. Blob session cũ -> chỉ giữ lại codes hiệu lực.
-    if (localStorage.getItem(STORAGE_KEYS.USER_PERMISSION_LIST) === null) {
-      const raw =
-        localStorage.getItem('@@AUTH_SESSION') || localStorage.getItem('@@WEB_POS_PORTAL');
-      if (raw !== null) {
-        try {
-          const parsed = JSON.parse(raw);
-          const codes = Array.isArray(parsed)
-            ? parsed
-            : Array.isArray(parsed?.functionCodes)
-              ? parsed.functionCodes
-              : null;
-          if (codes) {
-            localStorage.setItem(
-              STORAGE_KEYS.USER_PERMISSION_LIST,
-              JSON.stringify(codes.map((c: unknown) => String(c)))
-            );
-          }
-        } catch { /* blob hỏng -> bỏ, fetchMe dựng lại */ }
-      }
-    }
+    migrateLegacyPermissionSession();
     // 2. Xóa cache cấu hình local cũ (roles/grants local) — giờ đọc qua BE.
     // Giữ FUNCTION: cache cây BE (nạp lại từ API khi login/refresh).
     for (const dead of [
@@ -98,6 +77,7 @@ export function migrateStorageKeys(): void {
       'themeMode',
       'layout',
       'i18nextLng',
+      'appPreferences',
     ]) localStorage.removeItem(dead);
   } catch {
     // private mode / storage bị chặn -> bỏ qua, app chạy với login mới.
@@ -120,3 +100,30 @@ export const STORAGE_KEY_PREFIXES = {
 } as const;
 
 export type StorageKey = typeof STORAGE_KEYS[keyof typeof STORAGE_KEYS];
+
+function migrateLegacyPermissionSession(): void {
+    // 1. Blob session cũ -> chỉ giữ lại codes hiệu lực.
+    if (localStorage.getItem(STORAGE_KEYS.USER_PERMISSION_LIST) === null) {
+      const raw =
+        localStorage.getItem('@@AUTH_SESSION') || localStorage.getItem('@@WEB_POS_PORTAL');
+      if (raw !== null) {
+        try {
+          const parsed = JSON.parse(raw);
+          let codes: any;
+          if (Array.isArray(parsed)) {
+            codes = parsed;
+          } else if (Array.isArray(parsed?.functionCodes)) {
+            codes = parsed.functionCodes;
+          } else {
+            codes = null;
+          }
+          if (codes) {
+            localStorage.setItem(
+              STORAGE_KEYS.USER_PERMISSION_LIST,
+              JSON.stringify(codes.map(String))
+            );
+          }
+        } catch { /* blob hỏng -> bỏ, fetchMe dựng lại */ }
+      }
+    }
+}

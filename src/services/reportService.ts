@@ -41,12 +41,12 @@ function base64ToBlob(base64: string): Blob {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
+    bytes[i] = (binary.codePointAt(i) ?? 0);
   }
   return new Blob([bytes], { type: XLSX_MIME });
 }
 
-async function downloadBlob(blob: Blob, fileName: string): Promise<void> {
+function downloadBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   try {
     const link = document.createElement('a');
@@ -80,7 +80,7 @@ class ReportService {
     const result = await reportEndpoints.receipt(cleaned, { timeout: REPORT_REQUEST_TIMEOUT });
     const json = ensureJsonSuccess(result, 'Xuất Excel biên nhận thất bại');
     const file = extractReportFile(json, 'receipt-report');
-    await downloadBlob(file.blob, file.fileName);
+    downloadBlob(file.blob, file.fileName);
   }
 
   public async downloadInvoiceExcel(payload: InvoiceReportPayload): Promise<void> {
@@ -90,7 +90,7 @@ class ReportService {
     const result = await reportEndpoints.invoice(cleaned, { timeout: REPORT_REQUEST_TIMEOUT });
     const json = ensureJsonSuccess(result, 'Xuất Excel hóa đơn thất bại');
     const file = extractReportFile(json, 'invoice-report');
-    await downloadBlob(file.blob, file.fileName);
+    downloadBlob(file.blob, file.fileName);
   }
 
   public async downloadPaymentExcel(payload: PaymentReportPayload): Promise<void> {
@@ -100,7 +100,7 @@ class ReportService {
     const result = await reportEndpoints.payment(cleaned, { timeout: REPORT_REQUEST_TIMEOUT });
     const json = ensureJsonSuccess(result, 'Xuất Excel giao dịch thất bại');
     const file = extractReportFile(json, 'payment-report');
-    await downloadBlob(file.blob, file.fileName);
+    downloadBlob(file.blob, file.fileName);
   }
 
   public async downloadVoucherExcel(payload: VoucherReportPayload): Promise<void> {
@@ -110,7 +110,7 @@ class ReportService {
     const result = await reportEndpoints.voucher(cleaned, { timeout: REPORT_REQUEST_TIMEOUT });
     const json = ensureJsonSuccess(result, 'Xuất Excel khuyến mãi thất bại');
     const file = extractReportFile(json, 'voucher-report');
-    await downloadBlob(file.blob, file.fileName);
+    downloadBlob(file.blob, file.fileName);
   }
 }
 

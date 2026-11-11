@@ -1,8 +1,10 @@
 import { copyToClipboard } from '../utils/clipboard';
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Checkbox, Form, Input, Select, Space, Switch, Typography } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Form, Input, Select, Space, Switch, Tabs, Typography } from 'antd';
 import { PlusOutlined, ReloadOutlined, SaveOutlined, DeleteOutlined, CopyOutlined } from '@ant-design/icons';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import UserAppearancePanel from '../components/UserAppearancePanel';
 import PageContainer from '../components/PageContainer';
 import { useFunctionAccessSet } from '../components/FunctionGate';
 import { SYSTEM_APP_CONFIG_EDIT, SYSTEM_APP_CONFIG_VIEW } from '../constants/accessControl';
@@ -46,11 +48,15 @@ function toDto(values: FormValues): AppConfigRequestDto {
 }
 
 export default function AppConfig() {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === '2' ? '2' : '1';
   const { modal, message } = App.useApp();
   const access = useFunctionAccessSet([SYSTEM_APP_CONFIG_VIEW, SYSTEM_APP_CONFIG_EDIT]);
   const [form] = Form.useForm<FormValues>();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [defaultAppearance, setDefaultAppearance] = useState({ themeMode: 'system', layout: 'sidebar', language: 'vi' } as import('../dtos/AppConfigDto').AppPreferencesDto);
   const [version, setVersion] = useState<number>();
   const [deviceId, setDeviceId] = useState('');
   const [error, setError] = useState('');
@@ -61,6 +67,7 @@ export default function AppConfig() {
     try {
       const data = await appConfigService.getAdmin();
       form.setFieldsValue(fromDto(data));
+      setDefaultAppearance({ themeMode: data.config.themeMode, layout: data.config.layout, language: data.config.defaultLanguage });
       setVersion(data.configVersion);
       setDeviceId(data.deviceId || '');
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to load app configuration.'); }
@@ -75,17 +82,18 @@ export default function AppConfig() {
       await appConfigService.saveAdmin(toDto(values));
       const saved = await appConfigService.getAdmin();
       form.setFieldsValue(fromDto(saved));
+      setDefaultAppearance({ themeMode: saved.config.themeMode, layout: saved.config.layout, language: saved.config.defaultLanguage });
       setVersion(saved.configVersion);
-      message.success('Configuration saved; FE appConfig cache refreshed.');
+      message.success(t('appearance_saved'));
     } catch (e) { message.error(e instanceof Error ? e.message : 'Unable to save app configuration.'); }
     finally { setSaving(false); }
   };
 
   const reset = () => modal.confirm({
-    title: 'Reset app configuration?', content: 'This replaces the saved configuration with system defaults.',
+    title: t('appearance_reset_title'), content: t('appearance_reset_help'),
     okText: 'Reset', okButtonProps: { danger: true }, onOk: async () => {
       setSaving(true);
-      try { await appConfigService.resetAdmin(); await load(); message.success('Configuration reset; FE appConfig cache refreshed.'); }
+      try { await appConfigService.resetAdmin(); await load(); message.success(t('appearance_saved')); }
       catch (e) { message.error(e instanceof Error ? e.message : 'Unable to reset app configuration.'); }
       finally { setSaving(false); }
     },
@@ -94,6 +102,8 @@ export default function AppConfig() {
   if (!canView) return <Navigate to={errorPath(403)} replace />;
   return <PageContainer>
     {error && <Alert type="error" showIcon title={error} action={<Button onClick={() => void load()}>Retry</Button>} className="mb-4" />}
+    <Tabs activeKey={tab} onChange={key => setParams(previous => { const next = new URLSearchParams(previous); next.set('tab', key); return next; })} items={[
+      { key: '1', label: t('appearance_default_tab'), forceRender: true, children:
     <Form form={form} layout="vertical" onFinish={save} disabled={!access[SYSTEM_APP_CONFIG_EDIT] || loading || saving}>
       <Card title="Application" className="mb-4">
         <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -111,11 +121,11 @@ export default function AppConfig() {
           <Form.Item name="forceUpdate" label="Force update" valuePropName="checked"><Switch checkedChildren="Required" unCheckedChildren="Optional" /></Form.Item>
         </div>
       </Card>
-      <Card title="Default appearance" className="mb-4">
+      <Card title={t('appearance_default_tab')} className="mb-4">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Form.Item name="themeMode" label="Theme"><Select options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} /></Form.Item>
-          <Form.Item name="layout" label="Layout"><Select options={[{ value: 'sidebar', label: 'Sidebar' }, { value: 'top', label: 'Top navigation' }]} /></Form.Item>
-          <Form.Item name="defaultLanguage" label="Default language"><Select options={[{ value: 'vi', label: 'Tiếng Việt' }, { value: 'en', label: 'English' }]} /></Form.Item>
+          <Form.Item name="themeMode" label={t('appearance_theme')}><Select options={['system', 'light', 'dark'].map(value => ({ value, label: t(`appearance_theme_${value}`) }))} /></Form.Item>
+          <Form.Item name="layout" label={t('appearance_layout')}><Select options={['sidebar', 'top'].map(value => ({ value, label: t(`appearance_layout_${value}`) }))} /></Form.Item>
+          <Form.Item name="defaultLanguage" label={t('appearance_language')}><Select options={[{ value: 'vi', label: 'Tiếng Việt' }, { value: 'en', label: 'English' }]} /></Form.Item>
         </div>
       </Card>
       <Card title="Feature flags" extra={<Text type="secondary">Cờ bật/tắt tính năng theo mã. Có thể giới hạn theo nền tảng, phiên bản app hoặc deviceId.</Text>} className="mb-4">
@@ -143,5 +153,9 @@ export default function AppConfig() {
         {version !== undefined && <Text type="secondary">Config version: {version}</Text>}
       </Space>
     </Form>
+      },
+      { key: '2', label: t('appearance_users_tab'), children: tab === '2' && <UserAppearancePanel canEdit={Boolean(access[SYSTEM_APP_CONFIG_EDIT])}
+        defaults={defaultAppearance} /> },
+    ]} />
   </PageContainer>;
 }

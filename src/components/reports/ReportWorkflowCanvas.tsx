@@ -1,3 +1,5 @@
+import { workflowStrokeWidth } from '../../utils/workflow';
+import { isEmailAddress } from '../../utils/text';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
@@ -27,8 +29,8 @@ import { useTranslation } from 'react-i18next';
 
 import '@xyflow/react/dist/style.css';
 import dayjs from 'dayjs';
-import { buildCron } from '../../services/reportScheduleService';
-import { getNextRunUtc, resolveReportPeriodUtc } from '../../services/reportScheduleService';
+import { buildCron, getNextRunUtc, resolveReportPeriodUtc } from '../../services/reportScheduleService';
+
 import { ReportFilterBar } from './ReportFilterBar';
 import type {
   ReportSchedule,
@@ -37,6 +39,13 @@ import type {
   ReportWorkflowEdge,
 } from '../../services/reportScheduleService';
 import type { ReportTabKey } from '../../dtos/ReportDto';
+
+const FREQUENCY_STEP_LIMITS = new Map<unknown, 59 | 23>([
+  ['secondly', 59],
+  ['minutely', 59],
+  ['hourly', 23]
+]);
+
 
 export type WorkflowNodeKind = 'trigger' | 'filter' | 'export' | 'email';
 
@@ -47,7 +56,6 @@ const KIND_META: Record<WorkflowNodeKind, { icon: React.ReactNode; color: string
   email: { icon: <MailOutlined />, color: '#ea580c', bg: '#fff7ed', border: '#fed7aa' },
 };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RUN_STEP_MS = 500;
 
 function FlowNode({ data }: NodeProps) {
@@ -97,7 +105,7 @@ function toFlowNodes(nodes: ReportWorkflowNode[]): Node[] {
     id: n.id,
     type: n.type,
     position: { x: Number(n.position?.x) || 0, y: Number(n.position?.y) || 0 },
-    data: { ...(n.data || {}) },
+    data: { ...n.data },
   }));
 }
 
@@ -221,20 +229,23 @@ export const ReportWorkflowCanvas: React.FC<ReportWorkflowCanvasProps> = ({
   // Nodes hiển thị: bơm trạng thái chạy thử vào data (không đụng layout gốc)
   const displayNodes = useMemo(() => nodes.map((n) => {
     const kind = (n.data as any)?.kind as WorkflowNodeKind;
-    const configured = kind === 'trigger'
-      ? (() => {
+    let configured: { label: string; detail: string; };
+    if (kind === 'trigger') {
+      configured = (() => {
         let nextRun: Date;
         try { nextRun = getNextRunUtc(schedule); } catch { return { label: `${t('rps_node_trigger')} ${schedule.time} UTC`, detail: t('rps_once_elapsed') }; }
         const [from, to] = resolveReportPeriodUtc(schedule.reportPeriod, nextRun, schedule.reportFrom && schedule.reportTo ? [schedule.reportFrom, schedule.reportTo] : undefined);
         const nextRunLabel = `${nextRun.toISOString().slice(0, 10)} ${nextRun.toISOString().slice(11, 16)} UTC`;
         const period = from > to ? t('rps_no_data_month_start') : `${from} → ${to}`;
         return { label: `${t('rps_node_trigger')} ${schedule.time} UTC`, detail: t('rps_next_run_detail', { time: nextRunLabel, period }) };
-      })()
-      : kind === 'filter'
-        ? { label: t('rps_node_filter'), detail: `${t(`rpt_tab_${schedule.reportKind}`)} · ${t(`rpt_period_${schedule.reportPeriod || 'yesterday'}`)} · ${t('rps_store_count', { n: (schedule.filters.maSites || []).length })}` }
-        : kind === 'export'
-          ? { label: t('rps_node_export'), detail: `${schedule.reportKind}-report.xlsx` }
-          : { label: t('rps_node_email'), detail: t('rps_recipients_count', { n: schedule.recipients.length }) };
+      })();
+    } else if (kind === 'filter') {
+      configured = { label: t('rps_node_filter'), detail: `${t("rpt_tab_".concat(schedule.reportKind, ""))} · ${t("rpt_period_".concat(schedule.reportPeriod || 'yesterday', ""))} · ${t('rps_store_count', { n: (schedule.filters.maSites || []).length })}` };
+    } else if (kind === 'export') {
+      configured = { label: t('rps_node_export'), detail: `${schedule.reportKind}-report.xlsx` };
+    } else {
+      configured = { label: t('rps_node_email'), detail: t('rps_recipients_count', { n: schedule.recipients.length }) };
+    }
     return {
       ...n,
       data: {
@@ -253,7 +264,7 @@ export const ReportWorkflowCanvas: React.FC<ReportWorkflowCanvasProps> = ({
       animated: running ? lit : true,
       style: {
         stroke: lit ? '#2563eb' : '#cbd5e1',
-        strokeWidth: traveling ? 4 : lit ? 2.5 : 2,
+        strokeWidth: workflowStrokeWidth(traveling, lit),
       },
     };
   }), [edges, runLitEdges, runCurrent, running]);
@@ -331,7 +342,7 @@ export const ReportWorkflowCanvas: React.FC<ReportWorkflowCanvasProps> = ({
 
   const handleRecipientsChange = useCallback((values: string[]) => {
     const cleaned = values.map((s) => String(s).trim()).filter(Boolean);
-    const valid = cleaned.filter(value => EMAIL_RE.test(value));
+    const valid = cleaned.filter(value => isEmailAddress(value));
     setRecipientError(valid.length === cleaned.length ? '' : t('rps_recipient_invalid'));
     onPatch({ recipients: valid });
     setNodes((nds) => nds.map((n) => (
@@ -431,7 +442,7 @@ export const ReportWorkflowCanvas: React.FC<ReportWorkflowCanvasProps> = ({
                 { value: 'hourly', label: t('rps_frequency_hours') }, { value: 'daily', label: t('rps_frequency_days') }, { value: 'weekdays', label: t('rps_frequency_weekdays') },
                 { value: 'weekly', label: t('rps_frequency_weeks') }, { value: 'monthly', label: t('rps_frequency_months') }, { value: 'yearly', label: t('rps_frequency_years') },
               ]} /></label>
-              {schedule.frequency !== 'once' && schedule.frequency !== 'weekdays' && <label className="text-xs text-slate-600">{t('rps_interval_label')}<InputNumber className="w-full" min={1} max={schedule.frequency === 'secondly' ? 59 : schedule.frequency === 'minutely' ? 59 : schedule.frequency === 'hourly' ? 23 : 999} value={schedule.interval || 1} onChange={value => {
+              {schedule.frequency !== 'once' && schedule.frequency !== 'weekdays' && <label className="text-xs text-slate-600">{t('rps_interval_label')}<InputNumber className="w-full" min={1} max={(FREQUENCY_STEP_LIMITS.get(schedule.frequency) ?? 999)} value={schedule.interval || 1} onChange={value => {
                 const interval = Math.max(1, Number(value) || 1);
                 patchTrigger({ interval, cron: buildCron(schedule.frequency, schedule.time, schedule.weekday, schedule.monthDay, schedule.month, interval, schedule.startDate) });
               }} /></label>}

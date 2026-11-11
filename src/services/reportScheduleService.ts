@@ -1,6 +1,18 @@
 import seedSchedulesJson from '../seed/seedReportSchedules.json';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 
+const SHORT_INTERVALS_MS = new Map<unknown, 1_000 | 60_000 | 3_600_000>([
+  ['secondly', 1_000],
+  ['minutely', 60_000],
+  ['hourly', 3_600_000]
+]);
+
+const RECENT_DAY_COUNTS = new Map<unknown, 3 | 7>([
+  ['last_3_days', 3],
+  ['last_7_days', 7]
+]);
+
+
 export type ReportScheduleKind = 'receipt' | 'invoice' | 'payment' | 'voucher';
 export type ReportScheduleFrequency = 'once' | 'secondly' | 'minutely' | 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly';
 export type ReportPeriodPreset = 'today' | 'yesterday' | 'previous_week' | 'previous_month' | 'last_3_days' | 'last_7_days' | 'this_week' | 'this_month' | 'month_to_date' | 'fixed_range';
@@ -147,7 +159,7 @@ export function getNextRunUtc(schedule: Pick<ReportSchedule, 'frequency' | 'time
     return anchor;
   }
   const every = Math.max(1, Math.trunc(schedule.interval || 1));
-  const unit = schedule.frequency === 'secondly' ? 1_000 : schedule.frequency === 'minutely' ? 60_000 : schedule.frequency === 'hourly' ? 3_600_000 : 0;
+  const unit = (SHORT_INTERVALS_MS.get(schedule.frequency) ?? 0);
   if (unit) return from < anchor ? anchor : new Date(anchor.getTime() + (Math.floor((from.getTime() - anchor.getTime()) / (unit * every)) + 1) * unit * every);
   const anchorDay = Date.UTC(year, month - 1, day);
   const anchorWeek = anchorDay - ((new Date(anchorDay).getUTCDay() + 6) % 7) * 86_400_000;
@@ -196,7 +208,7 @@ export function resolveReportPeriodUtc(preset: ReportPeriodPreset, runAt: Date, 
     from = addDays(today, -today.getUTCDay());
     to = today;
   } else {
-    const count = preset === 'last_3_days' ? 3 : preset === 'last_7_days' ? 7 : 1;
+    const count = (RECENT_DAY_COUNTS.get(preset) ?? 1);
     to = preset === 'yesterday' ? addDays(today, -1) : today;
     from = addDays(to, -(count - 1));
   }

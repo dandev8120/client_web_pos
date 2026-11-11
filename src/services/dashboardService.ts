@@ -28,10 +28,6 @@ export interface DashboardData {
   ratingMetrics: { average: number; totalBills: number; ratedBillsPercent: number; distribution: { rate: number; count: number; percent: number }[] };
 }
 
-// Ráp BE sau: đổi USE_SEED = false + trỏ endpoint thật. Payload đã chuẩn sẵn.
-const USE_SEED = true;
-const DASHBOARD_API_PATH = '/api/dashboard/summary';
-
 const STORE_MULT: Record<string, number> = {
   'ST-HN-01': 0.35,
   'ST-HN-02': 0.2,
@@ -110,11 +106,6 @@ export async function fetchDashboardData(
 ): Promise<DashboardData> {
   const scenario = options?.scenario || 'month';
   const primaryColor = options?.primaryColor || '#1677ff';
-
-  if (!USE_SEED) {
-    // TODO ráp BE: POST DASHBOARD_API_PATH với buildDashboardPayload(query).
-    void DASHBOARD_API_PATH;
-  }
 
   // Giả lập latency API với seed cứng.
   await new Promise(resolve => setTimeout(resolve, 350));

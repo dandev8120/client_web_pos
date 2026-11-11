@@ -1,18 +1,23 @@
-import { copyToClipboard } from '../../utils/clipboard';
-import React, { useState } from 'react';
-import { Dropdown, MenuProps, Button, App } from 'antd';
 import {
-  EyeOutlined, DeleteOutlined,
-  CopyOutlined, SyncOutlined, FileExcelOutlined, QrcodeOutlined, MoreOutlined
+CopyOutlined,
+DeleteOutlined,
+EyeOutlined,
+FileExcelOutlined,
+MoreOutlined,
+QrcodeOutlined,
+SyncOutlined
 } from '@ant-design/icons';
+import { App,Button,Dropdown,MenuProps } from 'antd';
+import React,{ useState } from 'react';
+import {
+SALES_PRODUCTS_DELETE,
+SALES_PRODUCTS_DETAIL,SALES_PRODUCTS_SYNC_SAP,
+SALES_PRODUCTS_TABLE_COPY,SALES_PRODUCTS_TABLE_EXPORT,
+} from '../../constants/accessControl';
 import { StockItemDto } from '../../dtos/ProductDto';
 import { message } from '../../services/toastMessage';
 import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
-import {
-  SALES_PRODUCTS_DETAIL, SALES_PRODUCTS_SYNC_SAP,
-  SALES_PRODUCTS_TABLE_COPY, SALES_PRODUCTS_TABLE_EXPORT,
-  SALES_PRODUCTS_DELETE,
-} from '../../constants/accessControl';
+import { copyToClipboard } from '../../utils/clipboard';
 
 export const fmtMoney = (val: number) => `${(Number(val) || 0).toLocaleString('vi-VN')} ₫`;
 export const fmtQty = (val: number | null | undefined) => (val === null || val === undefined ? '—' : Number(val).toLocaleString('vi-VN'));
@@ -146,12 +151,12 @@ export const useProductColumns = ({
       render: (text: string, record: StockItemDto) => (
         <div className="space-y-1 py-0.5">
           <div className="flex items-center justify-center gap-1">
-            <a
+            <button type="button"   
               onClick={(e) => { e.preventDefault(); openDetail(record); }}
-              className="font-mono font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer block truncate"
+              className="native-action-inline font-mono font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer block truncate"
             >
               {text}
-            </a>
+            </button>
             {productsUiAccess[SALES_PRODUCTS_TABLE_COPY] && (
               <CopyOutlined
                 title={i18n.t('sp_copy_sku_tip')}

@@ -12,6 +12,18 @@ import {
   type GooeyToasterProps,
 } from 'goey-toast';
 
+const TOAST_TITLES = new Map<unknown, 'Thành công' | 'Có lỗi xảy ra' | 'Cảnh báo'>([
+  ['success', 'Thành công'],
+  ['error', 'Có lỗi xảy ra'],
+  ['warning', 'Cảnh báo']
+]);
+
+const TOAST_DURATIONS = new Map<unknown, 6500 | 5500>([
+  ['error', 6500],
+  ['warning', 5500]
+]);
+
+
 export const goeyToasterConfig: GooeyToasterProps = {
   position: 'top-center',
   duration: 4000,
@@ -35,12 +47,9 @@ type ToastInput = ReactNode | null | undefined;
 function show(kind: 'success' | 'error' | 'info' | 'warning' | 'default', input?: ToastInput) {
   const description = typeof input === 'string' || input ? (input as ReactNode) : undefined;
   const title =
-    kind === 'success' ? 'Thành công'
-    : kind === 'error' ? 'Có lỗi xảy ra'
-    : kind === 'warning' ? 'Cảnh báo'
-    : 'Thông báo';
+    (TOAST_TITLES.get(kind) ?? 'Thông báo');
   const options: GooeyToastOptions = {
-    duration: kind === 'error' ? 6500 : kind === 'warning' ? 5500 : 3500,
+    duration: (TOAST_DURATIONS.get(kind) ?? 3500),
     preset: kind === 'error' || kind === 'warning' ? 'snappy' : 'smooth',
     showProgress: true,
     ...(description !== undefined ? { description } : {}),

@@ -55,7 +55,7 @@ const num = (n: any) => `${Number(n) || 0}`;
 
 // Mã/SKU dài không dấu cách: chèn zero-width space để react-pdf tự xuống dòng
 // khi chật (không hiện gạch nối, nhìn y như web wrap).
-const ZWSP = String.fromCharCode(8203); // U+200B: điểm ngắt dòng vô hình
+const ZWSP = String.fromCodePoint(8203); // U+200B: điểm ngắt dòng vô hình
 const wrapCode = (s: string) => {
   const t = String(s ?? '');
   if (t.length <= 12) return t;
@@ -63,7 +63,12 @@ const wrapCode = (s: string) => {
 };
 
 // Mã càng dài chữ càng nhỏ để luôn nằm gọn trong ô (không tràn, không méo cột).
-const skuFontSize = (len: number) => (len <= 12 ? 8 : len <= 15 ? 7 : len <= 20 ? 6 : 5.5);
+const skuFontSize = (len: number) => {
+                      if (len <= 12) return 8;
+                      if (len <= 15) return 7;
+                      if (len <= 20) return 6;
+                      return 5.5;
+                    };
 
 // 1mm ≈ 2.8346pt. Vùng in nhiệt 203dpi: K80=72mm, K57=48mm.
 const THERMAL_W: Record<string, number> = { k80: 72 * 2.8346, k57: 48 * 2.8346 };

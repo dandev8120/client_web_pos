@@ -83,11 +83,14 @@ export function createApiErrorResponse<T = unknown>(
   const rawCode = payload?.code ?? fallbackCode;
   const code = Number.isFinite(Number(rawCode)) ? Number(rawCode) : fallbackCode;
   const message = String(payload?.message || payload?.error || fallbackMessage);
-  const data = payload?.data !== undefined
-    ? payload.data
-    : payload?.errors !== undefined
-      ? payload.errors
-      : payload;
+  let data: any;
+  if (payload?.data !== undefined) {
+    data = payload.data;
+  } else if (payload?.errors !== undefined) {
+    data = payload.errors;
+  } else {
+    data = payload;
+  }
 
   return new ApiResponse<T>(false, (data ?? null) as T, message, code);
 }

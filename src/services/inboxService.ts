@@ -15,7 +15,7 @@ export class InboxService {
     if (!result.success || !json || json.success === false) {
       throw new Error(json?.message || result.message || 'Không tải được tin nhắn từ máy chủ.');
     }
-    const payload = json.data !== undefined && json.data !== null ? json.data : json;
+    const payload = (json.data ?? json);
     return InboxMapper.extractList(payload).map(InboxMapper.toMessageDto);
   }
 
@@ -26,7 +26,7 @@ export class InboxService {
     if (!result.success || !json || json.success === false) {
       throw new Error(json?.message || result.message || 'Không tải được thông báo từ máy chủ.');
     }
-    const payload = json.data !== undefined && json.data !== null ? json.data : json;
+    const payload = (json.data ?? json);
     return InboxMapper.extractList(payload).map(InboxMapper.toNotificationDto);
   }
 }

@@ -13,22 +13,8 @@ import {
   RoleOwnerDowngradeResponseDto,
 } from '../dtos/AccessControlDto';
 import { STORAGE_KEYS, STORAGE_KEY_PREFIXES } from '../constants/storageKeys';
-import { FUNCTION_STATUS } from '../constants/accessControl';
-import {
-  SYSTEM_ACCESS_CONTROL_VIEW,
-  SYSTEM_ACCESS_CONTROL_CREATE_ROLE,
-  SYSTEM_ACCESS_CONTROL_EDIT_ROLE,
-  SYSTEM_ACCESS_CONTROL_DELETE_ROLE,
-  SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER,
-  SYSTEM_ACCESS_CONTROL_SAVE,
-  SYSTEM_ACCESS_CONTROL_EDIT_TREE,
-  SYSTEM_ACCESS_CONTROL_TOGGLE_TREE,
-  SYSTEM_ACCESS_CONTROL_DELETE_TREE,
-  SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE,
-  SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE,
-  SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE,
-  SYSTEM_ACCESS_CONTROL_EXPORT,
-} from '../constants/accessControl';
+import { FUNCTION_STATUS, SYSTEM_ACCESS_CONTROL_VIEW, SYSTEM_ACCESS_CONTROL_CREATE_ROLE, SYSTEM_ACCESS_CONTROL_EDIT_ROLE, SYSTEM_ACCESS_CONTROL_DELETE_ROLE, SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER, SYSTEM_ACCESS_CONTROL_SAVE, SYSTEM_ACCESS_CONTROL_EDIT_TREE, SYSTEM_ACCESS_CONTROL_TOGGLE_TREE, SYSTEM_ACCESS_CONTROL_DELETE_TREE, SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE, SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE, SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE, SYSTEM_ACCESS_CONTROL_EXPORT } from '../constants/accessControl';
+
 import { accessControlEndpoints } from '../api/endpoints';
 import { cleanPayload } from '../utils/cleanPayload';
 import * as TreeUtils from './acl/aclTreeUtils';
@@ -40,14 +26,14 @@ import {
 
 export class AccessControlService {
   // OPTIMIZATION: Pre-built lookup maps for O(1) access instead of O(n) tree traversal
-  private functionCodeToNodeMap: Map<string, FunctionNodeDto> = new Map();
-  private urlToFunctionCodeMap: Map<string, string> = new Map();
+  private readonly functionCodeToNodeMap: Map<string, FunctionNodeDto> = new Map();
+  private readonly urlToFunctionCodeMap: Map<string, string> = new Map();
   // Cache cây FUNCTIONS đầy đủ (không lọc quyền) — nguồn duy nhất là BE API
   // (functions/tree, me/authorization), persist localStorage key FUNCTION để
   // F5 vẽ ngay, login/refresh ghi đè bản mới. Seed JSON chỉ làm mẫu.
   private cachedFunctionTree: FunctionNodeDto[] | null = null;
   private cachedRoles: RoleResponseDto[] | null = null;
-  private userGrantsCache: Map<string, string[]> = new Map();
+  private readonly userGrantsCache: Map<string, string[]> = new Map();
 
   private readTreeCache(): FunctionNodeDto[] | null {
     try {
@@ -73,11 +59,14 @@ export class AccessControlService {
       const roleClaim = (import.meta.env.VITE_OIDC_ROLE_CLAIM as string) || 'role';
       const nameClaim = (import.meta.env.VITE_OIDC_NAME_CLAIM as string) || 'name';
       const rawRole = profile[roleClaim] ?? profile.roles;
-      const roles: string[] = Array.isArray(rawRole)
-        ? rawRole.map(String)
-        : rawRole !== undefined && rawRole !== null
-          ? [String(rawRole)]
-          : [];
+      let roles: string[];
+      if (Array.isArray(rawRole)) {
+        roles = rawRole.map(String);
+      } else if (rawRole !== undefined && rawRole !== null) {
+        roles = [String(rawRole)];
+      } else {
+        roles = [];
+      }
       const name = String(profile[nameClaim] || profile.preferred_username || profile.nickname || profile.email || '');
       const email = String(profile.email || '');
       const sub = String(profile.sub || '').trim();
@@ -370,8 +359,7 @@ export class AccessControlService {
    * BE lỗi thì giữ list cũ (source 'cache'), không bao giờ throw để App boot
    * không vỡ.
    */
-  public async fetchMeAuthorization(userRoles?: string[] | string): Promise<MeAuthorizationResponseDto> {
-    void userRoles;
+  public async fetchMeAuthorization(): Promise<MeAuthorizationResponseDto> {
     const codes = await this.fetchMyPermissionCodes();
     if (codes !== null) {
       this.writePermissionList(codes);
@@ -948,7 +936,7 @@ export interface ExportedFile {
 function base64ToBlob(base64: string): Blob {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  for (let i = 0; i < binary.length; i++) bytes[i] = (binary.codePointAt(i) ?? 0);
   return new Blob([bytes], { type: XLSX_MIME });
 }
 

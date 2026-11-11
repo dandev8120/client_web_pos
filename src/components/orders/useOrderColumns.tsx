@@ -1,27 +1,46 @@
-import { copyToClipboard } from '../../utils/clipboard';
-import React, { useState } from 'react';
-import { Dropdown, MenuProps, Button, App } from 'antd';
 import {
-  EyeOutlined, DeleteOutlined, DownloadOutlined, MoreOutlined,
-  CopyOutlined, SyncOutlined, ReloadOutlined,
-  CheckCircleOutlined, FileExcelOutlined, PrinterOutlined, QrcodeOutlined
+CheckCircleOutlined,
+CopyOutlined,
+DeleteOutlined,DownloadOutlined,
+EyeOutlined,
+FileExcelOutlined,
+MoreOutlined,
+PrinterOutlined,QrcodeOutlined,
+ReloadOutlined,
+SyncOutlined
 } from '@ant-design/icons';
-import { DataType } from './orderTypes';
-import { StatusIndicator } from './StatusIndicator';
-import { formatOrderRowToText, parseDiscountCodesToLines, parsePaymentDetails } from './orderHelpers';
-import { message } from '../../services/toastMessage';
+import { App,Button,Dropdown,MenuProps } from 'antd';
+import React,{ useState } from 'react';
+import {
+SALES_ORDERS_TABLE_COL1,
+SALES_ORDERS_TABLE_COL10,
+SALES_ORDERS_TABLE_COL2,SALES_ORDERS_TABLE_COL3,
+SALES_ORDERS_TABLE_COL4,SALES_ORDERS_TABLE_COL5,SALES_ORDERS_TABLE_COL6,
+SALES_ORDERS_TABLE_COL7,SALES_ORDERS_TABLE_COL8,SALES_ORDERS_TABLE_COL9,
+SALES_ORDERS_TABLE_COPY,
+SALES_ORDERS_TABLE_DELETE,
+SALES_ORDERS_TABLE_DOWNLOAD_VAT,
+SALES_ORDERS_TABLE_EXPORT,
+SALES_ORDERS_TABLE_EXPORT_VAT,
+SALES_ORDERS_TABLE_PRINT,
+SALES_ORDERS_TABLE_SYNC_BILL,
+SALES_ORDERS_TABLE_SYNC_SAP,
+SALES_ORDERS_TABLE_VIEW,
+} from '../../constants/accessControl';
 import { orderService } from '../../services/orderService';
+import { message } from '../../services/toastMessage';
 import { openVatPortal } from '../../services/vatPortalService';
 import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
-import {
-  SALES_ORDERS_TABLE_VIEW, SALES_ORDERS_TABLE_DELETE, SALES_ORDERS_TABLE_EXPORT,
-  SALES_ORDERS_TABLE_PRINT, SALES_ORDERS_TABLE_SYNC_SAP, SALES_ORDERS_TABLE_SYNC_BILL,
-  SALES_ORDERS_TABLE_COPY, SALES_ORDERS_TABLE_DOWNLOAD_VAT, SALES_ORDERS_TABLE_EXPORT_VAT,
-  SALES_ORDERS_TABLE_COL1, SALES_ORDERS_TABLE_COL2, SALES_ORDERS_TABLE_COL3,
-  SALES_ORDERS_TABLE_COL4, SALES_ORDERS_TABLE_COL5, SALES_ORDERS_TABLE_COL6,
-  SALES_ORDERS_TABLE_COL7, SALES_ORDERS_TABLE_COL8, SALES_ORDERS_TABLE_COL9,
-  SALES_ORDERS_TABLE_COL10,
-} from '../../constants/accessControl';
+import { copyToClipboard } from '../../utils/clipboard';
+import { formatOrderRowToText,parseDiscountCodesToLines,parsePaymentDetails } from './orderHelpers';
+import { DataType } from './orderTypes';
+import { StatusIndicator } from './StatusIndicator';
+
+function transactionStatusClass(status: string): string {
+  if (status === 'SUCCESS') return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+  if (['CANCELED', 'CANCELLED', 'FAILED'].includes(status)) return 'bg-rose-50 text-rose-700 border border-rose-200';
+  return 'bg-amber-50 text-amber-700 border border-amber-200';
+}
 
 export interface UseOrderColumnsProps {
   page: number;
@@ -33,7 +52,6 @@ export interface UseOrderColumnsProps {
   setDownloadingVatKey: (key: string | null) => void;
   setPrintOrder: (order: DataType | null) => void;
   setIsPrintModalOpen: (open: boolean) => void;
-  setDataSource: React.Dispatch<React.SetStateAction<DataType[]>>;
   handleOpenDetail: (record: DataType) => void;
   modal: ReturnType<typeof App.useApp>['modal'];
   i18n: any;
@@ -49,7 +67,6 @@ interface OrderActionCellProps {
   setDownloadingVatKey: (key: string | null) => void;
   setPrintOrder: (order: DataType | null) => void;
   setIsPrintModalOpen: (open: boolean) => void;
-  setDataSource: React.Dispatch<React.SetStateAction<DataType[]>>;
   handleOpenDetail: (record: DataType) => void;
   modal: ReturnType<typeof App.useApp>['modal'];
   i18n: any;
@@ -64,7 +81,6 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
   setDownloadingVatKey,
   setPrintOrder,
   setIsPrintModalOpen,
-  setDataSource,
   handleOpenDetail,
   modal,
   i18n,
@@ -114,7 +130,7 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
         link.setAttribute('download', fileName);
         document.body.appendChild(link);
         link.click();
-        document.body.removeChild(link);
+        link.remove();
         window.URL.revokeObjectURL(url);
         message.success(i18n.t('otm_vat_downloaded', { id: record.id }));
       })
@@ -139,12 +155,10 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
         okType: 'danger',
         cancelText: i18n.t('cancel'),
         onOk() {
-          setDataSource(prev => prev.filter(item => item.key !== record.key));
           message.success(i18n.t('otm_deleted', { id: record.id }));
         }
       });
     } else if (key === 'sync_sap') {
-      setDataSource(prev => prev.map(item => item.key === record.key ? { ...item, sapStatus: 1 } : item));
       message.success(i18n.t('otm_sap_synced', { id: record.id }));
     } else if (key === 'sync_bill') {
       message.loading(i18n.t('otm_bill_syncing', { id: record.id }), 1);
@@ -183,7 +197,7 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
       link.setAttribute("download", `Order_Detail_${record.id}.csv`);
       document.body.appendChild(link);
       link.click();
-      document.body.removeChild(link);
+      link.remove();
       message.success(i18n.t('otm_csv_exported', { id: record.id }));
     }
   };
@@ -241,7 +255,7 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
 export const useOrderColumns = ({
   page, pageSize, ordersUiAccess, canPrintInvoice, canCancelOrder,
   downloadingVatKey, setDownloadingVatKey, setPrintOrder, setIsPrintModalOpen,
-  setDataSource, handleOpenDetail, modal, i18n, onPreviewVat
+  handleOpenDetail, modal, i18n, onPreviewVat
 }: UseOrderColumnsProps) => {
   return [
     {
@@ -284,16 +298,16 @@ export const useOrderColumns = ({
       searchable: true,
       resizable: false,
       render: (text: string, record: DataType) => (
-        <a 
+        <button type="button"    
           onClick={(e) => {
             e.preventDefault();
             handleOpenDetail(record);
           }}
-          className="font-mono font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer inline-block whitespace-nowrap"
+          className="native-action-inline font-mono font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer inline-block whitespace-nowrap"
           title={text}
         >
           {text}
-        </a>
+        </button>
       ),
     },
     {
@@ -315,24 +329,19 @@ export const useOrderColumns = ({
             {!hasInvoice ? (
               <span className="text-amber-600 font-medium text-xs bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 inline-block">{i18n.t('otc_not_issued')}</span>
             ) : (
-              <span
-                role="button"
-                tabIndex={0}
+              <button type="button"
+                
+                
                 onClick={(e) => {
                   e.stopPropagation();
                   onPreviewVat?.(record);
                 }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.stopPropagation();
-                    onPreviewVat?.(record);
-                  }
-                }}
-                className="text-xs font-mono bg-blue-50 text-blue-700 hover:bg-blue-100 hover:text-blue-900 px-1.5 py-0.5 rounded border border-blue-200 inline-block whitespace-nowrap cursor-pointer transition-colors shadow-xs"
+                
+                className="native-action-inline text-xs font-mono bg-blue-50 text-blue-700 hover:bg-blue-100 hover:text-blue-900 px-1.5 py-0.5 rounded border border-blue-200 inline-block whitespace-nowrap cursor-pointer transition-colors shadow-xs"
                 title={`${text} - Xem trước VAT PDF`}
               >
                 {text}
-              </span>
+              </button>
             )}
             {record.statusVAT !== undefined && record.statusVAT !== null && (
               <span className={`text-[10px] px-1.5 py-0.5 rounded-sm font-medium ${record.statusVAT ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
@@ -388,8 +397,7 @@ export const useOrderColumns = ({
               <div>
                 <span
                   className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                    transactionStatus === 'SUCCESS' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                    transactionStatus === 'CANCELED' || transactionStatus === 'CANCELLED' || transactionStatus === 'FAILED' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                    transactionStatusClass(transactionStatus)
                   }`}
                 >
                   {transactionStatus}
@@ -465,9 +473,7 @@ export const useOrderColumns = ({
       align: 'center' as const,
       resizable: true,
       render: (value: number, record: DataType) => {
-        const val = record.totalDiscount !== undefined && record.totalDiscount !== null
-          ? record.totalDiscount
-          : (record.lineDiscount ?? record.discount ?? 0);
+        const val = (record.totalDiscount ?? (record.lineDiscount ?? record.discount ?? 0));
         return (
           <span className="text-slate-700 text-xs font-medium font-mono">
             {val ? `${val.toLocaleString('vi-VN')} ₫` : '0 ₫'}
@@ -595,7 +601,6 @@ export const useOrderColumns = ({
           setDownloadingVatKey={setDownloadingVatKey}
           setPrintOrder={setPrintOrder}
           setIsPrintModalOpen={setIsPrintModalOpen}
-          setDataSource={setDataSource}
           handleOpenDetail={handleOpenDetail}
           modal={modal}
           i18n={i18n}

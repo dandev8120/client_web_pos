@@ -156,7 +156,7 @@ function buildToastOptions(
       ...(content !== undefined ? { description: content } : {}),
       ...(action ? { action } : {}),
       ...(args?.onClose ? { onDismiss: args.onClose } : {}),
-      ...(options || {}),
+      ...options,
     } satisfies GooeyToastOptions,
   };
 }

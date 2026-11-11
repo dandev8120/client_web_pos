@@ -203,7 +203,7 @@ export interface DataType {
   paymentInfo?: ParsedPaymentInfo; // Chi tiết thông tin thanh toán đã parse
   sku?: string; // Mã hàng hóa
   barcode?: string; // Mã barcode
-  sapStatus?: number | boolean | 'sync' | 'pending' | 'failed' | string; // 0/false (Chờ), 1/true (Đã đồng bộ)
+  sapStatus?: number | boolean | string; // 0/false (Chờ), 1/true (Đã đồng bộ)
   status?: 'pending' | 'completed' | 'cancelled' | null; // null -> Auto Hoàn thành
   statusVAT?: boolean; // Trạng thái VAT (True/False)
   rid?: string; // Mã yêu cầu cho VAT
@@ -408,7 +408,7 @@ export interface OrderDetailFull {
   employees: EmployeeInfo;
   history: HistoryInfo;
   receiptVoucher: ReceiptVoucherInfo;
-  rawJsonb?: BackendFullDetailJson | any;
+  rawJsonb?: any;
   lastError: string;
 }
 

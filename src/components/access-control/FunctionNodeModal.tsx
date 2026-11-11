@@ -17,6 +17,33 @@ interface FunctionNodeModalProps {
   onSubmit: (data: FunctionNodeFormData) => void;
 }
 
+function buildFunctionFormValues(editingNode: FunctionNodeDto | null, parentNode: FunctionNodeDto | null) {
+  return editingNode ? {
+    functionCode: editingNode.functionCode,
+    titleVi: editingNode.titleName?.vi || editingNode.functionCode,
+    titleEn: editingNode.titleName?.en || editingNode.functionCode,
+    type: editingNode.type || 'ACTION',
+    parentId: editingNode.parentId ?? null,
+    url: editingNode.url || '',
+    icon: editingNode.icon || '',
+    sortOrder: editingNode.sortOrder ?? 1,
+    status: editingNode.status ?? 1,
+  } : {
+    type: parentNode ? accessControlService.getSuggestedChildType(parentNode.type) : 'MODULE',
+    functionCode: parentNode ? `${parentNode.functionCode}_` : '',
+    parentId: parentNode?.id ?? null,
+    sortOrder: accessControlService.getNextChildSortOrder(parentNode?.id ?? null),
+    status: 1,
+  };
+}
+
+function FunctionFormTitle({ editingNode, parentNode }: Readonly<Pick<FunctionNodeModalProps, 'editingNode' | 'parentNode'>>) {
+  const { t } = useTranslation();
+  if (editingNode) return t('access_control_function_edit_modal_title', { code: editingNode.functionCode });
+  if (parentNode) return t('access_control_function_add_child_title', { code: parentNode.functionCode });
+  return t('access_control_function_add_modal_title');
+}
+
 export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
   open,
   editingNode,
@@ -38,7 +65,7 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
         title: `${getLocalizedFunctionTitle(node, language)} (${node.functionCode})`,
         value: node.id,
         key: node.id,
-        disabled: editingNode && node.id === editingNode.id,
+        disabled: node.id === editingNode?.id,
         children: node.children ? buildTreeSelectData(node.children) : undefined,
       }));
     };
@@ -47,60 +74,17 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
 
   // Form population handled exclusively by afterOpenChange for reliability
   const handleAfterOpenChange = (isOpen: boolean) => {
-    if (isOpen) {
-      if (editingNode) {
-        form.setFieldsValue({
-          functionCode: editingNode.functionCode,
-          titleVi: editingNode.titleName?.vi || editingNode.functionCode,
-          titleEn: editingNode.titleName?.en || editingNode.functionCode,
-          type: editingNode.type || 'ACTION',
-          parentId: editingNode.parentId ?? null,
-          url: editingNode.url || '',
-          icon: editingNode.icon || '',
-          sortOrder: editingNode.sortOrder ?? 1,
-          status: editingNode.status ?? 1,
-        });
-      } else {
-        form.resetFields();
-        const suggestedType = parentNode
-          ? accessControlService.getSuggestedChildType(parentNode.type)
-          : 'MODULE';
-        const suggestedCode = parentNode ? `${parentNode.functionCode}_` : '';
-        const parentId = parentNode ? parentNode.id : null;
-        form.setFieldsValue({
-          functionCode: suggestedCode,
-          type: suggestedType,
-          parentId,
-          sortOrder: accessControlService.getNextChildSortOrder(parentId),
-          status: 1,
-        });
-      }
-    }
+    if (!isOpen) return;
+    if (!editingNode) form.resetFields();
+    form.setFieldsValue(buildFunctionFormValues(editingNode, parentNode));
   };
 
   // Build a unique key to force Form re-mount when switching between nodes/parents
-  const formKey = editingNode
-    ? `edit-${editingNode.id}`
-    : `new-${parentNode ? `child-${parentNode.id}` : 'root'}`;
+  const parentKey = parentNode ? `child-${parentNode.id}` : 'root';
+  const formKey = editingNode ? `edit-${editingNode.id}` : `new-${parentKey}`;
 
   // initialValues for first render after key change
-  const initialValues = editingNode ? {
-    functionCode: editingNode.functionCode,
-    titleVi: editingNode.titleName?.vi || editingNode.functionCode,
-    titleEn: editingNode.titleName?.en || editingNode.functionCode,
-    type: editingNode.type || 'ACTION',
-    parentId: editingNode.parentId ?? null,
-    url: editingNode.url || '',
-    icon: editingNode.icon || '',
-    sortOrder: editingNode.sortOrder ?? 1,
-    status: editingNode.status ?? 1,
-  } : {
-    type: parentNode ? accessControlService.getSuggestedChildType(parentNode.type) : 'MODULE',
-    functionCode: parentNode ? `${parentNode.functionCode}_` : '',
-    parentId: parentNode ? parentNode.id : null,
-    sortOrder: accessControlService.getNextChildSortOrder(parentNode ? parentNode.id : null),
-    status: 1,
-  };
+  const initialValues = buildFunctionFormValues(editingNode, parentNode);
 
   const handleOk = () => {
     form.validateFields().then(values => {
@@ -117,7 +101,7 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
           </div>
           <div>
             <div className="font-bold text-slate-800 text-sm sm:text-base">
-              {isEditing ? t('access_control_function_edit_modal_title', { code: editingNode?.functionCode }) : (parentNode ? t('access_control_function_add_child_title', { code: parentNode.functionCode }) : t('access_control_function_add_modal_title'))}
+              <FunctionFormTitle editingNode={editingNode} parentNode={parentNode} />
             </div>
             <div className="text-xs text-slate-500 font-normal">
               {isEditing ? t('access_control_function_edit_subtitle') : t('access_control_function_add_modal_subtitle')}
@@ -149,7 +133,7 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
               rules={[
                 { required: true, message: t('access_control_function_code_required') },
                 {
-                  pattern: /^[A-Za-z0-9_]+$/,
+                  pattern: /^\w+$/,
                   message: t('access_control_function_code_pattern'),
                 },
               ]}

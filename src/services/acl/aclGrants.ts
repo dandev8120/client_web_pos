@@ -20,7 +20,14 @@ export function deriveCodesFromRoles(
   roleMap: Record<string, string[]>,
   userRoles?: string[] | string
 ): string[] {
-  const roleCodes = Array.isArray(userRoles) ? userRoles : userRoles ? [userRoles] : [];
+  let roleCodes: string[];
+  if (Array.isArray(userRoles)) {
+    roleCodes = userRoles;
+  } else if (userRoles) {
+    roleCodes = [userRoles];
+  } else {
+    roleCodes = [];
+  }
   const functionCodes = new Set<string>();
   roleCodes.forEach(roleCode => {
     const grants = roleMap[roleCode] || roleMap[String(roleCode).trim()];

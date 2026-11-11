@@ -9,7 +9,7 @@ import { SYSTEM_VAT_CONFIG_VIEW, SYSTEM_VAT_CONFIG_SAVE } from '../constants/acc
  */
 export class VatService {
   private static instance: VatService;
-  private issuedInvoices: Map<string, any>;
+  private readonly issuedInvoices: Map<string, any>;
 
   private constructor() {
     this.issuedInvoices = new Map<string, any>();
@@ -44,7 +44,7 @@ export class VatService {
     if (!result.success || !json || json.success === false) {
       throw new Error(json?.message || result.message || 'Không tải được cấu hình VAT từ máy chủ.');
     }
-    const payload = json.data !== undefined && json.data !== null ? json.data : json;
+    const payload = (json.data ?? json);
     return VatInvoiceMapper.toFormConfigDto(payload);
   }
 
@@ -59,7 +59,7 @@ export class VatService {
     if (!result.success || !json || json.success === false) {
       throw new Error(json?.message || result.message || 'Không lưu được cấu hình VAT lên máy chủ.');
     }
-    const payload = json.data !== undefined && json.data !== null ? json.data : json;
+    const payload = (json.data ?? json);
     return VatInvoiceMapper.toFormConfigDto(payload);
   }
 
@@ -114,7 +114,7 @@ export class VatService {
    * Get issued invoice data by key.
    * Tạm giữ logic local cho flow xuất hóa đơn (BE issuance ráp sau).
    */
-  public getIssuedInvoice(oid: string, sid: string, rid: string): any | null {
+  public getIssuedInvoice(oid: string, sid: string, rid: string): any {
     const key = `${oid}_${sid}_${rid}`;
     return this.issuedInvoices.get(key) || null;
   }

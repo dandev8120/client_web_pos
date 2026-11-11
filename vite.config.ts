@@ -1,8 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import path from 'path';
-import fs from 'fs';
+import path from "node:path";
+import fs from "node:fs";
 import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
@@ -40,12 +40,12 @@ export default defineConfig(({ mode }) => {
       name: 'html-transform',
       transformIndexHtml(html: string) {
         return html
-          .replace(/%META_TITLE%/g, metadata.title || env.VITE_APP_TITLE || 'POS CENTER')
-          .replace(/%META_DESCRIPTION%/g, metadata.description || env.VITE_APP_DESCRIPTION || '')
-          .replace(/%META_KEYWORDS%/g, metadata.seoKeywords?.join(', ') || env.VITE_APP_KEYWORDS || '')
-          .replace(/%META_AUTHOR%/g, env.VITE_APP_AUTHOR || "Biti's Retail Systems Division")
-          .replace(/%META_ICON_TYPE%/g, metadata.logoUrl ? 'image/x-icon' : 'image/svg+xml')
-          .replace(/%META_ICON_HREF%/g, metadata.logoUrl || '/favicon.svg');
+          .replaceAll("%META_TITLE%", metadata.title || env.VITE_APP_TITLE || 'POS CENTER')
+          .replaceAll("%META_DESCRIPTION%", metadata.description || env.VITE_APP_DESCRIPTION || '')
+          .replaceAll("%META_KEYWORDS%", metadata.seoKeywords?.join(', ') || env.VITE_APP_KEYWORDS || '')
+          .replaceAll("%META_AUTHOR%", env.VITE_APP_AUTHOR || "Biti's Retail Systems Division")
+          .replaceAll("%META_ICON_TYPE%", metadata.logoUrl ? 'image/x-icon' : 'image/svg+xml')
+          .replaceAll("%META_ICON_HREF%", metadata.logoUrl || '/favicon.svg');
       }
     };
   };
@@ -100,6 +100,7 @@ export default defineConfig(({ mode }) => {
       dedupe: ['react', 'react-dom'],
     },
     optimizeDeps: {
+      entries: ['index.html', 'vat.html'],
       include: [
         'react',
         'react-dom',
@@ -113,19 +114,13 @@ export default defineConfig(({ mode }) => {
         'react-i18next',
         'dayjs',
         'lucide-react',
-        'highcharts',
-        'highcharts-react-official',
         'axios',
-        'motion',
-        '@dnd-kit/core',
-        '@dnd-kit/sortable',
-        '@dnd-kit/utilities'
       ],
     },
     server: {
       hmr: hmrEnabled,
       ws: hmrEnabled ? undefined : false,
-      watch: {},
+      watch: { ignored: ['**/obj/**', '**/bin/**', '**/.scannerwork/**', '**/.sonarqube/**'] },
     },
   };
 });

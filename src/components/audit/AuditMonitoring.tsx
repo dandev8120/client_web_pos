@@ -1,3 +1,6 @@
+import { parsePrometheus, type Metric } from '../../utils/prometheus';
+import { scalarText } from '../../utils/text';
+import type { ApiResponse } from '../../api/response';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Card, Col, Collapse, Descriptions, Empty, Row, Segmented, Select, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
 import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
@@ -12,29 +15,19 @@ import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { healthEndpoints, HealthCheckResult } from '../../api/endpoints';
 
+const HEALTH_STATUS_COLORS = new Map<unknown, '#22c55e' | '#f59e0b'>([
+  ['healthy', '#22c55e'],
+  ['degraded', '#f59e0b']
+]);
+
+
 const { Text, Paragraph } = Typography;
 type HealthScope = 'all' | 'live' | 'ready';
 type RefreshSeconds = 10 | 15 | 30 | 60;
-type Metric = { name: string; labels: Record<string, string>; value: number };
 type Snapshot = { at: number; metrics: Metric[] };
 
 const statusColor = (status?: string) => ({ healthy: 'green', degraded: 'orange', unhealthy: 'red' }[status?.toLowerCase() ?? ''] ?? 'default');
 
-function parsePrometheus(text: string): Metric[] {
-  const metrics: Metric[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    if (!line || line.startsWith('#')) continue;
-    const match = line.match(/^([\w:]+)(?:\{(.*)\})?\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?|NaN|\+Inf|-Inf)(?:\s+\d+)?$/i);
-    if (!match) continue;
-    const labels: Record<string, string> = {};
-    for (const label of match[2]?.matchAll(/([\w:]+)="((?:\\.|[^"])*)"/g) ?? []) {
-      labels[label[1]] = label[2].replace(/\\([\\"n])/g, (_, char: string) => char === 'n' ? '\n' : char);
-    }
-    const value = Number(match[3]);
-    if (Number.isFinite(value)) metrics.push({ name: match[1], labels, value });
-  }
-  return metrics;
-}
 
 const total = (metrics: Metric[], name: string) => metrics.filter(m => m.name === name).reduce((sum, m) => sum + m.value, 0);
 const quantile = (metrics: Metric[], prefix: string, q: number) => {
@@ -52,7 +45,7 @@ const quantile = (metrics: Metric[], prefix: string, q: number) => {
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(0)} MB`;
 const durationMs = (duration?: string) => {
   if (!duration) return 0;
-  const match = duration.match(/^(?:(\d+)\.)?(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?$/);
+  const match = /^(?:(\d+)\.)?(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?$/.exec(duration);
   if (!match) return Number(duration) || 0;
   const [, days = '0', hours, minutes, seconds, fraction = '0'] = match;
   return (((Number(days) * 24 + Number(hours)) * 60 + Number(minutes)) * 60 + Number(seconds) + Number(`0.${fraction}`)) * 1000;
@@ -68,9 +61,9 @@ const chartBase: Highcharts.Options = {
 };
 
 const csvCell = (value: unknown) => {
-  const text = value == null ? '' : typeof value === 'string' ? value : typeof value === 'object' ? JSON.stringify(value) : String(value);
-  const safe = /^[\s]*[=+@\-]/.test(text) && Number.isNaN(Number(text)) ? `'${text}` : text;
-  return `"${safe.replace(/"/g, '""')}"`;
+  const text = value !== null && typeof value === 'object' ? JSON.stringify(value) : scalarText(value);
+  const safe = /^\s*[=+@-]/.test(text) && Number.isNaN(Number(text)) ? `'${text}` : text;
+  return `"${safe.replaceAll("\"", '""')}"`;
 };
 
 const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
@@ -87,7 +80,14 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setLoading(true);
-    const healthRequest = scope === 'live' ? healthEndpoints.getLive() : scope === 'ready' ? healthEndpoints.getReady() : healthEndpoints.getSummary();
+    let healthRequest: Promise<ApiResponse<HealthCheckResult>>;
+    if (scope === 'live') {
+      healthRequest = healthEndpoints.getLive();
+    } else if (scope === 'ready') {
+      healthRequest = healthEndpoints.getReady();
+    } else {
+      healthRequest = healthEndpoints.getSummary();
+    }
     try {
       const [healthResult, metricsResult] = await Promise.all([healthRequest, healthEndpoints.getMetrics()]);
       const result = healthResult.data as HealthCheckResult & { data?: HealthCheckResult };
@@ -131,7 +131,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
   const activeRequests = total(allMetrics, 'http_server_active_requests');
   const exceptionTotal = total(allMetrics, 'dotnet_exceptions_total');
   const allocatedBytes = total(allMetrics, 'dotnet_gc_heap_total_allocated_bytes_total');
-  const gcPauseMs = total(allMetrics, 'dotnet_gc_pause_time_seconds_total') * 1000;
+  
   const queuedRequests = total(allMetrics, 'kestrel_queued_requests');
   const activeConnections = total(allMetrics, 'kestrel_active_connections');
   const rateLimited = total(allMetrics, 'aspnetcore_rate_limiting_requests_total');
@@ -198,7 +198,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
     xAxis: { categories: entries.map(entry => entry.name), title: { text: undefined } },
     yAxis: { title: { text: 'Milliseconds' }, min: 0 },
     legend: { enabled: false },
-    series: [{ type: 'bar', name: 'Duration (ms)', data: entries.map(entry => ({ y: durationMs(entry.duration), color: entry.status?.toLowerCase() === 'healthy' ? '#22c55e' : entry.status?.toLowerCase() === 'degraded' ? '#f59e0b' : '#ef4444' })) }],
+    series: [{ type: 'bar', name: 'Duration (ms)', data: entries.map(entry => ({ y: durationMs(entry.duration), color: (HEALTH_STATUS_COLORS.get(entry.status?.toLowerCase()) ?? '#ef4444') })) }],
   }), [entries]);
 
   const previousExceptions = previous?.metrics.filter(metric => metric.name === 'dotnet_exceptions_total') ?? [];
@@ -232,7 +232,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
     legend: { enabled: false },
     tooltip: { pointFormat: '<b>{point.name}</b><br/>Duration: {point.value:.0f} ms<br/>Status: {point.statusLabel}' },
     plotOptions: { treemap: { layoutAlgorithm: 'squarified', dataLabels: { enabled: true, format: '<b>{point.name}</b><br/>{point.value:.0f} ms', style: { textOutline: 'none', fontSize: '12px' } }, borderRadius: 8, borderWidth: 3, borderColor: '#fff' } },
-    series: [{ type: 'treemap', name: 'Dependencies', data: entries.map(entry => ({ name: entry.name, value: Math.max(1, durationMs(entry.duration)), color: entry.status?.toLowerCase() === 'healthy' ? '#22c55e' : entry.status?.toLowerCase() === 'degraded' ? '#f59e0b' : '#ef4444', statusLabel: entry.status || 'Unknown' })) }],
+    series: [{ type: 'treemap', name: 'Dependencies', data: entries.map(entry => ({ name: entry.name, value: Math.max(1, durationMs(entry.duration)), color: (HEALTH_STATUS_COLORS.get(entry.status?.toLowerCase()) ?? '#ef4444'), statusLabel: entry.status || 'Unknown' })) }],
   }), [entries]);
 
   const errorHeatmapOptions = useMemo<Highcharts.Options>(() => {
@@ -300,11 +300,13 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
     exceptionRows.forEach(row => rows.push([
       'Exception', latest ? dayjs(latest.at).toISOString() : '', row.type, row.count, 'total occurrences', '', `New since previous sample: ${row.recent}. ${row.description}`, '',
     ]));
-    rows.push(['Summary', latest ? dayjs(latest.at).toISOString() : '', 'CPU', cpuPercent, '%', '', '', '']);
-    rows.push(['Summary', latest ? dayjs(latest.at).toISOString() : '', 'Working memory', memoryBytes, 'bytes', '', '', '']);
-    rows.push(['Summary', latest ? dayjs(latest.at).toISOString() : '', 'Requests since previous sample', requestDelta, 'requests', '', '', '']);
-    rows.push(['Summary', latest ? dayjs(latest.at).toISOString() : '', 'P95 latency', p95LatencyMs, 'ms', '', '', '']);
-    rows.push(['Summary', latest ? dayjs(latest.at).toISOString() : '', 'Health status', health?.status || 'unknown', '', '', '', '']);
+    rows.push(
+['Summary', latest ? dayjs(latest.at).toISOString() : '', 'CPU', cpuPercent, '%', '', '', ''],
+['Summary', latest ? dayjs(latest.at).toISOString() : '', 'Working memory', memoryBytes, 'bytes', '', '', ''],
+['Summary', latest ? dayjs(latest.at).toISOString() : '', 'Requests since previous sample', requestDelta, 'requests', '', '', ''],
+['Summary', latest ? dayjs(latest.at).toISOString() : '', 'P95 latency', p95LatencyMs, 'ms', '', '', ''],
+['Summary', latest ? dayjs(latest.at).toISOString() : '', 'Health status', health?.status || 'unknown', '', '', '', '']
+);
 
     const csv = [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
@@ -421,7 +423,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
         </Col>
       </Row>
 
-      <Collapse items={[{ key: 'raw', label: 'Dữ liệu kỹ thuật (Prometheus) · chỉ dành cho kiểm tra sâu', children: <><Paragraph type="secondary">Metric tên lạ là mã nội bộ phục vụ giám sát. Ví dụ TLS handshake bị hủy nghĩa là kết nối HTTPS chưa hoàn tất; thường do client đóng kết nối sớm.</Paragraph><pre className="max-h-[50vh] overflow-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-100">{latest?.metrics.map(metric => `${metric.name}{${Object.entries(metric.labels).map(([key, value]) => `${key}="${value}"`).join(',')}} ${metric.value}`).join('\n') || 'Chưa có dữ liệu metrics.'}</pre></> }]} />
+      <Collapse items={[{ key: 'raw', label: 'Dữ liệu kỹ thuật (Prometheus) · chỉ dành cho kiểm tra sâu', children: <><Paragraph type="secondary">Metric tên lạ là mã nội bộ phục vụ giám sát. Ví dụ TLS handshake bị hủy nghĩa là kết nối HTTPS chưa hoàn tất; thường do client đóng kết nối sớm.</Paragraph><pre className="max-h-[50vh] overflow-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-100">{latest?.metrics.map(metric => `${metric.name}{${Object.entries(metric.labels).map(([key, value]) => "".concat(key, "=\"").concat(value, "\"")).join(',')}} ${metric.value}`).join('\n') || 'Chưa có dữ liệu metrics.'}</pre></> }]} />
     </div>
   );
 };

@@ -36,11 +36,10 @@ export class AuditService {
   private syncing: Promise<AuditSyncResult> | null = null;
   private lastPushError: string | undefined;
   /** Giữ bản RAM khi ghi IDB lỗi; lần đồng bộ sau thử lưu lại. */
-  private inflightLogs = new Map<string, AuditLog>();
+  private readonly inflightLogs = new Map<string, AuditLog>();
 
   private open(): Promise<IDBPDatabase> {
-    if (!this.db) {
-      this.db = openDB(DB_NAME, 2, {
+    this.db ??= openDB(DB_NAME, 2, {
         upgrade(db, _oldVersion, _newVersion, transaction) {
           const store = db.objectStoreNames.contains(STORE)
             ? transaction.objectStore(STORE)
@@ -73,7 +72,7 @@ export class AuditService {
         }
         return db;
       }).catch(error => { this.db = null; throw error; });
-    }
+
     return this.db;
   }
 

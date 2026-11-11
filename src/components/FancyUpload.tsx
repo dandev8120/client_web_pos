@@ -30,11 +30,11 @@ interface FancyUploadProps {
   maxCount?: number;
 }
 
-const FancyUpload: React.FC<FancyUploadProps> = ({ 
-  multiple = false, 
-  value = [], 
+const FancyUpload: React.FC<FancyUploadProps> = ({
+  multiple = false,
+  value = [],
   onChange,
-  maxCount = 999 
+  maxCount = 999
 }) => {
   const { modal } = App.useApp();
   const [fileList, setFileList] = useState<FileItem[]>(value);
@@ -94,10 +94,6 @@ const FancyUpload: React.FC<FancyUploadProps> = ({
 
   const previewFile = (file: FileItem) => {
     if (file.url) {
-      const isImage = file.name.match(/\.(jpg|jpeg|png|gif|svg|webp)$/i);
-      const isPdf = file.name.match(/\.pdf$/i);
-      const isText = file.name.match(/\.(txt|md|js|ts|json|html|css|csv)$/i);
-      const isOffice = file.name.match(/\.(doc|docx|xls|xlsx|ppt|pptx)$/i);
 
       modal.info({
         title: file.name,
@@ -107,39 +103,7 @@ const FancyUpload: React.FC<FancyUploadProps> = ({
         footer: null,
         content: (
           <div style={{ textAlign: 'center', marginTop: 16 }}>
-            {isImage ? (
-              <img src={file.url} alt={file.name} style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} />
-            ) : isPdf ? (
-                <iframe src={`${file.url}#toolbar=0`} sandbox="" style={{ width: '100%', height: '70vh', border: 'none' }} title={file.name} />
-            ) : isOffice ? (
-              <div style={{ padding: 40, background: '#f5f5f5', borderRadius: 8 }}>
-                <FileOutlined style={{ fontSize: 64, color: '#1677ff' }} />
-                <Title level={4} style={{ marginTop: 16 }}>{file.name}</Title>
-                <Text type="secondary">This is an Office document. Browsers cannot preview these directly without a dedicated viewer.</Text>
-                <div style={{ marginTop: 24 }}>
-                   <Space>
-                    <Button type="primary" onClick={() => window.open(file.url, '_blank', 'noopener')}>Download to View</Button>
-                    <Button onClick={() => window.open(`https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(file.url || '')}`)}>View via Office Online</Button>
-                   </Space>
-                </div>
-              </div>
-            ) : isText ? (
-               <div style={{ textAlign: 'left', padding: 16, background: '#f5f5f5', borderRadius: 8, maxHeight: '70vh', overflow: 'auto', whiteSpace: 'pre-wrap', fontFamily: 'monospace' }}>
-                  {/* In a real app we might fetch the content, here we just show the name as dummy */}
-                  <Title level={5}>Content Preview:</Title>
-                  <Divider />
-                  <Text>Showing preview for {file.name}. Actual content would be loaded here.</Text>
-               </div>
-            ) : (
-              <div style={{ padding: 40, background: '#f5f5f5', borderRadius: 8 }}>
-                <FileOutlined style={{ fontSize: 64, color: '#999' }} />
-                <Title level={4} style={{ marginTop: 16 }}>{file.name}</Title>
-                <Text type="secondary">Preview not available for this file type.</Text>
-                <div style={{ marginTop: 24 }}>
-                  <Button type="primary" onClick={() => window.open(file.url, '_blank', 'noopener')}>Download File</Button>
-                </div>
-              </div>
-            )}
+            {<FilePreview file={file} />}
           </div>
         )
       });
@@ -174,7 +138,7 @@ const FancyUpload: React.FC<FancyUploadProps> = ({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
             >
-              <Card 
+              <Card
                 title={<Space><FileOutlined /> {t('selected_files')} ({fileList.length})</Space>}
                 size="small"
                 variant="borderless"
@@ -193,7 +157,7 @@ const FancyUpload: React.FC<FancyUploadProps> = ({
                     >
                       <List.Item.Meta
                         avatar={
-                          item.name.match(/\.(jpg|jpeg|png|gif|svg|webp)$/i) ? (
+                          /\.(jpg|jpeg|png|gif|svg|webp)$/i.exec(item.name) ? (
                             <Image src={item.url} width={40} height={40} style={{ objectFit: 'cover', borderRadius: 4 }} preview={false} />
                           ) : (
                             <Avatar shape="square" icon={<FileOutlined />} />
@@ -213,5 +177,40 @@ const FancyUpload: React.FC<FancyUploadProps> = ({
     </div>
   );
 };
+
+function FilePreview({ file }: Readonly<{ file: FileItem }>) {
+  const isImage = /\.(jpg|jpeg|png|gif|svg|webp)$/i.exec(file.name);
+  const isPdf = /\.pdf$/i.exec(file.name);
+  const isText = /\.(txt|md|js|ts|json|html|css|csv)$/i.exec(file.name);
+  const isOffice = /\.(doc|docx|xls|xlsx|ppt|pptx)$/i.exec(file.name);
+
+  if (isImage) return (<img src={file.url} alt={file.name} style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} />);
+  if (isPdf) return (<iframe src={`${file.url}#toolbar=0`} sandbox="" style={{ width: '100%', height: '70vh', border: 'none' }} title={file.name} />);
+  if (isOffice) return (<div style={{ padding: 40, background: '#f5f5f5', borderRadius: 8 }}>
+    <FileOutlined style={{ fontSize: 64, color: '#1677ff' }} />
+    <Title level={4} style={{ marginTop: 16 }}>{file.name}</Title>
+    <Text type="secondary">This is an Office document. Browsers cannot preview these directly without a dedicated viewer.</Text>
+    <div style={{ marginTop: 24 }}>
+      <Space>
+        <Button type="primary" onClick={() => window.open(file.url, '_blank', 'noopener')}>Download to View</Button>
+        <Button onClick={() => window.open(`https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(file.url || '')}`)}>View via Office Online</Button>
+      </Space>
+    </div>
+  </div>);
+  if (isText) return (<div style={{ textAlign: 'left', padding: 16, background: '#f5f5f5', borderRadius: 8, maxHeight: '70vh', overflow: 'auto', whiteSpace: 'pre-wrap', fontFamily: 'monospace' }}>
+    {/* In a real app we might fetch the content, here we just show the name as dummy */}
+    <Title level={5}>Content Preview:</Title>
+    <Divider />
+    <Text>Showing preview for {file.name}. Actual content would be loaded here.</Text>
+  </div>);
+  return (<div style={{ padding: 40, background: '#f5f5f5', borderRadius: 8 }}>
+    <FileOutlined style={{ fontSize: 64, color: '#999' }} />
+    <Title level={4} style={{ marginTop: 16 }}>{file.name}</Title>
+    <Text type="secondary">Preview not available for this file type.</Text>
+    <div style={{ marginTop: 24 }}>
+      <Button type="primary" onClick={() => window.open(file.url, '_blank', 'noopener')}>Download File</Button>
+    </div>
+  </div>);
+}
 
 export default FancyUpload;

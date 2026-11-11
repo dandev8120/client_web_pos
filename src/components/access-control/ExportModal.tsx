@@ -6,6 +6,12 @@ import { DownloadOutlined, CopyOutlined, ExportOutlined, CheckOutlined } from '@
 import { message } from '../../services/toastMessage';
 import { FunctionNodeDto, RoleResponseDto } from '../../dtos/AccessControlDto';
 
+const EXPORT_FILE_NAMES = new Map<unknown, 'functionTree.json' | 'roleFunctionCodes.json'>([
+  ['tree', 'functionTree.json'],
+  ['roles', 'roleFunctionCodes.json']
+]);
+
+
 const { Text } = Typography;
 
 interface ExportModalProps {
@@ -64,11 +70,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const handleDownload = () => {
     const content = getCurrentContent();
     const filename =
-      activeTab === 'tree'
-        ? 'functionTree.json'
-        : activeTab === 'roles'
-        ? 'roleFunctionCodes.json'
-        : `access-control-export-${new Date().toISOString().slice(0, 10)}.json`;
+      (EXPORT_FILE_NAMES.get(activeTab) ?? `access-control-export-${new Date().toISOString().slice(0, 10)}.json`);
 
     const blob = new Blob([content], { type: 'application/json;charset=utf-8;' });
     const url = URL.createObjectURL(blob);

@@ -15,7 +15,6 @@ import {
 
 interface AccessControlStatsOverviewProps {
   stats: AccessControlStats;
-  onSelectRole?: (roleCode: string) => void;
 }
 
 // 1. Radial Gauge for Role Coverage Rate
@@ -36,7 +35,7 @@ const RoleCoverageRadialGauge: React.FC<{ grantedRate: number; isOwner: boolean 
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="transform -rotate-90">
+      <svg aria-hidden="true" width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="transform -rotate-90">
         <defs>
           <linearGradient id="permRateGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor={isOwner ? '#f59e0b' : '#3b82f6'} />

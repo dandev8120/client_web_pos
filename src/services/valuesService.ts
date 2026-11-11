@@ -1,3 +1,4 @@
+import { scalarText } from '../utils/text';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 import { valuesEndpoints } from '../api/endpoints';
 
@@ -30,7 +31,7 @@ export interface ValuesNhanVien {
 type RawRecord = Record<string, unknown>;
 
 function textValue(value: unknown) {
-  return value === undefined || value === null ? '' : String(value).trim();
+  return scalarText(value).trim();
 }
 
 function isRecord(value: unknown): value is RawRecord {
@@ -59,11 +60,14 @@ function normalizeNhanVien(raw: unknown): ValuesNhanVien | null {
 }
 
 function normalizeList<T>(data: unknown, normalize: (raw: unknown) => T | null, sortKey: (item: T) => string): T[] {
-  const source = Array.isArray(data)
-    ? data
-    : isRecord(data) && Array.isArray(data.data)
-      ? data.data
-      : [];
+  let source: any[];
+  if (Array.isArray(data)) {
+    source = data;
+  } else if (isRecord(data) && Array.isArray(data.data)) {
+    source = data.data;
+  } else {
+    source = [];
+  }
   const seen = new Set<string>();
   const list = source
     .map(normalize)

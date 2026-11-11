@@ -58,7 +58,7 @@ export class ProductService {
     const result = await stockEndpoints.getStock({ maSites: maSite, maKho, maHH, maBC, forceRefresh });
     const json: any = result.data ?? null;
     if (!result.success) throw toApiResponseError(result);
-    const payload = json?.data !== undefined && json?.data !== null ? json.data : json;
+    const payload = json?.data ?? json;
     const raw = Array.isArray(payload) ? payload[0] : payload;
     if (!raw || typeof raw !== 'object') return null;
     return mapStockItem(raw, `${maSite}|${maKho}|${maHH}|${maBC}`);

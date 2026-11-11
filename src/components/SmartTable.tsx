@@ -175,7 +175,7 @@ const toSearchableParts = (value: unknown, visited = new WeakSet<object>()): str
     return Object.values(value as Record<string, unknown>).flatMap(item => toSearchableParts(item, visited));
   }
 
-  return [String(value)];
+  return [];
 };
 
 export interface SmartTableProps<T> extends TableProps<T> {
@@ -191,7 +191,7 @@ export interface SmartTableProps<T> extends TableProps<T> {
   onBatchExport?: (keys: React.Key[], format: 'csv' | 'excel' | 'pdf') => void;
 }
 
-function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: SmartTableProps<T>) {
+function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Readonly<SmartTableProps<T>>) {
   const { 
     columns: initialColumns, 
     extraActions, 
@@ -345,7 +345,7 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Sm
     
     if (active.id !== over.id) {
        // Check if it's a column or row drag
-       const activeCol = columnData.find(c => c.key === active.id);
+       const activeCol = columnData.some(c => c.key === active.id);
        if (activeCol) {
           // Column dragging
           setColumnLayout((prev) => {
@@ -372,7 +372,7 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Sm
 
   const getColumnSearchProps = (column: SmartTableColumn<T>) => {
     const dataIndex = column.dataIndex;
-    const title = String(column.title ?? '');
+    const title = toSearchableParts(column.title).join(' ');
     const searchCache = immutableRows ? new WeakMap<T, string>() : undefined;
 
     return {
@@ -395,7 +395,7 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Sm
             >
               {t('search')}
             </Button>
-            <Button onClick={() => clearFilters && clearFilters()} size="small" style={{ width: 90 }}>
+            <Button onClick={() => clearFilters?.()} size="small" style={{ width: 90 }}>
               {t('reset')}
             </Button>
             <Button
@@ -499,7 +499,10 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Sm
     : restProps.expandable;
 
   const isVirtual = Boolean(restProps.virtual);
-  const effectiveSticky = isVirtual ? false : restProps.sticky;
+  const effectiveSticky = useMemo(() => {
+    if (isVirtual || !restProps.sticky) return false;
+    return { offsetHeader: 64, ...(typeof restProps.sticky === 'object' ? restProps.sticky : {}) };
+  }, [isVirtual, restProps.sticky]);
   const effectiveExpandable = tableExpandable;
 
   const tableComponents = useMemo(() => ({

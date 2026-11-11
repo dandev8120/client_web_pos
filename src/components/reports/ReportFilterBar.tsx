@@ -1,3 +1,5 @@
+import { renderReportBranchOption, renderReportProductOption, renderReportBarcodeOption } from '../CatalogOptionContent';
+import { isEmailAddress } from '../../utils/text';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Form, Row, Col, Select, DatePicker, InputNumber, Button } from 'antd';
 import type { FormInstance } from 'antd';
@@ -71,7 +73,6 @@ function filterBySearchText(input: string, option?: any): boolean {
   return text.toLowerCase().includes(input.toLowerCase());
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
   form,
@@ -169,7 +170,7 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
 
   const maHHOptions = useMemo(() => maHHBCList.map(item => ({
     value: item.maHH,
-    label: `${item.maHH} (${item.maBC || '—'})${item.tenHH ? ` — ${item.tenHH}` : ''}`,
+    label: `${item.maHH} (${item.maBC || '—'})${item.tenHH ? " — ".concat(item.tenHH, "") : ''}`,
     searchText: `${item.maHH} ${item.maBC} ${item.tenHH}`,
     item,
   })), [maHHBCList]);
@@ -184,7 +185,7 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
       })
       .map(item => ({
         value: item.maBC,
-        label: `${item.maBC} (${item.maHH})${item.tenHH ? ` — ${item.tenHH}` : ''}`,
+        label: `${item.maBC} (${item.maHH})${item.tenHH ? " — ".concat(item.tenHH, "") : ''}`,
         searchText: `${item.maBC} ${item.maHH} ${item.tenHH}`,
         item,
       }));
@@ -210,29 +211,7 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
               popupMatchSelectWidth={420}
               options={siteOptions}
               optionLabelProp="label"
-              optionRender={(option) => {
-                const branch = (option.data as any)?.branch as TenantBranch | undefined;
-                if (!branch) return option.label;
-                return (
-                  <div className="py-1 leading-snug">
-                    <div className="font-semibold text-slate-800 truncate">{option.label}</div>
-                    <div className="mt-1 space-y-0.5 text-xs text-slate-600">
-                      <div>
-                        <span className="font-semibold text-slate-700">{t('rpt_branch')}</span>{' '}
-                        {branch.maNhomSite || 'N/A'}
-                      </div>
-                      <div>
-                        <span className="font-semibold text-slate-700">{t('rpt_store_code')}</span>{' '}
-                        <span className="font-mono">{branch.maSite}</span>
-                      </div>
-                      <div>
-                        <span className="font-semibold text-slate-700">{t('rpt_store_name')}</span>{' '}
-                        {branch.tenSite || t('rpt_no_store_name')}
-                      </div>
-                    </div>
-                  </div>
-                );
-              }}
+              optionRender={renderReportBranchOption}
             />
           </Form.Item>
         </Col>
@@ -303,8 +282,15 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
             rules={[
               {
                 validator: (_, value) => {
-                  const list = Array.isArray(value) ? value : (value ? [value] : []);
-                  const bad = list.map((s) => String(s).trim()).filter((s) => s !== '' && !EMAIL_RE.test(s));
+                  let list: any[];
+                  if (Array.isArray(value)) {
+                    list = value;
+                  } else if (value) {
+                    list = [value];
+                  } else {
+                    list = [];
+                  }
+                  const bad = list.map((s) => String(s).trim()).filter((s) => s !== '' && !isEmailAddress(s));
                   return bad.length > 0
                     ? Promise.reject(new Error(t('rpt_email_invalid', { emails: bad.join(', ') })))
                     : Promise.resolve();
@@ -421,20 +407,7 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
                   popupMatchSelectWidth={420}
                   options={maHHOptions}
                   optionLabelProp="label"
-                  optionRender={(option) => {
-                    const item = (option.data as any)?.item as StockMaHHBC | undefined;
-                    if (!item) return option.label;
-                    return (
-                      <div className="py-1 leading-snug">
-                        <div className="font-semibold font-mono text-slate-800 truncate">{item.maHH}</div>
-                    {item.tenHH && <div className="text-sm text-slate-700 whitespace-normal">{item.tenHH}</div>}
-                        <div className="mt-0.5 text-xs text-slate-600">
-                          <span className="font-semibold text-slate-700">{t('rpt_barcode_label')}</span>{' '}
-                          <span className="font-mono">{item.maBC || '—'}</span>
-                        </div>
-                      </div>
-                    );
-                  }}
+                  optionRender={renderReportProductOption}
                 />
               </Form.Item>
             </Col>
@@ -450,20 +423,7 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
                   popupMatchSelectWidth={420}
                   options={maBCOptions}
                   optionLabelProp="label"
-                  optionRender={(option) => {
-                    const item = (option.data as any)?.item as StockMaHHBC | undefined;
-                    if (!item) return option.label;
-                    return (
-                      <div className="py-1 leading-snug">
-                        <div className="font-semibold font-mono text-slate-800 truncate">{item.maBC}</div>
-                    {item.tenHH && <div className="text-sm text-slate-700 whitespace-normal">{item.tenHH}</div>}
-                        <div className="mt-0.5 text-xs text-slate-600">
-                          <span className="font-semibold text-slate-700">{t('rpt_product_label')}</span>{' '}
-                          <span className="font-mono">{item.maHH}</span>
-                        </div>
-                      </div>
-                    );
-                  }}
+                  optionRender={renderReportBarcodeOption}
                 />
               </Form.Item>
             </Col>

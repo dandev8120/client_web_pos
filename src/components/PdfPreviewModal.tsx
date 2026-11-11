@@ -43,7 +43,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
 
     let currentRenderTask: any = null;
 
-    (async () => {
+    void (async () => {
       try {
         const buffer = await blob.arrayBuffer();
         const pdf = await pdfjsLib.getDocument({ data: buffer.slice(0) }).promise;

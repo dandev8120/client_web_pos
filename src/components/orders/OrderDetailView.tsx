@@ -1,3 +1,4 @@
+import { workflowStrokeWidth } from '../../utils/workflow';
 import { copyToClipboard } from '../../utils/clipboard';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Divider, Tooltip, theme } from 'antd';
@@ -23,10 +24,10 @@ import { getOrderDetailFull, parseDiscountCodesToLines } from './orderHelpers';
 import { openVatPortal, copyVatPortalLink } from '../../services/vatPortalService';
 import { StatusIndicator } from './StatusIndicator';
 import { useSearchParams } from 'react-router-dom';
-import { FunctionGate } from '../FunctionGate';
+import { FunctionGate, useFunctionAccessSet } from '../FunctionGate';
 import { message } from '../../services/toastMessage';
 import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
-import { useFunctionAccessSet } from '../FunctionGate';
+
 import { useTranslation } from 'react-i18next';
 import {
   SALES_ORDERS_DETAIL, SALES_ORDERS_DETAIL_SYNC, SALES_ORDERS_DETAIL_VAT_LINK,
@@ -47,6 +48,20 @@ const WORKFLOW_WIRE_MS = 450;
 // Key toast loading khi chạy thử (dùng để dismiss chắc chắn, không trông chờ update cùng id).
 const WF_TOAST_RUNNING_KEY = 'wf-run';
 const WF_TOAST_DONE_KEY = 'wf-done';
+
+const MEMBERSHIP_CLASSES = new Map([
+  ['Platinum', 'bg-purple-50 text-purple-700 border-purple-100'],
+  ['Kim cương', 'bg-purple-50 text-purple-700 border-purple-100'],
+  ['Vàng', 'bg-amber-50 text-amber-700 border-amber-100'],
+]);
+const membershipClass = (rank: string) => MEMBERSHIP_CLASSES.get(rank) ?? 'bg-slate-50 text-slate-600 border-slate-200';
+
+const DetailRow = ({ label, value }: Readonly<{ label: string; value: React.ReactNode }>) => (
+    <div className="flex justify-between items-start gap-2 sm:gap-4 py-1.5 text-xs border-b border-slate-50 last:border-0">
+      <span className="text-slate-500 shrink-0 font-medium">{label}</span>
+      <span className="text-slate-700 font-semibold text-right break-words max-w-[65%]">{value}</span>
+    </div>
+  );
 
 export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint }) => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -274,12 +289,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
 
   const isPOSOrder = (detail?.order?.salesChannel || '').includes('POS') || String(order?.storeId || '').startsWith('ST-');
 
-  const DetailRow = ({ label, value }: { label: string; value: React.ReactNode }) => (
-    <div className="flex justify-between items-start gap-2 sm:gap-4 py-1.5 text-xs border-b border-slate-50 last:border-0">
-      <span className="text-slate-500 shrink-0 font-medium">{label}</span>
-      <span className="text-slate-700 font-semibold text-right break-words max-w-[65%]">{value}</span>
-    </div>
-  );
+
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -459,8 +469,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           <DetailRow label={t('od_reg_date')} value={detail.rawJsonb?.customer?.registrationDate ? String(detail.rawJsonb.customer.registrationDate).replace('T', ' ') : <span className="text-slate-500 italic">{t('od_no_data')}</span>} />
                           <DetailRow label={t('od_member_rank')} value={
                             <span className={`px-2 py-0.5 rounded text-[12px] font-bold border ${
-                              detail.customer.memberRank === 'Platinum' || detail.customer.memberRank === 'Kim cương' ? 'bg-purple-50 text-purple-700 border-purple-100' :
-                              detail.customer.memberRank === 'Vàng' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-slate-50 text-slate-600 border-slate-200'
+                              membershipClass(detail.customer.memberRank)
                             }`}>{detail.customer.memberRank}</span>
                           } />
                         </div>
@@ -815,7 +824,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           headerBg: 'bg-[#EA4B35]',
                           badgeText: 'TRIGGER',
                           icon: (
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
                             </svg>
                           ),
@@ -834,7 +843,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           headerBg: 'bg-blue-600',
                           badgeText: 'ACTION',
                           icon: (
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <rect x="1" y="4" width="22" height="16" rx="2" ry="2"/>
                               <line x1="1" y1="10" x2="23" y2="10"/>
                             </svg>
@@ -855,7 +864,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           headerBg: 'bg-purple-600',
                           badgeText: 'ACTION',
                           icon: (
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
                               <polyline points="14 2 14 8 20 8"/>
                               <line x1="16" y1="13" x2="8" y2="13"/>
@@ -880,7 +889,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           headerBg: 'bg-cyan-600',
                           badgeText: 'ACTION',
                           icon: (
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <polyline points="6 9 6 2 18 2 18 9"/>
                               <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
                               <rect x="6" y="14" width="12" height="8"/>
@@ -901,7 +910,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           headerBg: (sapSync.status === true || order.sapStatus === 'sync') ? 'bg-emerald-600' : 'bg-rose-600',
                           badgeText: 'INTEGRATION',
                           icon: (
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={(sapSync.status === false && order.sapStatus !== 'sync') ? 'animate-spin' : ''}>
+                            <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={(sapSync.status === false && order.sapStatus !== 'sync') ? 'animate-spin' : ''}>
                               <polyline points="23 4 23 10 17 10"/>
                               <polyline points="1 20 1 14 7 14"/>
                               <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
@@ -937,7 +946,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                                   style={{
                                     fill: 'none',
                                     stroke: lit ? workflowToken.colorPrimary : workflowToken.colorBorder,
-                                    strokeWidth: traveling ? 4 : lit ? 2.5 : 2,
+                                    strokeWidth: workflowStrokeWidth(traveling, lit),
                                     pointerEvents: 'none',
                                     animation: reduceMotion ? 'none' : undefined,
                                   }}
@@ -1010,8 +1019,8 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                                           </span>
                                         </div>
                                         <div className="mt-1 space-y-0.5">
-                                          {step.subItems.map((sub, sIdx) => sub.time ? (
-                                            <p key={sIdx} className="text-xs text-slate-500 m-0 flex items-center gap-1.5 font-mono">
+                                          {step.subItems.map(sub => sub.time ? (
+                                            <p key={sub.label} className="text-xs text-slate-500 m-0 flex items-center gap-1.5 font-mono">
                                               <span className="text-slate-500">{sub.label}:</span>
                                               <span className="font-semibold text-slate-700">{sub.time}</span>
                                             </p>

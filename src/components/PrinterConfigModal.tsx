@@ -24,6 +24,12 @@ import {
 } from '../services/printerService';
 import { message } from '../services/toastMessage';
 
+const PRINTER_STATUS_TAGS = new Map<unknown, 'success' | 'error'>([
+  ['online', 'success'],
+  ['offline', 'error']
+]);
+
+
 interface PrinterConfigModalProps {
   open: boolean;
   config: PrinterConfig;
@@ -36,7 +42,7 @@ interface PrinterConfigModalProps {
 const statusDot = (status: PrinterStatus, error?: string) => {
   const dot = (
     <span style={{ cursor: status === 'offline' && error ? 'pointer' : 'default' }}>
-      <Badge status={status === 'online' ? 'success' : status === 'offline' ? 'error' : 'default'} />
+      <Badge status={(PRINTER_STATUS_TAGS.get(status) ?? 'default')} />
     </span>
   );
   if (status === 'offline' && error) {
@@ -101,7 +107,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
 
   // Ô số dòng rỗng -> thêm 1 dòng, có giá trị N -> thêm N dòng.
   const handleAdd = () => {
-    const n = Math.min(10, Math.max(1, parseInt(addCount, 10) || 1));
+    const n = Math.min(10, Math.max(1, Number.parseInt(addCount, 10) || 1));
     setDevices(prev => [...prev, ...Array.from({ length: n }, () => newDevice('K80'))]);
   };
 

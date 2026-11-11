@@ -43,7 +43,7 @@ const formatMoneyFormatted = (
   val: number,
   units: { thousandBillion: string; billion: string; million: string },
 ): string => {
-  if (!val || isNaN(val)) return '0 ₫';
+  if (!val || Number.isNaN(val)) return '0 ₫';
   const abs = Math.abs(val);
   if (abs >= 1_000_000_000_000) {
     return `${(val / 1_000_000_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ${units.thousandBillion} ₫`;
@@ -65,7 +65,7 @@ const formatMoneyFormatted = (
 const WaterRippleBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => {
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-xl z-0 opacity-40">
-      <svg className="w-full h-full" viewBox="0 0 300 160" preserveAspectRatio="none">
+      <svg aria-hidden="true" className="w-full h-full" viewBox="0 0 300 160" preserveAspectRatio="none">
         <defs>
           <radialGradient id="rippleGrad" cx="85%" cy="25%" r="75%">
             <stop offset="0%" stopColor="#f97316" stopOpacity="0.25" />
@@ -105,7 +105,7 @@ const WaterRippleBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) 
 const RadarGridBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => {
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-xl z-0 opacity-40">
-      <svg className="w-full h-full" viewBox="0 0 300 160" preserveAspectRatio="none">
+      <svg aria-hidden="true" className="w-full h-full" viewBox="0 0 300 160" preserveAspectRatio="none">
         <defs>
           <pattern id="gridPattern" width="20" height="20" patternUnits="userSpaceOnUse">
             <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#f59e0b" strokeWidth="0.5" strokeOpacity="0.2" />
@@ -141,7 +141,7 @@ const RadarGridBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) =>
 const WarehouseCubesBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => {
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-xl z-0 opacity-40">
-      <svg className="w-full h-full" viewBox="0 0 300 160">
+      <svg aria-hidden="true" className="w-full h-full" viewBox="0 0 300 160">
         {/* Cube 1 */}
         <motion.g
           initial={{ y: 0, opacity: 0.3 }}
@@ -178,7 +178,7 @@ const WarehouseCubesBackground: React.FC<{ isHovered: boolean }> = ({ isHovered 
 const SparkleRaysBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => {
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-xl z-0 opacity-40">
-      <svg className="w-full h-full" viewBox="0 0 300 160">
+      <svg aria-hidden="true" className="w-full h-full" viewBox="0 0 300 160">
         <defs>
           <radialGradient id="sparkleGrad" cx="80%" cy="30%" r="60%">
             <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.3" />
@@ -293,7 +293,7 @@ export const OrderStatsOverview = React.memo<OrderStatsOverviewProps>(({ stats, 
             <div className="relative z-10 mt-3 pt-2 border-t border-orange-100/80">
               <div className="flex items-center justify-between gap-2">
                 <div className="relative w-12 h-12 flex-shrink-0">
-                  <svg className="w-full h-full -rotate-90" viewBox="0 0 44 44">
+                  <svg aria-hidden="true" className="w-full h-full -rotate-90" viewBox="0 0 44 44">
                     {/* Background Tracks */}
                     <circle cx="22" cy="22" r="18" fill="none" stroke="#fed7aa" strokeWidth="4" />
                     <circle cx="22" cy="22" r="12" fill="none" stroke="#e2e8f0" strokeWidth="3.5" />
@@ -420,7 +420,7 @@ export const OrderStatsOverview = React.memo<OrderStatsOverviewProps>(({ stats, 
             {/* REAL CHART 2: Precision Calculated SVG Donut Ring */}
             <div className="relative z-10 mt-3 pt-2 border-t border-amber-100/80 flex items-center justify-between gap-2">
               <div className="relative w-12 h-12 flex-shrink-0">
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 40 40">
+                <svg aria-hidden="true" className="w-full h-full -rotate-90" viewBox="0 0 40 40">
                   {/* Track */}
                   <circle cx="20" cy="20" r={donutRadius} fill="none" stroke="#fef3c7" strokeWidth="5" />
                   
@@ -522,7 +522,7 @@ export const OrderStatsOverview = React.memo<OrderStatsOverviewProps>(({ stats, 
             <div className="relative z-10 mt-3 pt-2 border-t border-emerald-100/80">
               <div className="flex items-center justify-between gap-2">
                 <div className="relative w-14 h-10 flex-shrink-0 flex items-end justify-center pt-1">
-                  <svg className="w-full h-full overflow-visible" viewBox="0 0 60 36">
+                  <svg aria-hidden="true" className="w-full h-full overflow-visible" viewBox="0 0 60 36">
                     {/* Outer Gauge Track */}
                     <path d="M 5,32 A 25,25 0 0,1 55,32" fill="none" stroke="#d1fae5" strokeWidth="6" strokeLinecap="round" />
                     
@@ -608,7 +608,7 @@ export const OrderStatsOverview = React.memo<OrderStatsOverviewProps>(({ stats, 
             <div className="relative z-10 mt-3 pt-2 border-t border-rose-100/80">
               <div className="flex items-center justify-between gap-2">
                 <div className="relative w-12 h-12 flex-shrink-0">
-                  <svg className="w-full h-full -rotate-90" viewBox="0 0 40 40">
+                  <svg aria-hidden="true" className="w-full h-full -rotate-90" viewBox="0 0 40 40">
                     <circle cx="20" cy="20" r="16" fill="none" stroke="#f1f5f9" strokeWidth="5" />
 
                     {/* Regular Price Arc (Slate) */}

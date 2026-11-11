@@ -341,7 +341,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
                 },
                 {
                   key: 'owner-change-selected',
-                  label: `${t('access_control_role_action_owner_change')}${bulkSelectedRoleKeys.length ? ` (${bulkSelectedRoleKeys.length})` : ''}`,
+                  label: `${t('access_control_role_action_owner_change')}${bulkSelectedRoleKeys.length ? " (".concat(String(bulkSelectedRoleKeys.length), ")") : ''}`,
                   icon: <SafetyCertificateOutlined />,
                   disabled: bulkSelectedRoleKeys.length === 0 || !can(SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER),
                   onClick: () => handleConfirmOwnerChange(roles.filter(role => bulkSelectedRoleKeys.includes(role.code))),

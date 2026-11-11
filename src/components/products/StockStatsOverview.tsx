@@ -30,7 +30,7 @@ interface StockStatsOverviewProps {
 
 // Smart money formatter (đồng bộ OrderStatsOverview)
 const formatMoneyFormatted = (val: number): string => {
-  if (!val || isNaN(val)) return '0 ₫';
+  if (!val || Number.isNaN(val)) return '0 ₫';
   const abs = Math.abs(val);
   if (abs >= 1_000_000_000_000) {
     return `${(val / 1_000_000_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} Nghìn tỷ ₫`;
@@ -50,7 +50,7 @@ const formatMoneyFormatted = (val: number): string => {
 
 const CubesBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => (
   <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-xl z-0 opacity-40">
-    <svg className="w-full h-full" viewBox="0 0 300 160">
+    <svg aria-hidden="true" className="w-full h-full" viewBox="0 0 300 160">
       <motion.g
         initial={{ y: 0, opacity: 0.3 }}
         animate={{ y: isHovered ? [-5, -18, -5] : 0, opacity: isHovered ? [0.4, 0.8, 0.4] : 0.3 }}
@@ -75,7 +75,7 @@ const CubesBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => (
 
 const WaveBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => (
   <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-xl z-0 opacity-40">
-    <svg className="w-full h-full" viewBox="0 0 300 160" preserveAspectRatio="none">
+    <svg aria-hidden="true" className="w-full h-full" viewBox="0 0 300 160" preserveAspectRatio="none">
       <defs>
         <radialGradient id="stockWaveGrad" cx="15%" cy="80%" r="75%">
           <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
@@ -104,7 +104,7 @@ const WaveBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => (
 
 const CoinsBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => (
   <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-xl z-0 opacity-40">
-    <svg className="w-full h-full" viewBox="0 0 300 160">
+    <svg aria-hidden="true" className="w-full h-full" viewBox="0 0 300 160">
       {[0, 1, 2].map(idx => (
         <motion.g
           key={idx}
@@ -122,7 +122,7 @@ const CoinsBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => (
 
 const RadarBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) => (
   <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-xl z-0 opacity-40">
-    <svg className="w-full h-full" viewBox="0 0 300 160" preserveAspectRatio="none">
+    <svg aria-hidden="true" className="w-full h-full" viewBox="0 0 300 160" preserveAspectRatio="none">
       <defs>
         <pattern id="stockGridPattern" width="20" height="20" patternUnits="userSpaceOnUse">
           <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#8b5cf6" strokeWidth="0.5" strokeOpacity="0.2" />
@@ -185,7 +185,7 @@ export const StockStatsOverview = React.memo<StockStatsOverviewProps>(({ stats, 
             {/* CHART: donut DISTINCT / tổng dòng */}
             <div className="relative z-10 mt-3 pt-2 border-t border-blue-100/80 flex items-center justify-between gap-2">
               <div className="relative w-12 h-12 flex-shrink-0">
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 40 40">
+                <svg aria-hidden="true" className="w-full h-full -rotate-90" viewBox="0 0 40 40">
                   <circle cx="20" cy="20" r="16" fill="none" stroke="#dbeafe" strokeWidth="5" />
                   <motion.circle
                     cx="20" cy="20" r="16" fill="none" stroke="#2563eb" strokeWidth="5"

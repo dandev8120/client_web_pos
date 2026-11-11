@@ -1,3 +1,4 @@
+import { createClientId } from '../utils/clientId';
 import { subscribeLocalStorage } from '../utils/subscribeLocalStorage';
 import { getAxiosErrorMessage, httpClient } from '../api/httpClient';
 import { STORAGE_KEYS } from '../constants/storageKeys';
@@ -40,9 +41,7 @@ export const isThermalKind = (kind: PrinterKind) => kind === 'K57' || kind === '
 export const sideOf = (kind: PrinterKind): PrintSide => (isThermalKind(kind) ? 'thermal' : 'a4');
 
 export function newDevice(kind: PrinterKind = 'K80'): PrinterDevice {
-  const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `printer-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  const id = createClientId();
   // Tên để trống: ưu tiên lấy tự động từ IP, không lấy được mới đặt tay.
   return { id, name: '', kind, paperWidth: KIND_PAPER[kind], ip: '', port: '9100' };
 }

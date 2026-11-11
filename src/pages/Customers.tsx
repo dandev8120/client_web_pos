@@ -1,38 +1,44 @@
-import React, { useState, useEffect } from 'react';
-import { Tag, Button, Card, Typography, Avatar, Space, Input, Tooltip, Form, Select, App, Dropdown, Row, Col } from 'antd';
-import { 
-  UserOutlined, 
-  MailOutlined, 
-  PhoneOutlined, 
-  DeleteOutlined, 
-  EditOutlined, 
-  SearchOutlined, 
-  FilterOutlined,
-  ReloadOutlined,
-  PlusOutlined,
-  MoreOutlined,
-  EyeOutlined
+import {
+DeleteOutlined,
+EditOutlined,
+EyeOutlined,
+FilterOutlined,
+MailOutlined,
+MoreOutlined,
+PhoneOutlined,
+PlusOutlined,
+ReloadOutlined,
+SearchOutlined,
+UserOutlined
 } from '@ant-design/icons';
+import type { MenuProps } from 'antd';
+import { Avatar,Button,Card,Col,Dropdown,Form,Input,Row,Select,Space,Tag,Tooltip,Typography } from 'antd';
 import { motion } from 'motion/react';
+import React,{ useEffect,useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import PageContainer from '../components/PageContainer';
-import type { MenuProps } from 'antd';
 
 const { Title, Text } = Typography;
 
-import { SmartTable } from '../components/SmartTable';
-import { getFunctionTitleByCode } from '../utils/accessControlPresets';
 import { useFunctionAccess } from '../components/FunctionGate';
-import { customerService } from '../services/customerService';
+import { SmartTable } from '../components/SmartTable';
 import { CustomerResponseDto } from '../dtos/CustomerDto';
+import { customerService } from '../services/customerService';
 import { message } from '../services/toastMessage';
+import { getFunctionTitleByCode } from '../utils/accessControlPresets';
+
+const CUSTOMER_PLAN_COLORS = new Map<unknown, 'gold' | 'purple'>([
+  ['Premium', 'gold'],
+  ['Professional', 'purple']
+]);
+
 
 export type CustomerRecord = CustomerResponseDto;
 
 const Customers: React.FC = () => {
   const { t, i18n } = useTranslation();
-  const { modal } = App.useApp();
+  
   const [searchParams, setSearchParams] = useSearchParams();
   const [form] = Form.useForm();
 
@@ -82,18 +88,7 @@ const Customers: React.FC = () => {
     setSearchParams({ ...params, page: pagination.current.toString(), pageSize: pagination.pageSize.toString() });
   };
 
-  const handleDelete = (name: string) => {
-    modal.confirm({
-        title: `${t('delete')} ${name}?`,
-        content: 'This will permanently remove the user from the directory.',
-        okText: t('delete'),
-        okType: 'danger',
-        cancelText: t('cancel'),
-        onOk: () => {
-            message.success(`${name} removed`);
-        }
-    });
-  };
+  
 
   const columns = [
     {
@@ -147,7 +142,7 @@ const Customers: React.FC = () => {
       ],
       onFilter: (value: any, record: any) => record.plan === value,
       render: (plan: string) => (
-        <Tag color={plan === 'Premium' ? 'gold' : plan === 'Professional' ? 'purple' : 'blue'}>
+        <Tag color={(CUSTOMER_PLAN_COLORS.get(plan) ?? 'blue')}>
           {plan.toUpperCase()}
         </Tag>
       ),
@@ -284,14 +279,9 @@ const Customers: React.FC = () => {
     </Row>
   );
 
-  const exportMenuItems: MenuProps['items'] = [
-    { key: 'excel', label: t('export_excel'), onClick: () => message.success('Exporting as Excel...') },
-    { key: 'pdf', label: t('export_pdf'), onClick: () => message.success('Exporting as PDF...') },
-    { key: 'csv', label: t('export_csv'), onClick: () => message.success('Exporting as CSV...') },
-    { key: 'text', label: t('export_text'), onClick: () => message.success('Exporting as Text...') },
-  ];
+  
 
-  const isMobile = window.innerWidth < 768;
+  
 
   return (
     <PageContainer

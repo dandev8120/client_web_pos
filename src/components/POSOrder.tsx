@@ -1,17 +1,74 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { isPromoExpired } from '../utils/promotionSchedule';
 import {
-  Row, Col, Card, Typography, Button, Input, InputNumber, Badge, Table, Tabs,
-  Tag, Space, Divider, Select, Form, Popover, Popconfirm, Alert, App, Radio, Modal, Switch,
+Alert,App,
+Badge,
+Button,
+Card,
+Col,
+Divider,
+Form,
+Input,InputNumber,
+Modal,
+Popconfirm,
+Popover,
+Radio,
+Row,
+Select,
+Space,
+Switch,
+Table,Tabs,
+Tag,
+Typography,
 } from 'antd';
 import {
-  Search, ScanLine, ShoppingCart, Percent, Lock, Unlock,
-  Trash2, Plus, Minus, CreditCard, QrCode, Banknote, ShieldAlert, CheckCircle2, X, ArrowLeft, Home, Users,
-  Gift, Briefcase, ShieldCheck, Ticket, Zap, Award, Sparkles, CornerDownRight, Laptop, Tv, Tags, PartyPopper, Settings,
+ArrowLeft,
+Award,
+Banknote,
+Briefcase,
+CheckCircle2,
+CornerDownRight,
+CreditCard,
+Gift,
+Home,
+Laptop,
+Lock,
+Minus,
+PartyPopper,
+Percent,
+Plus,
+QrCode,
+ScanLine,
+Search,
+Settings,
+ShieldAlert,
+ShieldCheck,
+ShoppingCart,
+Sparkles,
+Tags,
+Ticket,
+Trash2,
+Tv,
+Unlock,
+Users,
+X,
+Zap,
 } from 'lucide-react';
-import { logAction } from '../utils/auditLogger';
+import React,{ useEffect,useMemo,useRef,useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 import { STORAGE_KEYS } from '../constants/storageKeys';
+import { logAction } from '../utils/auditLogger';
+import { formatThousands } from '../utils/text';
+
+const DEMO_EMPLOYEE_NAMES = new Map<unknown, 'Đặng Văn Lâm' | 'Phạm Minh Đức'>([
+  ['EMP-100', 'Đặng Văn Lâm'],
+  ['EMP-200', 'Phạm Minh Đức']
+]);
+
+const DEMO_MANAGER_NAMES = new Map<unknown, 'Admin Supervisor' | 'Cửa hàng trưởng - Anh Kỳ'>([
+  ['admin', 'Admin Supervisor'],
+  ['manager01', 'Cửa hàng trưởng - Anh Kỳ']
+]);
+
 
 const { Title, Text } = Typography;
 
@@ -21,22 +78,182 @@ interface POSOrderProps {
   currentUser: { name: string; role: string } | null;
 }
 
-export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderProps) {
+function promotionTargetsItem(targetId: string | undefined, key: string): boolean {
+  return Boolean(targetId?.split(',').map(value => value.trim()).includes(key));
+}
+
+const formatVND = (value: number) => {
+    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+  };
+
+const renderMenuIcon = (iconName: string, size = 28, color?: string) => {
+    const iconMap: { [key: string]: any } = {
+      ShoppingCart, Users, Percent, Gift, Briefcase, ShieldCheck, Zap, Ticket, CreditCard,
+      Award, Sparkles, CornerDownRight, Laptop, Tv, Tags, PartyPopper
+    };
+    const IconComponent = iconMap[iconName] || Gift;
+    return <IconComponent size={size} style={{ color, display: 'block', margin: '0 auto' }} />;
+  };
+
+function BillPromotionCard({ promotion: p, isActive, onToggle }: Readonly<{ promotion: any; isActive: boolean; onToggle: (promo: any) => void }>) {
+                    // Bill-level campaign toggle card
+                    
+                    const isExpired = isPromoExpired(p);
+                    const formattedValue = p.isRate ? `${p.value * 100}%` : formatVND(p.value);
+  let background = '#fff', border = '1px solid #e8e8e8', textColor = '#333';
+  if (isExpired) { background = '#fff0f6'; border = '1.5px dashed #ff4d4f'; textColor = '#cf1322'; }
+  if (isActive) { background = '#f6ffed'; border = '1.5px solid #52c41a'; textColor = '#237804'; }
+                    return (
+                      <button type="button" className="native-action"    
+                        key={p.key}
+                        onClick={() => onToggle({ id: p.key, scope: 'bill', ...p })}
+                        style={{
+                          background: background,
+                          border: border,
+                          padding: '10px 12px',
+                          borderRadius: 8,
+                          cursor: isExpired ? 'not-allowed' : 'pointer',
+                          opacity: isExpired ? 0.6 : 1,
+                          filter: isExpired ? 'grayscale(30%)' : 'none',
+                          transition: 'all 0.2s',
+                          boxShadow: isActive ? '0 2px 6px rgba(82,196,26,0.06)' : 'none'
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 2 }}>
+                          <Space size={6}>
+                            {renderMenuIcon(p.icon || 'Sparkles', 14, isExpired ? '#ff4d4f' : (p.color || '#52c41a'))}
+                            <Text strong style={{ fontSize: 11.5, color: textColor, textDecoration: isExpired ? 'line-through' : 'none' }}>
+                              {p.title}
+                            </Text>
+                          </Space>
+                          {isExpired ? (
+                            <Tag color="error" style={{ fontSize: 9, margin: 0, fontWeight: 'bold' }}>
+                              ⚠️ HẾT HẠN / NGOÀI GIỜ
+                            </Tag>
+                          ) : (
+                            <Tag color={isActive ? 'success' : 'default'} style={{ fontSize: 9, margin: 0 }}>
+                              {isActive ? 'ĐANG BẬT' : 'TẮT'}
+                            </Tag>
+                          )}
+                        </div>
+                        <Text type="secondary" style={{ fontSize: 10, display: 'block', marginTop: 2 }}>
+                          {p.description} (Mốc giảm: <strong style={{ color: '#f5222d' }}>{formattedValue}</strong>)
+                        </Text>
+                      </button>
+                    );
+                  }
+function ItemPromotionCard({ promotion: p, cart, appliedItemPromos, onRemove, onAssign }: Readonly<{ promotion: any; cart: any[]; appliedItemPromos: Record<string, string>; onRemove: (id: string) => void; onAssign: (promoId: string, productId: string) => void }>) {
+                    // Item-level campaign assignment card
+                    const isExpired = isPromoExpired(p);
+                    const formattedValue = `-${p.value * 100}%`;
+                    return (
+                      <Card 
+                        key={p.key} 
+                        size="small" 
+                        style={{ 
+                          border: isExpired ? '1.5px dashed #ff4d4f' : '1px solid #e8e8e8', 
+                          borderRadius: 8, 
+                          background: isExpired ? '#fff0f6' : '#fafafa',
+                          opacity: isExpired ? 0.6 : 1
+                        }}
+                        styles={{ body: { padding: 10 } }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                          <Space size={6}>
+                            {renderMenuIcon(p.icon || 'Tags', 14, isExpired ? '#ff4d4f' : (p.color || '#1890ff'))}
+                            <Text strong style={{ fontSize: 11.5, color: isExpired ? '#cf1322' : '#111', textDecoration: isExpired ? 'line-through' : 'none' }}>{p.title}</Text>
+                          </Space>
+                          <Space size={4}>
+                            <Tag color="purple" style={{ fontSize: 9, margin: 0, fontWeight: 'bold' }}>{formattedValue}</Tag>
+                            {isExpired && (
+                              <Tag color="error" style={{ fontSize: 9, margin: 0, fontWeight: 'bold' }}>
+                                ⚠️ HẾT HẠN / NGOÀI GIỜ
+                              </Tag>
+                            )}
+                          </Space>
+                        </div>
+                        <Text type="secondary" style={{ fontSize: 10, display: 'block', marginBottom: 8 }}>
+                          {p.description}
+                        </Text>
+
+                        <div>
+                          <Text type="secondary" style={{ fontSize: 9, display: 'block', fontWeight: 'bold', color: '#8c8c8c' }}>
+                            ÁP DỤNG CHO DÒNG SP TRONG GIỎ:
+                          </Text>
+                          {cart.length === 0 ? (
+                            <span style={{ fontSize: 9, color: '#bfbfbf', fontStyle: 'italic', display: 'block', marginTop: 4 }}>
+                              Giỏ hàng đang trống. Thêm Giày dép hoặc Balo để gán.
+                            </span>
+                          ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                              {cart.map(item => {
+                                const isAssigned = appliedItemPromos[item.id] === p.key;
+                                const isEligible = p.promoType === 'item'
+                                  ? (promotionTargetsItem(p.targetId, item.id))
+                                  : (promotionTargetsItem(p.targetId, item.category));
+                                
+                                return (
+                                  <div 
+                                    key={item.id} 
+                                    style={{ 
+                                      display: 'flex', 
+                                      justifyContent: 'space-between', 
+                                      alignItems: 'center', 
+                                      padding: '4px 6px', 
+                                      background: '#fff', 
+                                      borderRadius: 4, 
+                                      border: '1px solid #e8e8e8' 
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 10 }} disabled={!isEligible || isExpired}>
+                                      {item.name.substring(0, 22)}... {!isEligible && ' (Không khớp mẫu)'}
+                                    </Text>
+                                    {isAssigned ? (
+                                      <Button 
+                                        size="small" 
+                                        type="link" 
+                                        danger 
+                                        style={{ fontSize: 9, padding: 0, height: 18 }} 
+                                        onClick={() => onRemove(item.id)}
+                                      >
+                                        Hủy gắn
+                                      </Button>
+                                    ) : (
+                                      <Button 
+                                        size="small" 
+                                        type="primary" 
+                                        ghost 
+                                        disabled={!isEligible || isExpired}
+                                        style={{ fontSize: 9, height: 18, lineHeight: 1, padding: '0 4px' }}
+                                        onClick={() => onAssign(p.key, item.id)}
+                                      >
+                                        Gắn mã
+                                      </Button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </Card>
+                    );
+                  }
+
+export default function POSOrder({ onClose, onComplete, currentUser }: Readonly<POSOrderProps>) {
   const { t } = useTranslation();
   const { modal } = App.useApp();
-  const navigate = useNavigate();
+  
 
   // Cart State
   const [cart, setCart] = useState<any[]>([]);
 
   // Helper to format Vietnamese Dong
-  const formatVND = (value: number) => {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
-  };
+  
 
   // State for Nestable Menu Navigation Flow
   const [menuPath, setMenuPath] = useState<string[]>([]);
-  const [activePromoTab, setActivePromoTab] = useState<string>('bill'); // 'bill' vs 'item' system promo level
+   // 'bill' vs 'item' system promo level
 
   // Navigation utilities
   const pushMenu = (subPath: string) => {
@@ -139,8 +356,8 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
     return str
       .normalize('NFD')                     // Normalize accents
       .replace(/[\u0300-\u036f]/g, '')     // Remove diacritical marks
-      .replace(/[đđ]/g, 'd')
-      .replace(/[ĐĐ]/g, 'D')
+      .replaceAll('đ', 'd')
+      .replaceAll('Đ', 'D')
       .toUpperCase()
       .replace(/[^A-Z0-9\s_-]/g, '');     // Keep uppercase, numbers, spaces, underscores, hyphens
   };
@@ -173,86 +390,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
   };
 
   // Utility to check if a promotion is expired or disabled in POS
-  const isPromoExpired = (promo: any) => {
-    if (!promo) return false;
-    if (promo.isActive === false) return true; // Bị tắt thủ công
-
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonthNum = now.getMonth() + 1; // 1-12
-    const currentQuarter = `Q${Math.floor(now.getMonth() / 3) + 1}`;
-    const currentDayOfMonth = now.getDate(); // 1-31
-    const currentHourStr = now.toTimeString().substring(0, 5); // "HH:MM"
-
-    // Weekday checking (e.g., 'Mon', 'Tue'...)
-    const weekdayMap = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const currentWeekdayStr = weekdayMap[now.getDay()];
-
-    const depth = promo.timeDepth || (promo.timeType === 'always' ? 'always' : 'date_range');
-    const isAlways = depth === 'always';
-
-    // 1. If always active (Vô thời hạn)
-    if (isAlways) {
-      if (promo.startHour || promo.endHour) {
-        if (promo.startHour && currentHourStr < promo.startHour) return true;
-        if (promo.endHour && currentHourStr > promo.endHour) return true;
-      }
-      return false;
-    }
-
-    // 2. Cascade Year Limit
-    const isRecur = promo.isRecurring === true;
-    const recurType = promo.recurringType || 'yearly';
-    
-    const enforceYear = !isRecur || recurType === 'daily';
-    if (enforceYear && promo.selectedYears && promo.selectedYears.length > 0) {
-      if (!promo.selectedYears.includes(currentYear)) return true;
-    }
-
-    // 3. Cascade Quarter Limit
-    const enforceQuarter = !isRecur || ['yearly', 'daily'].includes(recurType);
-    if (enforceQuarter && promo.selectedQuarters && promo.selectedQuarters.length > 0) {
-      if (!promo.selectedQuarters.includes(currentQuarter)) return true;
-    }
-
-    // 4. Cascade Month Limit
-    const enforceMonth = !isRecur || ['yearly', 'quarterly', 'daily'].includes(recurType);
-    if (enforceMonth && promo.selectedMonths && promo.selectedMonths.length > 0) {
-      if (!promo.selectedMonths.includes(currentMonthNum)) return true;
-    }
-
-    // 5. Cascade Day Limit
-    const hasDaysConfigured = promo.selectedDays && promo.selectedDays.length > 0;
-    const hasWeekdaysConfigured = promo.selectedWeekdays && promo.selectedWeekdays.length > 0;
-
-    if (hasDaysConfigured || hasWeekdaysConfigured) {
-      let dayMatches = false;
-      let weekdayMatches = false;
-
-      if (hasDaysConfigured) {
-        if (promo.selectedDays.includes(currentDayOfMonth)) dayMatches = true;
-      }
-      if (hasWeekdaysConfigured) {
-        if (promo.selectedWeekdays.includes(currentWeekdayStr)) weekdayMatches = true;
-      }
-
-      if (hasDaysConfigured && hasWeekdaysConfigured) {
-        if (!dayMatches && !weekdayMatches) return true;
-      } else if (hasDaysConfigured) {
-        if (!dayMatches) return true;
-      } else if (hasWeekdaysConfigured) {
-        if (!weekdayMatches) return true;
-      }
-    }
-
-    // 6. Cascade Hour Limit
-    if (promo.startHour || promo.endHour) {
-      if (promo.startHour && currentHourStr < promo.startHour) return true;
-      if (promo.endHour && currentHourStr > promo.endHour) return true;
-    }
-
-    return false;
-  };
+  
 
   // Dynamically configured menu hierarchy state
   const [consoleMenus, setConsoleMenus] = useState<any[]>(() => {
@@ -486,10 +624,10 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
   }, [availablePromos]);
 
   // Raw JSON representation for Admin console
-  const [jsonText, setJsonText] = useState<string>('');
+  
 
   useEffect(() => {
-    setJsonText(JSON.stringify(availablePromos, null, 2));
+    
   }, [availablePromos]);
 
   const [menusJsonText, setMenusJsonText] = useState<string>('');
@@ -499,31 +637,17 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
   }, [consoleMenus]);
 
   // Synchronize dynamic campaign tab selection based on dynamic menu routes
-  useEffect(() => {
-    const activeView = menuPath.length > 0 ? menuPath[menuPath.length - 1] : '';
-    if (activeView === 'system_bill') {
-      setActivePromoTab('bill');
-    } else if (activeView === 'system_item') {
-      setActivePromoTab('item');
-    }
-  }, [menuPath]);
+
 
   // Helper to dynamically render a Lucide icon from its name string
-  const renderMenuIcon = (iconName: string, size = 28, color?: string) => {
-    const iconMap: { [key: string]: any } = {
-      ShoppingCart, Users, Percent, Gift, Briefcase, ShieldCheck, Zap, Ticket, CreditCard,
-      Award, Sparkles, CornerDownRight, Laptop, Tv, Tags, PartyPopper
-    };
-    const IconComponent = iconMap[iconName] || Gift;
-    return <IconComponent size={size} style={{ color, display: 'block', margin: '0 auto' }} />;
-  };
+  
 
   // System active promos state
   const [activePromos, setActivePromos] = useState<string[]>([]);
   // Item-level mapping (productId mapping to promoId)
   const [appliedItemPromos, setAppliedItemPromos] = useState<{ [productId: string]: string }>({});
 
-  const [employeeCode, setEmployeeCode] = useState<string>('');
+  
   const [employeeDiscountApplied, setEmployeeDiscountApplied] = useState<boolean>(false);
   const [employeeName, setEmployeeName] = useState<string>('');
 
@@ -606,9 +730,9 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
   const [promoFormExclusions, setPromoFormExclusions] = useState<string[]>([]);
 
   // Skuomorphic printable bill state
-  const [receiptModelVisible, setReceiptModalVisible] = useState(false);
+  const [receiptModalVisible, setReceiptModalVisible] = useState(false);
   const [isJsonModalVisible, setIsJsonModalVisible] = useState(false);
-  const [checkoutReceipt, setCheckoutReceipt] = useState<any | null>(null);
+  const [checkoutReceipt, setCheckoutReceipt] = useState<any>(null);
 
   // Vouchers database
   const [voucherCode, setVoucherCode] = useState('');
@@ -683,7 +807,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
     let folders: { key: string; title: string }[] = [];
     if (!Array.isArray(nodes)) return folders;
     nodes.forEach(n => {
-      if (n && n.type === 'folder') {
+      if (n?.type === 'folder') {
         folders.push({ key: n.key, title: n.title });
         if (n.children) {
           folders = [...folders, ...getAllFolders(n.children)];
@@ -756,7 +880,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
     if (!promoFormTitle.trim()) return;
     
     const chosenPreset = visualPresets.find(p => p.id === promoFormPresetId) || visualPresets[0];
-    const key = promoFormId.trim() || 'km_' + Math.random().toString(36).substr(2, 5);
+    const key = promoFormId.trim() || 'km_' + Math.random().toString(36).slice(2, 7);
 
     const promoPayload: any = {
       key: key,
@@ -809,7 +933,6 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
   };
 
   const handleEditPromo = (item: any) => {
-    let folderKey = 'system_bill';
     const findFolderRecursive = (currNodes: any[], key: string, parentKey = 'system_bill'): string => {
       for (const n of currNodes) {
         if (!n) continue;
@@ -870,30 +993,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
     
     // Pathway 1: % Item promotions (System automatic/manual item-level matching)
     let pathItemDiscountAmount = 0;
-    const processedCartWithItemPromo = cart.map(item => {
-      const lineRaw = item.price * item.qty;
-      let appliedPromo: any = null;
-
-      const promoId = appliedItemPromos[item.id];
-      if (promoId) {
-        appliedPromo = availablePromos.find(p => p.id === promoId);
-      }
-
-      let discount = 0;
-      if (appliedPromo && appliedPromo.isRate) {
-        discount = Math.round(lineRaw * appliedPromo.value);
-      }
-
-      pathItemDiscountAmount += discount;
-      return {
-        ...item,
-        lineRaw,
-        discount,
-        promoName: appliedPromo ? appliedPromo.name : null,
-        promoRate: appliedPromo ? appliedPromo.value : 0,
-        finalSubtotal: lineRaw - discount
-      };
-    });
+    
 
     // Pathway 2: % Bill Level system automatic promotions (km_bill_1000 or km_time_flash)
     let pathBillPercentDiscountAmount = 0;
@@ -947,7 +1047,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
 
     // --- COMPOUND CASH IN HAND DIRECT REDUCTIONS (Áp dụng khấu trừ tuần tự thông minh chống trùng lắp 0đ) ---
     let runningPayable = Math.max(0, rawSubtotal - (bestPercentDiscount?.amount || 0));
-    const cashPromoBreakdown: Array<{ name: string; amount: number; originalValue: number; status: 'active' | 'ignored' }> = [];
+    const cashPromoBreakdown: Array<{ key: string; name: string; amount: number; originalValue: number; status: 'active' | 'ignored' }> = [];
     let processedCashDiscountsTotal = 0;
 
     // 1. Khuyến mãi hệ thống (tiền mặt): km_bill_500, km_store_south
@@ -963,6 +1063,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
           processedCashDiscountsTotal += utilized;
           
           cashPromoBreakdown.push({ 
+            key: `promotion:${p.id}`,
             name: p.name, 
             amount: utilized, 
             originalValue, 
@@ -980,6 +1081,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
       processedCashDiscountsTotal += utilized;
 
       cashPromoBreakdown.push({ 
+        key: 'birthday',
         name: 'Ưu đãi Sinh nhật VIP', 
         amount: utilized, 
         originalValue, 
@@ -1004,6 +1106,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
     // Thêm các voucher nhập tay vào bảng phân rã
     processedVouchersBreakdown.forEach(v => {
       cashPromoBreakdown.push({ 
+        key: `voucher:${v.code}`,
         name: `Voucher ${v.code} (${v.label})`, 
         amount: v.utilized, 
         originalValue: v.value, 
@@ -1078,13 +1181,13 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
     }
 
     // Dynamic exclusionary checks
-    const activePromoKeys = [...activePromos, ...Object.values(appliedItemPromos)];
-    const activeSystemPromos = availablePromos.filter(p => activePromoKeys.includes(p.id));
+    const activePromoKeys = new Set([...activePromos, ...Object.values(appliedItemPromos)]);
+    const activeSystemPromos = availablePromos.filter(p => activePromoKeys.has(p.id));
     
     activeSystemPromos.forEach(p => {
       if (p.excludePromoKeys && Array.isArray(p.excludePromoKeys)) {
         p.excludePromoKeys.forEach((exKey: string) => {
-          if (activePromoKeys.includes(exKey)) {
+          if (activePromoKeys.has(exKey)) {
             const otherObj = availablePromos.find(o => o.id === exKey);
             warnings.push(`Ràng buộc Loại trừ: ${p.name} quy định loại trừ hoàn toàn (không được gộp) với "${otherObj?.name || exKey}". Vui lòng tắt bớt một chương trình!`);
           }
@@ -1225,11 +1328,11 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
     }
 
     if (isAdding) {
-      const activePromoKeys = [...activePromos, ...Object.values(appliedItemPromos)];
+      const activePromoKeys = new Set([...activePromos, ...Object.values(appliedItemPromos)]);
       
       // 1. Check if the promo being added has exclusions that conflict with already active ones
       if (promo.excludePromoKeys && Array.isArray(promo.excludePromoKeys)) {
-        const conflictingKey = promo.excludePromoKeys.find((k: string) => activePromoKeys.includes(k));
+        const conflictingKey = promo.excludePromoKeys.find((k: string) => activePromoKeys.has(k));
         if (conflictingKey) {
           const otherObj = availablePromos.find(o => o.id === conflictingKey);
           modal.warning({
@@ -1243,8 +1346,8 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
       }
 
       // 2. Check if currently active promos exclude the one being added
-      const excludingActivePromo = availablePromos.filter(p => activePromoKeys.includes(p.id))
-        .find(p => p.excludePromoKeys && p.excludePromoKeys.includes(promo.id));
+      const excludingActivePromo = availablePromos.filter(p => activePromoKeys.has(p.id))
+        .find(p => p.excludePromoKeys?.includes(promo.id));
       if (excludingActivePromo) {
         modal.warning({
           title: 'Chồng chéo khuyến mãi bị loại trừ!',
@@ -1324,11 +1427,11 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
       return;
     }
 
-    const activePromoKeys = [...activePromos, ...Object.values(appliedItemPromos)];
+    const activePromoKeys = new Set([...activePromos, ...Object.values(appliedItemPromos)]);
     
     // Check exclusions
     if (promo.excludePromoKeys && Array.isArray(promo.excludePromoKeys)) {
-      const conflictingKey = promo.excludePromoKeys.find((k: string) => activePromoKeys.includes(k));
+      const conflictingKey = promo.excludePromoKeys.find((k: string) => activePromoKeys.has(k));
       if (conflictingKey) {
         const otherObj = availablePromos.find(o => o.id === conflictingKey);
         modal.warning({
@@ -1341,8 +1444,8 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
       }
     }
 
-    const excludingActivePromo = availablePromos.filter(p => activePromoKeys.includes(p.id))
-      .find(p => p.excludePromoKeys && p.excludePromoKeys.includes(promo.id));
+    const excludingActivePromo = availablePromos.filter(p => activePromoKeys.has(p.id))
+      .find(p => p.excludePromoKeys?.includes(promo.id));
     if (excludingActivePromo) {
       modal.warning({
         title: 'Chồng chéo khuyến mãi bị loại trừ!',
@@ -1428,10 +1531,10 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
 
     const norm = code.toUpperCase().trim();
     if (norm === 'EMP-100' || norm === 'EMP-200' || norm === 'EMP-300') {
-      const name = norm === 'EMP-100' ? 'Đặng Văn Lâm' : norm === 'EMP-200' ? 'Phạm Minh Đức' : 'Nguyễn Khánh Linh';
+      const name = (DEMO_EMPLOYEE_NAMES.get(norm) ?? 'Nguyễn Khánh Linh');
       setEmployeeDiscountApplied(true);
       setEmployeeName(name);
-      setEmployeeCode('');
+      
       modal.success({ title: 'Áp dụng thành công', content: `Đã liên kết nhân viên: ${name} (Ưu đãi 10%).` });
     } else {
       modal.error({ title: 'Mã sai cấu trúc', content: 'Mã nhân viên kiểm thử bao gồm EMP-100, EMP-200, hoặc EMP-300.' });
@@ -1472,7 +1575,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
     }
 
     if (managerPin === '1234') {
-      const label = managerUsername === 'admin' ? 'Admin Supervisor' : managerUsername === 'manager01' ? 'Cửa hàng trưởng - Anh Kỳ' : 'Giám sát trực - Chị Trang';
+      const label = (DEMO_MANAGER_NAMES.get(managerUsername) ?? 'Giám sát trực - Chị Trang');
       setManagerApproval({ name: label });
       setManagerPin('');
       // Set a default of 10%
@@ -1785,8 +1888,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
   const findMenuTitle = (keys: string[]): string => {
     let currentPool = consoleMenus;
     let title = '';
-    for (let i = 0; i < keys.length; i++) {
-      const matchKey = keys[i];
+    for (const matchKey of keys) {
       const found = currentPool.find((n: any) => n.key === matchKey);
       if (found) {
         title = found.title;
@@ -1795,15 +1897,14 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
         }
       }
     }
-    return title || keys[keys.length - 1];
+    return title || keys.at(-1)!;
   };
 
   // Helper to find a specific menu node in our consoleMenus nestable structure by key path
   const findMenuNodeByPath = (keys: string[]): any => {
     let currentPool = consoleMenus;
     let foundNode: any = null;
-    for (let i = 0; i < keys.length; i++) {
-      const matchKey = keys[i];
+    for (const matchKey of keys) {
       const match = currentPool.find((item: any) => item.key === matchKey);
       if (match) {
         foundNode = match;
@@ -1834,20 +1935,20 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
         boxShadow: '0 1px 2px rgba(0,0,0,0.01)'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, flexWrap: 'wrap' }}>
-          <span 
+          <button type="button" className="native-action-inline"    
             style={{ cursor: 'pointer', color: '#1677ff', fontWeight: 500 }} 
             onClick={goHome}
           >
             🏠 Menu chính
-          </span>
+          </button>
           {menuPath.map((path, idx) => {
             const isLast = idx === menuPath.length - 1;
             const subPathKeys = menuPath.slice(0, idx + 1);
             const label = findMenuTitle(subPathKeys);
             return (
-              <React.Fragment key={idx}>
+              <React.Fragment key={path}>
                 <span style={{ color: '#bfbfbf' }}>/</span>
-                <span 
+                <button type="button" className="native-action-inline"    
                   style={{ 
                     cursor: isLast ? 'default' : 'pointer', 
                     color: isLast ? '#595959' : '#1677ff', 
@@ -1860,7 +1961,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                   }}
                 >
                   {label}
-                </span>
+                </button>
               </React.Fragment>
             );
           })}
@@ -1895,11 +1996,18 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
 
           <Row gutter={[12, 12]}>
             {consoleMenus.map(menuItem => {
-              const textSnippet = menuItem.key === 'customers' 
-                ? (selectedCustomer.name.length > 18 ? selectedCustomer.name.substring(0, 18) + '...' : selectedCustomer.name)
-                : menuItem.key === 'payment'
-                ? `Tổng phải thu: ${formatVND(billingCalculations.finalBillTotal)} • Đã nạp: ${formatVND(billingCalculations.paidSum)}`
-                : menuItem.description;
+              let textSnippet: any;
+              if (menuItem.key === 'customers') {
+                if (selectedCustomer.name.length > 18) {
+                  textSnippet = selectedCustomer.name.substring(0, 18) + '...';
+                } else {
+                  textSnippet = selectedCustomer.name;
+                }
+              } else if (menuItem.key === 'payment') {
+                textSnippet = `Tổng phải thu: ${formatVND(billingCalculations.finalBillTotal)} • Đã nạp: ${formatVND(billingCalculations.paidSum)}`;
+              } else {
+                textSnippet = menuItem.description;
+              }
               return (
                 <Col span={menuItem.key === 'payment' ? 24 : 12} key={menuItem.key}>
                   <Card 
@@ -1964,7 +2072,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
     }
 
     // 1B. DYNAMIC FOLDER VIEWS (Recursively displays and links children)
-    if (currentNode && currentNode.type === 'folder') {
+    if (currentNode?.type === 'folder') {
       const children = currentNode.children || [];
       const navChildren = children.filter((c: any) => c.type === 'folder' || c.type === 'action');
       const promoChildren = children.filter((c: any) => c.type === 'toggle_promo' || c.type === 'assigned_item_promo');
@@ -2033,146 +2141,9 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
               </Divider>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {promoChildren.map((p: any) => {
-                  if (p.type === 'toggle_promo') {
-                    // Bill-level campaign toggle card
-                    const isActive = activePromos.includes(p.key);
-                    const isExpired = isPromoExpired(p);
-                    const formattedValue = p.isRate ? `${p.value * 100}%` : formatVND(p.value);
-                    return (
-                      <div 
-                        key={p.key}
-                        onClick={() => handleTogglePromo({ id: p.key, scope: 'bill', ...p })}
-                        style={{
-                          background: isActive ? '#f6ffed' : (isExpired ? '#fff0f6' : '#fff'),
-                          border: isActive ? '1.5px solid #52c41a' : (isExpired ? '1.5px dashed #ff4d4f' : '1px solid #e8e8e8'),
-                          padding: '10px 12px',
-                          borderRadius: 8,
-                          cursor: isExpired ? 'not-allowed' : 'pointer',
-                          opacity: isExpired ? 0.6 : 1,
-                          filter: isExpired ? 'grayscale(30%)' : 'none',
-                          transition: 'all 0.2s',
-                          boxShadow: isActive ? '0 2px 6px rgba(82,196,26,0.06)' : 'none'
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 2 }}>
-                          <Space size={6}>
-                            {renderMenuIcon(p.icon || 'Sparkles', 14, isExpired ? '#ff4d4f' : (p.color || '#52c41a'))}
-                            <Text strong style={{ fontSize: 11.5, color: isActive ? '#237804' : (isExpired ? '#cf1322' : '#333'), textDecoration: isExpired ? 'line-through' : 'none' }}>
-                              {p.title}
-                            </Text>
-                          </Space>
-                          {isExpired ? (
-                            <Tag color="error" style={{ fontSize: 9, margin: 0, fontWeight: 'bold' }}>
-                              ⚠️ HẾT HẠN / NGOÀI GIỜ
-                            </Tag>
-                          ) : (
-                            <Tag color={isActive ? 'success' : 'default'} style={{ fontSize: 9, margin: 0 }}>
-                              {isActive ? 'ĐANG BẬT' : 'TẮT'}
-                            </Tag>
-                          )}
-                        </div>
-                        <Text type="secondary" style={{ fontSize: 10, display: 'block', marginTop: 2 }}>
-                          {p.description} (Mốc giảm: <strong style={{ color: '#f5222d' }}>{formattedValue}</strong>)
-                        </Text>
-                      </div>
-                    );
-                  } else {
-                    // Item-level campaign assignment card
-                    const isExpired = isPromoExpired(p);
-                    const formattedValue = `-${p.value * 100}%`;
-                    return (
-                      <Card 
-                        key={p.key} 
-                        size="small" 
-                        style={{ 
-                          border: isExpired ? '1.5px dashed #ff4d4f' : '1px solid #e8e8e8', 
-                          borderRadius: 8, 
-                          background: isExpired ? '#fff0f6' : '#fafafa',
-                          opacity: isExpired ? 0.6 : 1
-                        }}
-                        styles={{ body: { padding: 10 } }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                          <Space size={6}>
-                            {renderMenuIcon(p.icon || 'Tags', 14, isExpired ? '#ff4d4f' : (p.color || '#1890ff'))}
-                            <Text strong style={{ fontSize: 11.5, color: isExpired ? '#cf1322' : '#111', textDecoration: isExpired ? 'line-through' : 'none' }}>{p.title}</Text>
-                          </Space>
-                          <Space size={4}>
-                            <Tag color="purple" style={{ fontSize: 9, margin: 0, fontWeight: 'bold' }}>{formattedValue}</Tag>
-                            {isExpired && (
-                              <Tag color="error" style={{ fontSize: 9, margin: 0, fontWeight: 'bold' }}>
-                                ⚠️ HẾT HẠN / NGOÀI GIỜ
-                              </Tag>
-                            )}
-                          </Space>
-                        </div>
-                        <Text type="secondary" style={{ fontSize: 10, display: 'block', marginBottom: 8 }}>
-                          {p.description}
-                        </Text>
-
-                        <div>
-                          <Text type="secondary" style={{ fontSize: 9, display: 'block', fontWeight: 'bold', color: '#8c8c8c' }}>
-                            ÁP DỤNG CHO DÒNG SP TRONG GIỎ:
-                          </Text>
-                          {cart.length === 0 ? (
-                            <span style={{ fontSize: 9, color: '#bfbfbf', fontStyle: 'italic', display: 'block', marginTop: 4 }}>
-                              Giỏ hàng đang trống. Thêm Giày dép hoặc Balo để gán.
-                            </span>
-                          ) : (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
-                              {cart.map(item => {
-                                const isAssigned = appliedItemPromos[item.id] === p.key;
-                                const isEligible = p.promoType === 'item'
-                                  ? (p.targetId && p.targetId.split(',').map((s: string) => s.trim()).includes(item.id))
-                                  : (p.targetId && p.targetId.split(',').map((s: string) => s.trim()).includes(item.category));
-                                
-                                return (
-                                  <div 
-                                    key={item.id} 
-                                    style={{ 
-                                      display: 'flex', 
-                                      justifyContent: 'space-between', 
-                                      alignItems: 'center', 
-                                      padding: '4px 6px', 
-                                      background: '#fff', 
-                                      borderRadius: 4, 
-                                      border: '1px solid #e8e8e8' 
-                                    }}
-                                  >
-                                    <Text style={{ fontSize: 10 }} disabled={!isEligible || isExpired}>
-                                      {item.name.substring(0, 22)}... {!isEligible && ' (Không khớp mẫu)'}
-                                    </Text>
-                                    {isAssigned ? (
-                                      <Button 
-                                        size="small" 
-                                        type="link" 
-                                        danger 
-                                        style={{ fontSize: 9, padding: 0, height: 18 }} 
-                                        onClick={() => handleRemoveItemPromo(item.id)}
-                                      >
-                                        Hủy gắn
-                                      </Button>
-                                    ) : (
-                                      <Button 
-                                        size="small" 
-                                        type="primary" 
-                                        ghost 
-                                        disabled={!isEligible || isExpired}
-                                        style={{ fontSize: 9, height: 18, lineHeight: 1, padding: '0 4px' }}
-                                        onClick={() => handleAssignItemPromo(p.key, item.id)}
-                                      >
-                                        Gắn mã
-                                      </Button>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      </Card>
-                    );
-                  }
+                  return p.type === 'toggle_promo'
+  ? <BillPromotionCard key={p.key} promotion={p} isActive={activePromos.includes(p.key)} onToggle={handleTogglePromo} />
+  : <ItemPromotionCard key={p.key} promotion={p} cart={cart} appliedItemPromos={appliedItemPromos} onRemove={handleRemoveItemPromo} onAssign={handleAssignItemPromo} />;
                 })}
               </div>
             </div>
@@ -2232,7 +2203,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                   value={barcodeInput}
                   onChange={(e) => setBarcodeInput(e.target.value)}
                   onPressEnter={handleBarcodeSubmit}
-                  addonAfter={
+                  suffix={
                     <Button type="link" size="small" onClick={handleBarcodeSubmit} style={{ border: 'none', height: 20, padding: 0 }}>
                       Scan
                     </Button>
@@ -2300,8 +2271,8 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                         {(() => {
                           const matchedItemPromos = availablePromos.filter(promo => 
                             promo.scope === 'item' && (
-                              (promo.type === 'item' && promo.targetId && promo.targetId.split(',').map((s: string) => s.trim()).includes(p.id)) ||
-                              (promo.type === 'category' && promo.targetId && promo.targetId.split(',').map((s: string) => s.trim()).includes(p.category))
+                              (promo.type === 'item' && promotionTargetsItem(promo.targetId, p.id)) ||
+                              (promo.type === 'category' && promotionTargetsItem(promo.targetId, p.category))
                             )
                           );
                           return (
@@ -2430,7 +2401,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
             {activeCustomerPool.map(c => {
               const isSelected = c.id === selectedCustomerId;
               return (
-                <div 
+                <button type="button" className="native-action"    
                   key={c.id}
                   onClick={() => handleSelectCustomer(c)}
                   style={{
@@ -2463,7 +2434,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                       -{c.discRate * 100}%
                     </Tag>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -2572,7 +2543,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                       size="small"
                       value={Math.round(managerDiscountRate * 100)}
                       onChange={(val) => setManagerDiscountRate((val || 0) / 100)}
-                      addonAfter="%"
+                      suffix="%"
                       style={{ width: 120 }}
                     />
                   </Space>
@@ -2676,7 +2647,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                 size="small"
                 value={quickDiscountPercent}
                 onChange={(val) => handleQuickDiscount(val || 0)}
-                addonAfter="%"
+                suffix="%"
                 style={{ width: 110 }}
               />
             </div>
@@ -2800,7 +2771,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                   style={{ width: '100%' }}
                   value={payments.cash || undefined}
                   onChange={(v) => handlePaymentValueChange('cash', v)}
-                  formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                  formatter={value => formatThousands(value)}
                   parser={value => (value ? value.replace(/\$\s?|(,)/g, '') : '') as any}
                   size="small"
                   placeholder="Thu tiền mặt..."
@@ -2831,7 +2802,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                   style={{ width: '100%' }}
                   value={payments.atm || undefined}
                   onChange={(v) => handlePaymentValueChange('atm', v)}
-                  formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                  formatter={value => formatThousands(value)}
                   parser={value => (value ? value.replace(/\$\s?|(,)/g, '') : '') as any}
                   size="small"
                   placeholder="POS nạp..."
@@ -3158,8 +3129,8 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                     <Text>Cộng dồn giảm giá tiền mặt (-):</Text>
                     <Text>-{formatVND(billingCalculations.totalCashDiscountsTotal)}</Text>
                   </div>
-                  {billingCalculations.cashPromoBreakdown.map((item, idx) => (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: '#595959', paddingLeft: 8 }}>
+                  {billingCalculations.cashPromoBreakdown.map(item => (
+                    <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: '#595959', paddingLeft: 8 }}>
                       <Text>↳ {item.name}:</Text>
                       <Text>-{formatVND(item.amount)}</Text>
                     </div>
@@ -3249,7 +3220,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
 
       {/* SIMULATED THERMAL PRINT RECEIPT DIALOG (Skeuomorphic Slip design) */}
       <Modal
-        open={receiptModelVisible}
+        open={receiptModalVisible}
         title="📠 BIÊN LAI THANH TOÁN (MÔ PHỎNG IN BILL)"
         onCancel={() => {
           setReceiptModalVisible(false);
@@ -3370,8 +3341,8 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
             </div>
             {cart.map(item => {
               const promo = availablePromos.find(p => p.scope === 'item' && (
-                (p.type === 'item' && p.targetId && p.targetId.split(',').map((s: string) => s.trim()).includes(item.id)) ||
-                (p.type === 'category' && p.targetId && p.targetId.split(',').map((s: string) => s.trim()).includes(item.category))
+                (p.type === 'item' && promotionTargetsItem(p.targetId, item.id)) ||
+                (p.type === 'category' && promotionTargetsItem(p.targetId, item.category))
               ));
               return (
                 <div key={item.id} style={{ padding: '3px 0', borderBottom: '1px dashed #eee' }}>
@@ -3498,7 +3469,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
             justifyContent: 'center',
             alignItems: 'center'
           }}>
-            <svg viewBox="0 0 100 100" style={{ width: 110, height: 110 }}>
+            <svg aria-hidden="true" viewBox="0 0 100 100" style={{ width: 110, height: 110 }}>
               <rect x="10" y="10" width="20" height="20" fill={activeQrMethod === 'zalopay' ? '#0084FF' : '#E01E26'} />
               <rect x="70" y="10" width="20" height="20" fill={activeQrMethod === 'zalopay' ? '#0084FF' : '#E01E26'} />
               <rect x="10" y="70" width="20" height="20" fill={activeQrMethod === 'zalopay' ? '#0084FF' : '#E01E26'} />
@@ -3606,11 +3577,9 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                           </Col>
                           <Col span={12}>
                             <Form.Item label="Thư mục vị trí:" required style={{ marginBottom: 8 }}>
-                              <Select value={promoFormFolder} placeholder="Chọn Thư mục chứa" onChange={(val) => setPromoFormFolder(val)}>
-                                {getAllFolders(consoleMenus).map(f => (
-                                  <Select.Option key={f.key} value={f.key}>📁 {f.title}</Select.Option>
-                                ))}
-                              </Select>
+                              <Select value={promoFormFolder} placeholder="Chọn Thư mục chứa" onChange={(val) => setPromoFormFolder(val)} options={[...getAllFolders(consoleMenus).map(f => (
+                                  ({ value: f.key, label: <>📁 {f.title}</> })
+                                ))]} />
                             </Form.Item>
                           </Col>
                         </Row>
@@ -3618,10 +3587,8 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                         <Row gutter={8}>
                           <Col span={12}>
                             <Form.Item label="Phạm vi tác dụng:" required style={{ marginBottom: 8 }}>
-                              <Select value={promoFormScope} onChange={(val: any) => setPromoFormScope(val)}>
-                                <Select.Option value="bill">Hóa đơn (Bill)</Select.Option>
-                                <Select.Option value="item">Mặt hàng (Item)</Select.Option>
-                              </Select>
+                              <Select value={promoFormScope} onChange={(val: any) => setPromoFormScope(val)} options={[{ value: "bill", label: "Hóa đơn (Bill)" },
+{ value: "item", label: "Mặt hàng (Item)" }]} />
                             </Form.Item>
                           </Col>
                           <Col span={12}>
@@ -3633,10 +3600,8 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                                 } else {
                                   setPromoFormValue(50000);
                                 }
-                              }}>
-                                <Select.Option value="rate">Phần trăm %</Select.Option>
-                                <Select.Option value="cash">Tiền mặt VND</Select.Option>
-                              </Select>
+                              }} options={[{ value: "rate", label: "Phần trăm %" },
+{ value: "cash", label: "Tiền mặt VND" }]} />
                             </Form.Item>
                           </Col>
                         </Row>
@@ -3667,30 +3632,22 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
 
                         {promoFormScope === 'item' && (
                           <Form.Item label="Sản phẩm / Ngành hàng áp dụng:" required style={{ marginBottom: 8 }}>
-                            <Select value={promoFormTargetId} placeholder="Chọn Mục tiêu áp dụng" onChange={(val) => setPromoFormTargetId(val)}>
-                              <Select.OptGroup label="🛍️ SẢN PHẨM KHỚP">
-                                {products.map(p => (
-                                  <Select.Option key={p.id} value={p.id}>[{p.id}] {p.name}</Select.Option>
-                                ))}
-                              </Select.OptGroup>
-                              <Select.OptGroup label="📁 NGÀNH HÀNG">
-                                <Select.Option value="Electronics">Ngành Giày dép - Footwear</Select.Option>
-                                <Select.Option value="Fashion">Ngành Balo & Túi xách - Bags</Select.Option>
-                                <Select.Option value="Food">Ngành Ví & Thắt lưng - Accessories</Select.Option>
-                                <Select.Option value="Sports">Ngành Chăm sóc giày - Shoe Care</Select.Option>
-                              </Select.OptGroup>
-                            </Select>
+                            <Select value={promoFormTargetId} placeholder="Chọn Mục tiêu áp dụng" onChange={(val) => setPromoFormTargetId(val)} options={[{ label: "🛍️ SẢN PHẨM KHỚP", options: [...products.map(p => (
+                                  ({ value: p.id, label: <>[{p.id}] {p.name}</> })
+                                ))] },
+{ label: "📁 NGÀNH HÀNG", options: [{ value: "Electronics", label: "Ngành Giày dép - Footwear" },
+{ value: "Fashion", label: "Ngành Balo & Túi xách - Bags" },
+{ value: "Food", label: "Ngành Ví & Thắt lưng - Accessories" },
+{ value: "Sports", label: "Ngành Chăm sóc giày - Shoe Care" }] }]} />
                           </Form.Item>
                         )}
 
                         <Row gutter={8}>
                           <Col span={12}>
                             <Form.Item label="Chọn biểu mẫu diện mạo:" required style={{ marginBottom: 8 }}>
-                              <Select value={promoFormPresetId} onChange={(val) => setPromoFormPresetId(val)}>
-                                {visualPresets.map(p => (
-                                  <Select.Option key={p.id} value={p.id}>🎨 {p.name}</Select.Option>
-                                ))}
-                              </Select>
+                              <Select value={promoFormPresetId} onChange={(val) => setPromoFormPresetId(val)} options={[...visualPresets.map(p => (
+                                  ({ value: p.id, label: <>🎨 {p.name}</> })
+                                ))]} />
                             </Form.Item>
                           </Col>
                           <Col span={12}>
@@ -3728,11 +3685,9 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                             placeholder="Chọn những mã KM bị xung đột loại trừ"
                             value={promoFormExclusions} 
                             onChange={(val) => setPromoFormExclusions(val)}
-                          >
-                            {availablePromos.filter(p => p.id !== promoFormId).map(p => (
-                              <Select.Option key={p.id} value={p.id}>🚨 {p.name}</Select.Option>
-                            ))}
-                          </Select>
+                           options={[...availablePromos.filter(p => p.id !== promoFormId).map(p => (
+                              ({ value: p.id, label: <>🚨 {p.name}</> })
+                            ))]} />
                         </Form.Item>
 
                         <Form.Item label="Mô tả nội dung ý nghĩa chiến dịch:" style={{ marginBottom: 12 }}>
@@ -3871,15 +3826,11 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                         <Row gutter={8}>
                           <Col span={12}>
                             <Form.Item label="Icon biểu tượng:" required style={{ marginBottom: 8 }}>
-                              <Select value={presetFormIcon} placeholder="Chọn Icon đại diện" onChange={(val) => setPresetFormIcon(val)}>
-                                {['Gift', 'Zap', 'Sparkles', 'Award', 'Tags', 'Laptop', 'Tv', 'Ticket', 'PartyPopper', 'ShoppingCart', 'Users', 'Percent', 'Briefcase', 'ShieldCheck'].map(ic => (
-                                  <Select.Option key={ic} value={ic}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <Select value={presetFormIcon} placeholder="Chọn Icon đại diện" onChange={(val) => setPresetFormIcon(val)} options={[...['Gift', 'Zap', 'Sparkles', 'Award', 'Tags', 'Laptop', 'Tv', 'Ticket', 'PartyPopper', 'ShoppingCart', 'Users', 'Percent', 'Briefcase', 'ShieldCheck'].map(ic => (
+                                  ({ value: ic, label: <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                       {renderMenuIcon(ic, 14, '#333')} <span>{ic}</span>
-                                    </div>
-                                  </Select.Option>
-                                ))}
-                              </Select>
+                                    </div> })
+                                ))]} />
                             </Form.Item>
                           </Col>
                           
@@ -4075,7 +4026,7 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                           try {
                             const parsed = JSON.parse(menusJsonText);
                             if (!Array.isArray(parsed)) {
-                              throw new Error('Dữ liệu Cây danh mục phải là một mảng [] cấu trúc phân cấp.');
+                              throw new TypeError('Dữ liệu Cây danh mục phải là một mảng [] cấu trúc phân cấp.');
                             }
                             
                             // Save tree
@@ -4090,7 +4041,8 @@ export default function POSOrder({ onClose, onComplete, currentUser }: POSOrderP
                               title: 'Đồng bộ kết quả thành công',
                               content: t('promotion_config_saved')
                             });
-                          } catch (err: any) {
+                          } catch {
+                            // Show a business message; parser diagnostics may include pasted configuration.
                             modal.error({
                               title: t('business_data_invalid_title'),
                               content: t('business_data_invalid_description')

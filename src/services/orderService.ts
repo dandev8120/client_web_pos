@@ -50,7 +50,7 @@ export class OrderService {
     };
   }
 
-  private pendingDetailRequests = new Map<string, Promise<DataType>>();
+  private readonly pendingDetailRequests = new Map<string, Promise<DataType>>();
 
   private isReceiptDetailShape(raw: any): boolean {
     return Boolean(
@@ -77,10 +77,10 @@ export class OrderService {
     return receiptCandidates.some(value => value === receipt || value.endsWith(`-${receipt}`));
   }
 
-  private extractReceiptDetailPayload(json: any, receipt: string): any | null {
+  private extractReceiptDetailPayload(json: any, receipt: string): any {
     if (!json) return null;
 
-    const payload = json.data !== undefined && json.data !== null ? json.data : json;
+    const payload = (json.data ?? json);
     const candidates = Array.isArray(payload) ? payload : [payload];
     const detailCandidates = candidates.filter(candidate => this.isReceiptDetailShape(candidate));
 
@@ -195,8 +195,6 @@ export class OrderService {
   public getOrders(): OrderResponseDto[] {
     return [];
   }
-
-  public saveOrders(orders: OrderResponseDto[]): void {}
 
   public getOrderByReceiptNo(receiptNo: string): OrderResponseDto | undefined {
     return undefined;

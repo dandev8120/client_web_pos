@@ -17,6 +17,26 @@ import { vatInvoicePortalService } from './service';
 import vatInvoicePortalI18n, { setVatInvoicePortalLanguage } from './i18n';
 import metadata from '../../metadata.json';
 
+function renderVatInput(field: VatFormFieldDto, form: import('antd').FormInstance, lang: InnerLang, placeholder: string) {
+  if (field.type === 'textarea') return (<Input.TextArea rows={3} placeholder={placeholder} allowClear />);
+  if (field.type === 'select') return (<select
+            className="h-9 text-sm border border-slate-200 rounded-lg bg-white px-2 text-slate-700 outline-none w-full"
+            defaultValue={field.defaultValue}
+            onChange={e => form.setFieldsValue({ [field.key]: e.target.value })}
+          >
+            {(field.options || []).map(o => (
+              <option key={o.value} value={o.value}>{lang === 'en' ? (o.textEn || o.text) : o.text}</option>
+            ))}
+          </select>);
+  return (<Input
+            type={field.type === 'email' ? 'email' : 'text'}
+            placeholder={placeholder}
+            allowClear
+          />);
+}
+
+
+
 const companyLogo = (metadata as any)?.logoCompany || '/images/bitis_logo.png';
 const vatLogoUrl = (metadata as any)?.logoUrlVAT || '/images/logo.ico';
 
@@ -114,10 +134,18 @@ const VatInvoicePortalPageInner: React.FC = () => {
   const { t } = useTranslation();
   const langTouchedRef = useRef(false);
   const qpLang = searchParams.get('lang');
-  const lang: InnerLang = qpLang === 'en' ? 'en'
-    : qpLang === 'vi' ? 'vi'
-    : langTouchedRef.current ? 'vi'
-    : (vatInvoicePortalI18n.language === 'en' ? 'en' : 'vi');
+  let lang: InnerLang;
+  if (qpLang === 'en') {
+    lang = 'en';
+  } else if (qpLang === 'vi') {
+    lang = 'vi';
+  } else if (langTouchedRef.current) {
+    lang = 'vi';
+  } else if (vatInvoicePortalI18n.language === 'en') {
+    lang = 'en';
+  } else {
+    lang = 'vi';
+  }
   useEffect(() => {
     setVatInvoicePortalLanguage(lang);
   }, [lang]);
@@ -239,8 +267,9 @@ const VatInvoicePortalPageInner: React.FC = () => {
     if (low === prefix.toLowerCase() || low.startsWith(prefix.toLowerCase() + ' ')) return name;
     return `${prefix} ${name}`;
   };
+  const activeTitle = lang === 'en' ? active?.titleEn || active?.title : active?.title;
   const typeTitle = active
-    ? formatFormTitle(lang === 'en' ? (active.titleEn || active.title) : active.title)
+    ? formatFormTitle(activeTitle || '')
     : t('vat_reg_title');
 
   const renderField = (field: VatFormFieldDto) => {
@@ -279,25 +308,7 @@ const VatInvoicePortalPageInner: React.FC = () => {
     }
     return (
       <Form.Item key={field.key} name={field.key} label={label} rules={rules}>
-        {field.type === 'textarea' ? (
-          <Input.TextArea rows={3} placeholder={placeholder} allowClear />
-        ) : field.type === 'select' ? (
-          <select
-            className="h-9 text-sm border border-slate-200 rounded-lg bg-white px-2 text-slate-700 outline-none w-full"
-            defaultValue={field.defaultValue}
-            onChange={e => form.setFieldsValue({ [field.key]: e.target.value })}
-          >
-            {(field.options || []).map(o => (
-              <option key={o.value} value={o.value}>{lang === 'en' ? (o.textEn || o.text) : o.text}</option>
-            ))}
-          </select>
-        ) : (
-          <Input
-            type={field.type === 'email' ? 'email' : 'text'}
-            placeholder={placeholder}
-            allowClear
-          />
-        )}
+        {renderVatInput(field, form, lang, placeholder)}
       </Form.Item>
     );
   };
@@ -372,7 +383,7 @@ const VatInvoicePortalPageInner: React.FC = () => {
           <div>{t('vat_reg_issued_desc')}</div>
           <div className="mt-1 font-mono text-xs">{state.issued.issuedAt}</div>
         </>}
-        action={state.downloadUrl && state.downloadUrl.startsWith('/') ? (
+        action={state.downloadUrl?.startsWith('/') ? (
           <Button type="primary" href={state.downloadUrl} target="_blank" rel="noopener">
             {lang === 'en' ? 'Download invoice' : 'Tải hóa đơn'}
           </Button>

@@ -1,20 +1,26 @@
 import metadata from '../../../metadata.json';
+import { scalarText } from '../../utils/text';
 import {
+  BackendApiResponse,
+  BackendOrderItemJsonb,
+  BackendPaymentDetailItem,
   DataType,
   OrderDetailFull,
-  BackendOrderItemJsonb,
-  BackendApiResponse,
-  BackendFullDetailJson,
   OrderItem,
-  PaymentSplit,
-  BackendPaymentDetailItem,
+  PaymentSplit
 } from './orderTypes';
+
+const ORDER_STATUS_LABELS = new Map<unknown, 'Đã hoàn thành' | 'Đã hủy'>([
+  ['completed', 'Đã hoàn thành'],
+  ['cancelled', 'Đã hủy']
+]);
+
 
 export function cleanSiteCode(rawSite?: any): string {
   if (!rawSite || rawSite === 'null' || rawSite === 'undefined') return 'null';
   const str = String(rawSite).trim();
   if (/^\d{3,6}$/.test(str)) return str;
-  const match = str.match(/\d{3,6}/);
+  const match = /\d{3,6}/.exec(str);
   if (match) return match[0];
   if (str.toUpperCase().startsWith('POS ')) return str.substring(4).trim() || 'null';
   return str || 'null';
@@ -33,7 +39,176 @@ function toDisplayText(value: unknown): string {
     return '';
   }
 
-  return String(value).trim();
+  return scalarText(value).trim();
+}
+
+function readReceiptText(values: Array<string | number | boolean | null | undefined>): string | undefined {
+  const value = values.find(item => Boolean(item) && item !== 'null');
+  return value === undefined ? undefined : String(value);
+}
+
+function mapReceiptIdentity(raw: any) {
+  const site = readReceiptText([raw.siteCode, raw.storeId]);
+  const storeId = site !== undefined ? cleanSiteCode(site) : cleanSiteCode(raw.receiptInfo?.salesChannel || '1000');
+  const id = readReceiptText([raw.receiptNumber, raw.receiptInfo?.receiptNumber, raw.id])
+    ?? `HD-${Math.floor(100000 + Math.random() * 900000)}`;
+  const invoiceNo = readReceiptText([raw.invoiceNumber, raw.receiptInfo?.invoiceNumber, raw.invoiceNo]) ?? 'Chưa xuất';
+  const invoiceId = readReceiptText([raw.originalInvoiceId, raw.receiptInfo?.originalInvoiceId, raw.invoiceNo]) ?? 'null';
+  return { storeId, id, invoiceNo, invoiceId };
+}
+
+function mapReceiptPayment(raw: any) {
+  let paymentInfo: { paymentMethod?: string; bankCode?: string; transactionCode?: string; transactionStatus?: string } | undefined;
+  let qrDetails: string[] = [];
+
+  const pmRaw = raw.payment?.paymentMethod ?? raw.payment?.PaymentMethod ?? raw.paymentMethod ?? raw.PaymentMethod ?? raw.paymentType;
+  const bcRaw = raw.payment?.bankCode ?? raw.payment?.BankCode ?? raw.bankCode ?? raw.BankCode;
+  const tcRaw = raw.payment?.transactionCode ?? raw.payment?.TransactionCode ?? raw.transactionCode ?? raw.TransactionCode ?? raw.qrTransactionId;
+  const stRaw = raw.payment?.transactionStatus ?? raw.payment?.TransactionStatus ?? raw.transactionStatus ?? raw.TransactionStatus ?? raw.paymentStatus ?? raw.PaymentStatus;
+
+  const pm = toDisplayText(pmRaw);
+  const bc = toDisplayText(bcRaw);
+  const tc = toDisplayText(tcRaw);
+  const st = toDisplayText(stRaw);
+
+  if (pm || bc || tc || st) {
+    paymentInfo = {
+      paymentMethod: pm,
+      bankCode: bc,
+      transactionCode: tc,
+      transactionStatus: st
+    };
+
+    if (pm) qrDetails.push(`PaymentMethod: ${pm}`);
+    if (bc) qrDetails.push(`BankCode: ${bc}`);
+    if (tc) qrDetails.push(`TransactionCode: ${tc}`);
+    if (st) qrDetails.push(`TransactionStatus: ${st}`);
+  } else if (Array.isArray(raw.qrDetails)) {
+    qrDetails = raw.qrDetails.map(toDisplayText).filter(Boolean);
+  } else if (raw.qrTransactionId && raw.qrTransactionId !== 'N/A') {
+    qrDetails = [String(raw.qrTransactionId)];
+  }
+
+  return { paymentInfo, qrDetails };
+}
+
+function receiptTextOrDefault(value: string | number | boolean | null | undefined, fallback: string): string {
+  return value && value !== 'null' ? String(value) : fallback;
+}
+
+function mapReceiptPeople(raw: any, storeId: string) {
+  // Customer can have customerName: null, phoneNumber: null
+  const custObj = raw.customer && typeof raw.customer === 'object' ? raw.customer : {};
+  const rawCustName = custObj.customerName ?? (typeof raw.customer === 'string' ? raw.customer : null);
+  const customer = receiptTextOrDefault(rawCustName, 'Khách mua hàng');
+
+  const rawCustCode = custObj.customerCode ?? raw.customerCode;
+  const customerCode = receiptTextOrDefault(rawCustCode, `SYS00000000000000${storeId}`);
+
+  const rawPhone = custObj.phoneNumber ?? custObj.phone ?? raw.phone;
+  const phone = receiptTextOrDefault(rawPhone, 'Chưa cập nhật');
+
+  // Employee can have employeeName: null, employeeCode: null
+  const empObj = raw.employee && typeof raw.employee === 'object' ? raw.employee : {};
+  const rawEmpName = empObj.employeeName ?? (typeof raw.employee === 'string' ? raw.employee : null);
+  const employee = receiptTextOrDefault(rawEmpName, `Thu ngân ${storeId}`);
+
+  const rawEmpCode = empObj.employeeCode ?? raw.employeeCode;
+  const employeeCode = receiptTextOrDefault(rawEmpCode, 'null');
+
+  return { customer, customerCode, phone, employee, employeeCode };
+}
+
+function calculateReceiptDiscount(raw: any, totalAmount: number) {
+  let discountVal = 0;
+  // Calculate discount amount in VND correctly
+  let pctVal = 0;
+  pctVal = Number(raw.discountPercentage ?? raw.DiscountPercentage ?? 0) || 0;
+  const sourceDiscount = raw.totalDiscount ?? raw.TotalDiscount;
+  if (sourceDiscount !== undefined && sourceDiscount !== null) {
+    const total = Number(sourceDiscount) || 0;
+    if (total > 0 && total <= 100 && pctVal === 0 && raw.lineDiscount === undefined && raw.discount === undefined) {
+      pctVal = total;
+      discountVal = Math.round((totalAmount * total) / 100);
+    } else {
+      discountVal = total;
+    }
+  } else if (raw.lineDiscount !== undefined && raw.lineDiscount !== null) {
+    discountVal = Number(raw.lineDiscount) || 0;
+  } else if (raw.discount !== undefined && raw.discount !== null) {
+    discountVal = Number(raw.discount) || 0;
+  } else if (pctVal > 0) {
+    discountVal = Math.round((totalAmount * pctVal) / 100);
+  }
+
+  return { pctVal, discountVal };
+}
+
+function mapReceiptDiscounts(raw: any) {
+  let discountsList: string[] = [];
+  const promoRawStr = raw.promotions?.promotionNote || raw.promotionNote;
+  if (promoRawStr) {
+    discountsList = String(promoRawStr).split(',').map((s: string) => s.trim()).filter(Boolean);
+  } else if (Array.isArray(raw.discountsList)) {
+    discountsList = raw.discountsList.filter(Boolean);
+  }
+
+  const totalAmount = Number(raw.receiptTotals?.totalAmount ?? raw.totalAmount ?? raw.total ?? 0);
+  const { pctVal, discountVal } = calculateReceiptDiscount(raw, totalAmount);
+
+  let promotionNote: any;
+  if (raw.promotions?.promotionNote !== undefined && raw.promotions?.promotionNote !== null) {
+    promotionNote = String(raw.promotions.promotionNote);
+  } else if (raw.promotionNote !== undefined && raw.promotionNote !== null) {
+    promotionNote = String(raw.promotionNote);
+  } else if (raw.PromotionNote !== undefined && raw.PromotionNote !== null) {
+    promotionNote = String(raw.PromotionNote);
+  } else {
+    promotionNote = raw.promotion || (discountsList.length > 0 ? discountsList.join(', ') : '');
+  }
+
+  return { discountsList, totalAmount, pctVal, discountVal, promotionNote };
+}
+
+function readReceiptSapStatus(raw: any): number {
+  const sapSyncObj = raw.activityLog?.sapSync || raw.activity_log?.sapSync;
+  let sapStatus: number;
+  if (sapSyncObj?.status !== undefined) {
+    if (sapSyncObj.status) {
+      sapStatus = 1;
+    } else {
+      sapStatus = 0;
+    }
+  } else if (raw.statusSap !== undefined && raw.statusSap !== null) {
+    if (raw.statusSap) {
+      sapStatus = 1;
+    } else {
+      sapStatus = 0;
+    }
+  } else if (raw.sapStatus !== undefined) {
+    if (raw.sapStatus === true) {
+      sapStatus = 1;
+    } else if (raw.sapStatus === false) {
+      sapStatus = 0;
+    } else {
+      sapStatus = Number(raw.sapStatus);
+    }
+  } else {
+    sapStatus = 0;
+  }
+
+  return sapStatus;
+}
+
+function formatReceiptDiscountType(percentage: number, codes: string[]): string {
+  if (percentage > 0) return `${percentage}%`;
+  return codes.length > 0 ? 'Khuyến mãi' : 'Không';
+}
+
+function readReceiptTime(raw: any): string {
+  if (raw.receiptInfo?.receiptTime) return String(raw.receiptInfo.receiptTime).replace('T', ' ');
+  if (raw.transactionDateTime) return String(raw.transactionDateTime).replace('T', ' ');
+  return raw.time || new Date().toISOString().replace('T', ' ').substring(0, 19);
 }
 
 export class OrderMapper {
@@ -69,7 +244,7 @@ export class OrderMapper {
   /**
    * Ánh xạ (Map) một đối tượng Backend Order JSONB sang DataType cho giao diện Bảng
    */
-  static fromBackendJsonb(raw: BackendOrderItemJsonb | any, keyIndex?: string): DataType {
+  static fromBackendJsonb(raw: any, keyIndex?: string): DataType {
     if (!raw) {
       raw = {};
     }
@@ -82,147 +257,29 @@ export class OrderMapper {
       };
     }
 
-    const storeId = (raw.siteCode && raw.siteCode !== 'null') 
-      ? cleanSiteCode(raw.siteCode) 
-      : ((raw.storeId && raw.storeId !== 'null') 
-        ? cleanSiteCode(raw.storeId) 
-        : (raw.receiptInfo?.salesChannel ? cleanSiteCode(raw.receiptInfo.salesChannel) : '1000'));
-      
-    const id = (raw.receiptNumber && raw.receiptNumber !== 'null') 
-      ? String(raw.receiptNumber) 
-      : ((raw.receiptInfo?.receiptNumber && raw.receiptInfo.receiptNumber !== 'null')
-        ? String(raw.receiptInfo.receiptNumber)
-        : ((raw.id && raw.id !== 'null') ? String(raw.id) : `HD-${Math.floor(100000 + Math.random() * 900000)}`));
+    const { storeId, id, invoiceNo, invoiceId } = mapReceiptIdentity(raw);
 
-    // Handle invoiceNumber when null
-    const invoiceNo = (raw.invoiceNumber && raw.invoiceNumber !== 'null') 
-      ? String(raw.invoiceNumber) 
-      : ((raw.receiptInfo?.invoiceNumber && raw.receiptInfo.invoiceNumber !== 'null')
-        ? String(raw.receiptInfo.invoiceNumber)
-        : ((raw.invoiceNo && raw.invoiceNo !== 'null') ? String(raw.invoiceNo) : 'Chưa xuất'));
-    
-    const invoiceId = (raw.originalInvoiceId && raw.originalInvoiceId !== 'null') 
-      ? String(raw.originalInvoiceId) 
-      : ((raw.receiptInfo?.originalInvoiceId && raw.receiptInfo.originalInvoiceId !== 'null')
-        ? String(raw.receiptInfo.originalInvoiceId)
-        : ((raw.invoiceNo && raw.invoiceNo !== 'null') ? String(raw.invoiceNo) : 'null'));
+    const { paymentInfo, qrDetails } = mapReceiptPayment(raw);
 
-    let paymentInfo: { paymentMethod?: string; bankCode?: string; transactionCode?: string; transactionStatus?: string } | undefined;
-    let qrDetails: string[] = [];
+    const { customer, customerCode, phone, employee, employeeCode } = mapReceiptPeople(raw, storeId);
 
-    const pmRaw = raw.payment?.paymentMethod ?? raw.payment?.PaymentMethod ?? raw.paymentMethod ?? raw.PaymentMethod ?? raw.paymentType;
-    const bcRaw = raw.payment?.bankCode ?? raw.payment?.BankCode ?? raw.bankCode ?? raw.BankCode;
-    const tcRaw = raw.payment?.transactionCode ?? raw.payment?.TransactionCode ?? raw.transactionCode ?? raw.TransactionCode ?? raw.qrTransactionId;
-    const stRaw = raw.payment?.transactionStatus ?? raw.payment?.TransactionStatus ?? raw.transactionStatus ?? raw.TransactionStatus ?? raw.paymentStatus ?? raw.PaymentStatus;
-
-    const pm = toDisplayText(pmRaw);
-    const bc = toDisplayText(bcRaw);
-    const tc = toDisplayText(tcRaw);
-    const st = toDisplayText(stRaw);
-
-    if (pm || bc || tc || st) {
-      paymentInfo = {
-        paymentMethod: pm,
-        bankCode: bc,
-        transactionCode: tc,
-        transactionStatus: st
-      };
-
-      if (pm) qrDetails.push(`PaymentMethod: ${pm}`);
-      if (bc) qrDetails.push(`BankCode: ${bc}`);
-      if (tc) qrDetails.push(`TransactionCode: ${tc}`);
-      if (st) qrDetails.push(`TransactionStatus: ${st}`);
-    } else if (Array.isArray(raw.qrDetails)) {
-      qrDetails = raw.qrDetails.map(toDisplayText).filter(Boolean);
-    } else if (raw.qrTransactionId && raw.qrTransactionId !== 'N/A') {
-      qrDetails = [String(raw.qrTransactionId)];
-    }
-
-    // Customer can have customerName: null, phoneNumber: null
-    const custObj = raw.customer && typeof raw.customer === 'object' ? raw.customer : {};
-    const rawCustName = custObj.customerName ?? (typeof raw.customer === 'string' ? raw.customer : null);
-    const customer = (rawCustName && rawCustName !== 'null') ? String(rawCustName) : 'Khách mua hàng';
-
-    const rawCustCode = custObj.customerCode ?? raw.customerCode;
-    const customerCode = (rawCustCode && rawCustCode !== 'null') ? String(rawCustCode) : `SYS00000000000000${storeId}`;
-
-    const rawPhone = custObj.phoneNumber ?? custObj.phone ?? raw.phone;
-    const phone = (rawPhone && rawPhone !== 'null') ? String(rawPhone) : 'Chưa cập nhật';
-
-    // Employee can have employeeName: null, employeeCode: null
-    const empObj = raw.employee && typeof raw.employee === 'object' ? raw.employee : {};
-    const rawEmpName = empObj.employeeName ?? (typeof raw.employee === 'string' ? raw.employee : null);
-    const employee = (rawEmpName && rawEmpName !== 'null') ? String(rawEmpName) : `Thu ngân ${storeId}`;
-
-    const rawEmpCode = empObj.employeeCode ?? raw.employeeCode;
-    const employeeCode = (rawEmpCode && rawEmpCode !== 'null') ? String(rawEmpCode) : 'null';
-
-    let discountsList: string[] = [];
-    const promoRawStr = raw.promotions?.promotionNote || raw.promotionNote;
-    if (promoRawStr) {
-      discountsList = String(promoRawStr).split(',').map((s: string) => s.trim()).filter(Boolean);
-    } else if (Array.isArray(raw.discountsList)) {
-      discountsList = raw.discountsList.filter(Boolean);
-    }
-
-    const totalAmount = Number(raw.receiptTotals?.totalAmount ?? raw.totalAmount ?? raw.total ?? 0);
-
-    // Calculate discount amount in VND correctly
-    let pctVal = 0;
-    if (raw.discountPercentage !== undefined && raw.discountPercentage !== null) {
-      pctVal = Number(raw.discountPercentage) || 0;
-    } else if (raw.DiscountPercentage !== undefined && raw.DiscountPercentage !== null) {
-      pctVal = Number(raw.DiscountPercentage) || 0;
-    }
-
-    let discountVal = 0;
-    if (raw.totalDiscount !== undefined && raw.totalDiscount !== null) {
-      const td = Number(raw.totalDiscount) || 0;
-      if (td > 0 && td <= 100 && pctVal === 0 && raw.lineDiscount === undefined && raw.discount === undefined) {
-        pctVal = td;
-        discountVal = Math.round((totalAmount * td) / 100);
-      } else {
-        discountVal = td;
-      }
-    } else if (raw.TotalDiscount !== undefined && raw.TotalDiscount !== null) {
-      const td = Number(raw.TotalDiscount) || 0;
-      if (td > 0 && td <= 100 && pctVal === 0 && raw.lineDiscount === undefined && raw.discount === undefined) {
-        pctVal = td;
-        discountVal = Math.round((totalAmount * td) / 100);
-      } else {
-        discountVal = td;
-      }
-    } else if (raw.lineDiscount !== undefined && raw.lineDiscount !== null) {
-      discountVal = Number(raw.lineDiscount) || 0;
-    } else if (raw.discount !== undefined && raw.discount !== null) {
-      discountVal = Number(raw.discount) || 0;
-    } else if (pctVal > 0) {
-      discountVal = Math.round((totalAmount * pctVal) / 100);
-    }
-
+    const { discountsList, totalAmount, pctVal, discountVal, promotionNote } = mapReceiptDiscounts(raw);
     const lineDiscount = discountVal;
     const discount = discountVal;
     const totalDiscount = discountVal;
 
-    const promotionNote = raw.promotions?.promotionNote !== undefined && raw.promotions?.promotionNote !== null
-      ? String(raw.promotions.promotionNote)
-      : (raw.promotionNote !== undefined && raw.promotionNote !== null
-        ? String(raw.promotionNote)
-        : (raw.PromotionNote !== undefined && raw.PromotionNote !== null
-          ? String(raw.PromotionNote)
-          : (raw.promotion || (discountsList.length > 0 ? discountsList.join(', ') : ''))));
-
-    const sapSyncObj = raw.activityLog?.sapSync || raw.activity_log?.sapSync;
-    const sapStatus = sapSyncObj?.status !== undefined
-      ? (sapSyncObj.status ? 1 : 0)
-      : (raw.statusSap !== undefined && raw.statusSap !== null
-        ? (raw.statusSap ? 1 : 0) 
-        : (raw.sapStatus !== undefined ? (raw.sapStatus === true ? 1 : raw.sapStatus === false ? 0 : Number(raw.sapStatus)) : 0));
+    const sapStatus = readReceiptSapStatus(raw);
 
     const status = raw.status !== undefined ? raw.status : null; // null -> Auto Hoàn thành
 
-    const statusVAT = raw.StatusVAT !== undefined ? Boolean(raw.StatusVAT) 
-      : (raw.statusVAT !== undefined ? Boolean(raw.statusVAT) : undefined);
+    let statusVAT: boolean | undefined;
+    if (raw.StatusVAT !== undefined) {
+      statusVAT = Boolean(raw.StatusVAT);
+    } else if (raw.statusVAT !== undefined) {
+      statusVAT = Boolean(raw.statusVAT);
+    } else {
+      statusVAT = undefined;
+    }
 
     const calculatedQty = Array.isArray(raw.lineItems) && raw.lineItems.length > 0
       ? raw.lineItems.reduce((acc: number, item: any) => acc + Number(item.quantity || 1), 0)
@@ -247,14 +304,10 @@ export class OrderMapper {
       totalDiscount,
       discount,
       discountsList,
-      discountType: pctVal > 0 ? `${pctVal}%` : (discountsList.length > 0 ? 'Khuyến mãi' : 'Không'),
+      discountType: formatReceiptDiscountType(pctVal, discountsList),
       promotion: promotionNote || 'Không',
       promotionNote,
-      time: raw.receiptInfo?.receiptTime
-        ? String(raw.receiptInfo.receiptTime).replace('T', ' ')
-        : (raw.transactionDateTime 
-          ? String(raw.transactionDateTime).replace('T', ' ') 
-          : (raw.time || new Date().toISOString().replace('T', ' ').substring(0, 19))),
+      time: readReceiptTime(raw),
       qrTransactionId: qrDetails[0] || raw.qrTransactionId || 'N/A',
       qrDetails,
       paymentInfo,
@@ -311,7 +364,7 @@ export const initialDataSource: DataType[] = [];
  *   Loyalty:BIHX0BW0T995IQW7OC
  */
 export function parseDiscountCodesToLines(rawStr: string): string[] {
-  if (!rawStr || !rawStr.trim()) return [];
+  if (!rawStr?.trim()) return [];
 
   const types = rawStr.split(',').map(s => s.trim()).filter(Boolean);
   const resultLines: string[] = [];
@@ -338,6 +391,17 @@ export function parseDiscountCodesToLines(rawStr: string): string[] {
 /**
  * Trích xuất các trường thông tin thanh toán từ paymentInfo hoặc qrDetails
  */
+const PAYMENT_DETAIL_LABELS = [
+  ['PaymentMethod: ', 'paymentMethod'], ['BankCode: ', 'bankCode'],
+  ['TransactionCode: ', 'transactionCode'], ['TransactionStatus: ', 'transactionStatus'],
+] as const;
+
+function parsePaymentLabel(item: string) {
+  const entry = PAYMENT_DETAIL_LABELS.find(([prefix]) => item.startsWith(prefix));
+  if (!entry) return null;
+  return { field: entry[1], value: item.slice(entry[0].length).trim() };
+}
+
 export function parsePaymentDetails(record: DataType): {
   paymentMethod: string;
   bankCode: string;
@@ -356,24 +420,15 @@ export function parsePaymentDetails(record: DataType): {
   let st = toDisplayText(record.paymentInfo?.transactionStatus || (record as any).transactionStatus || (record as any).paymentStatus || record.rawJsonb?.transactionStatus || record.rawJsonb?.payment?.transactionStatus);
   const rawList: string[] = [];
 
-  if (record.qrDetails && record.qrDetails.length > 0) {
-    for (const rawItem of record.qrDetails) {
-      const item = toDisplayText(rawItem);
-      if (!item) continue;
-
-      if (item.startsWith('PaymentMethod: ')) {
-        if (!pm) pm = item.replace('PaymentMethod: ', '').trim();
-      } else if (item.startsWith('BankCode: ')) {
-        if (!bc) bc = item.replace('BankCode: ', '').trim();
-      } else if (item.startsWith('TransactionCode: ')) {
-        if (!tc) tc = item.replace('TransactionCode: ', '').trim();
-      } else if (item.startsWith('TransactionStatus: ')) {
-        if (!st) st = item.replace('TransactionStatus: ', '').trim();
-      } else {
-        rawList.push(item);
-      }
-    }
+  const fields = { paymentMethod: pm, bankCode: bc, transactionCode: tc, transactionStatus: st };
+  for (const rawItem of record.qrDetails ?? []) {
+    const item = toDisplayText(rawItem);
+    if (!item) continue;
+    const parsed = parsePaymentLabel(item);
+    if (parsed) fields[parsed.field] ||= parsed.value;
+    else rawList.push(item);
   }
+  ({ paymentMethod: pm, bankCode: bc, transactionCode: tc, transactionStatus: st } = fields);
 
   const hasInfo = Boolean(pm || bc || tc || st || rawList.length > 0);
   return { paymentMethod: pm, bankCode: bc, transactionCode: tc, transactionStatus: st, hasInfo, rawList };
@@ -398,32 +453,53 @@ const ROW_TEXT_STR: Record<'vi' | 'en', Record<string, string>> = {
   },
 };
 
+function formatCustomerContact(record: DataType, labels: Record<string, string>): string {
+  const code = record.customerCode ? ` (${labels.custCode}: ${record.customerCode})` : '';
+  const phone = record.phone ? ` - ${labels.phone}: ${record.phone}` : '';
+  return `${record.customer || ''}${code}${phone}`;
+}
+
 export function formatOrderRowToText(record: DataType, lang?: string): string {
   const locale = String(lang || 'vi').split('-')[0].toLowerCase() === 'en' ? 'en' : 'vi';
   const L = ROW_TEXT_STR[locale];
-  const qrText = record.qrDetails && record.qrDetails.length > 0
-    ? record.qrDetails.join('; ')
-    : (record.qrTransactionId && record.qrTransactionId !== 'N/A' ? record.qrTransactionId : 'N/A');
+  let qrText: string;
+  if (record.qrDetails?.length) {
+    qrText = record.qrDetails.join('; ');
+  } else if (record.qrTransactionId && record.qrTransactionId !== 'N/A') {
+    qrText = record.qrTransactionId;
+  } else {
+    qrText = 'N/A';
+  }
 
-  const discountsText = record.discountsList && record.discountsList.length > 0
-    ? record.discountsList.join(', ')
-    : (record.discount > 0 ? `-${record.discount.toLocaleString('vi-VN')} ₫` : '0 ₫');
+  let discountsText: string;
+  if (record.discountsList?.length) {
+    discountsText = record.discountsList.join(', ');
+  } else if (record.discount > 0) {
+    discountsText = `-${record.discount.toLocaleString('vi-VN')} ₫`;
+  } else {
+    discountsText = '0 ₫';
+  }
 
   const sapStatusText = (record.sapStatus === 1 || record.sapStatus === '1' || record.sapStatus === true)
     ? L.sapSynced
     : L.sapPending;
 
-  const orderStatusText = record.status === 'cancelled'
-    ? L.cancelled
-    : (record.status === 'completed' || record.status === null || record.status === undefined ? L.completed : record.status);
+  let orderStatusText: string;
+  if (record.status === 'cancelled') {
+    orderStatusText = L.cancelled;
+  } else if (record.status === 'completed' || record.status === null || record.status === undefined) {
+    orderStatusText = L.completed;
+  } else {
+    orderStatusText = record.status;
+  }
 
   return [
     `${L.store}: ${record.storeId || ''}`,
     `${L.receipt}: ${record.id || ''}`,
     `${L.invoice}: ${record.invoiceNo || ''}`,
     `${L.qr}: ${qrText}`,
-    `${L.customer}: ${record.customer || ''}${record.customerCode ? ` (${L.custCode}: ${record.customerCode})` : ''}${record.phone ? ` - ${L.phone}: ${record.phone}` : ''}`,
-    `${L.employee}: ${record.employee || ''}${record.employeeCode ? ` (${L.custCode}: ${record.employeeCode})` : ''}`,
+    `${L.customer}: ${formatCustomerContact(record, L)}`,
+    `${L.employee}: ${record.employee || ''}${record.employeeCode ? " (".concat(L.custCode, ": ").concat(record.employeeCode, ")") : ''}`,
     `${L.qty}: ${record.quantity || 1}`,
     `${L.discount}: ${(record.lineDiscount || 0).toLocaleString('vi-VN')} ₫`,
     `${L.promo}: ${discountsText}`,
@@ -446,12 +522,85 @@ export function renderValue(val: any, fallback = 'Không có dữ liệu'): stri
   return String(val);
 }
 
+function mapReceiptItem(item: any, orderId: string): OrderItem {
+  return ({
+    productName: renderValue(item.productName || item.name || item.title || item.product || `Sản phẩm (${orderId})`),
+    sku: renderValue(item.productCode || item.sku || item.code),
+    barcode: renderValue(item.barcode || item.barcodeNo),
+    category: renderValue(item.categoryName ? `${renderValue(item.categoryCode, '')} - ${item.categoryName}`.trim() : (item.categoryCode || item.category)),
+    unit: renderValue(item.unit || item.unitName, 'Đôi'),
+    quantity: Number(item.quantity || item.qty || 1),
+    price: Number(item.unitPrice || item.price || 0),
+    discountPercentage: Number(item.discountPercentage || 0),
+    discount: Number(item.discountAmount || item.discount || 0),
+    vat: Number(item.vatAmount),
+    total: Number(item.totalAmount || item.total || item.amount || 0),
+  });
+}
+
+function readReceiptItems(raw: any, order: DataType): OrderItem[] {
+  let itemsList: OrderItem[] = [];
+  const rawItems = [raw.lineItems, raw.items, raw.products, raw.details]
+    .find(value => Array.isArray(value) && value.length > 0) ?? [];
+
+  if (rawItems.length > 0) {
+    itemsList = rawItems.map((item: any) => mapReceiptItem(item, order.id));
+  } else {
+    itemsList = [
+      {
+        productName: `Sản phẩm đơn hàng (${order.id})`,
+        sku: order.sku || 'N/A',
+        barcode: order.barcode || 'N/A',
+        category: 'Hàng hóa tiêu thụ',
+        unit: 'Đôi',
+        quantity: order.quantity || 1,
+        price: order.total || 0,
+        discountPercentage: order.discountPercentage || 0,
+        discount: order.discount || 0,
+        vat: order.total || 0,
+        total: order.total || 0,
+      }
+    ];
+  }
+
+  return itemsList;
+}
+
+function readReceiptPaymentSplits(raw: any, order: DataType) {
+  // Payments
+  let paymentSplits: PaymentSplit[] = [];
+  let paymentMethodStr = 'Khác';
+  let transactionIdStr = 'Không có dữ liệu';
+
+  if (Array.isArray(raw.payments) && raw.payments.length > 0) {
+    paymentSplits = raw.payments.map((p: BackendPaymentDetailItem) => {
+      const pm = renderValue(p.paymentMethodName || p.paymentMethodCode);
+      const bc = renderValue(p.bankCode, '');
+      const tc = renderValue(p.transactionCode, '');
+      const ref = [bc, tc].filter(Boolean).join(' - ') || 'Không có dữ liệu';
+      return {
+        method: pm,
+        amount: Number(p.amount || 0),
+        reference: ref
+      };
+    });
+    const firstP = raw.payments[0];
+    paymentMethodStr = renderValue(firstP.paymentMethodName || firstP.paymentMethodCode);
+    transactionIdStr = renderValue(firstP.transactionCode);
+  } else if (order.paymentInfo) {
+    paymentMethodStr = renderValue(order.paymentInfo.paymentMethod);
+    transactionIdStr = renderValue(order.paymentInfo.transactionCode);
+  }
+
+  return { paymentSplits, paymentMethodStr, transactionIdStr };
+}
+
 export function getOrderDetailFull(order: DataType): OrderDetailFull {
   if (!order) {
     order = {} as DataType;
   }
 
-  const raw: BackendFullDetailJson | any = order.rawJsonb || {};
+  const raw: any = order.rawJsonb || {};
   const v = (val: any, fallback = 'Không có dữ liệu') => renderValue(val, fallback);
 
   // Sub-objects in Backend JSON
@@ -492,7 +641,7 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
   const custPhone = v(customerInfo.phoneNumber ?? order.phone);
   const custEmail = v(customerInfo.email);
   const custDistrict = v(customerInfo.district);
-  const registrationDate = v(customerInfo.registrationDate);
+
   const membershipTier = v(customerInfo.membershipTier ?? 'Membership');
 
   // Invoice / Buyer
@@ -504,94 +653,29 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
   const buyerEmail = v(invoiceInfo.buyerEmail);
   const buyerCode = v(invoiceInfo.buyerCode);
 
-  // Line Items - Dynamic extraction from lineItems, items, products, or details
-  let itemsList: OrderItem[] = [];
-  const rawItems = Array.isArray(raw.lineItems) && raw.lineItems.length > 0 
-    ? raw.lineItems 
-    : (Array.isArray(raw.items) && raw.items.length > 0
-      ? raw.items
-      : (Array.isArray(raw.products) && raw.products.length > 0
-        ? raw.products
-        : (Array.isArray(raw.details) && raw.details.length > 0
-          ? raw.details
-          : [])));
-
-  if (rawItems.length > 0) {
-    itemsList = rawItems.map((item: any) => ({
-      productName: v(item.productName || item.name || item.title || item.product || `Sản phẩm (${order.id})`),
-      sku: v(item.productCode || item.sku || item.code),
-      barcode: v(item.barcode || item.barcodeNo),
-      category: v(item.categoryName ? `${v(item.categoryCode, '')} - ${item.categoryName}`.trim() : (item.categoryCode || item.category)),
-      unit: v(item.unit || item.unitName, 'Đôi'),
-      quantity: Number(item.quantity || item.qty || 1),
-      price: Number(item.unitPrice || item.price || 0),
-      discountPercentage: Number(item.discountPercentage || 0),
-      discount: Number(item.discountAmount || item.discount || 0),
-      vat: Number(item.vatAmount),
-      total: Number(item.totalAmount || item.total || item.amount || 0),
-    }));
-  } else {
-    itemsList = [
-      {
-        productName: `Sản phẩm đơn hàng (${order.id})`,
-        sku: order.sku || 'N/A',
-        barcode: order.barcode || 'N/A',
-        category: 'Hàng hóa tiêu thụ',
-        unit: 'Đôi',
-        quantity: order.quantity || 1,
-        price: order.total || 0,
-        discountPercentage: order.discountPercentage || 0,
-        discount: order.discount || 0,
-        vat: order.total || 0,
-        total: order.total || 0,
-      }
-    ];
-  }
+  const itemsList = readReceiptItems(raw, order);
 
   // Totals
   const totalAmountVal = Number(receiptTotals.totalAmount ?? order.total ?? 0);
   const customerPaidAmountVal = Number(receiptTotals.customerPaidAmount) || totalAmountVal;
   const changeAmountVal = Number(receiptTotals.changeAmount ?? 0);
-  const cardAmountVal = Number(receiptTotals.cardAmount ?? 0);
+
   const voucherAmountVal = Number(receiptTotals.voucherAmount ?? 0);
-  const totalInWords = v(receiptTotals.totalAmountWithTaxInWords);
 
-  // Payments
-  let paymentSplits: PaymentSplit[] = [];
-  let paymentMethodStr = 'Khác';
-  let transactionIdStr = 'Không có dữ liệu';
 
-  if (Array.isArray(raw.payments) && raw.payments.length > 0) {
-    paymentSplits = raw.payments.map((p: BackendPaymentDetailItem) => {
-      const pm = v(p.paymentMethodName || p.paymentMethodCode);
-      const bc = v(p.bankCode, '');
-      const tc = v(p.transactionCode, '');
-      const ref = [bc, tc].filter(Boolean).join(' - ') || 'Không có dữ liệu';
-      return {
-        method: pm,
-        amount: Number(p.amount || 0),
-        reference: ref
-      };
-    });
-    const firstP = raw.payments[0];
-    paymentMethodStr = v(firstP.paymentMethodName || firstP.paymentMethodCode);
-    transactionIdStr = v(firstP.transactionCode);
-  } else if (order.paymentInfo) {
-    paymentMethodStr = v(order.paymentInfo.paymentMethod);
-    transactionIdStr = v(order.paymentInfo.transactionCode);
-  }
+  const { paymentSplits, paymentMethodStr, transactionIdStr } = readReceiptPaymentSplits(raw, order);
 
   // Employees
   const empName = v(employeeInfo.employeeName ?? (typeof order.employee === 'string' ? order.employee : undefined));
   const empCode = v(employeeInfo.employeeCode ?? order.employeeCode);
   const shiftName = v(employeeInfo.shiftName ?? order.shiftName);
-  const receiptDate = v(employeeInfo.receiptDate);
+
 
   // Activity Logs
   const receiptCreated = v(activityLog.receipt?.createdAt ?? order.time);
   const paymentCreated = v(activityLog.payment?.createdAt);
   const paymentLastUpdated = v(activityLog.payment?.lastUpdatedAt);
-  const invoiceEntryDate = v(activityLog.invoice?.entryDate);
+
   const invoiceCreated = v(activityLog.invoice?.createdAt);
   const billPrinted = v(activityLog.billPrinting?.printedDate);
   const sapSyncTime = v(activityLog.sapSync?.createdTime);
@@ -624,7 +708,7 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
       invoiceNo: invoiceNumber,
       createdAt: receiptTime,
       paidAt: paymentCreated !== 'Không có dữ liệu' ? paymentCreated : receiptTime,
-      status: order.status === 'completed' ? 'Đã hoàn thành' : order.status === 'cancelled' ? 'Đã hủy' : 'Hoàn tất',
+      status: (ORDER_STATUS_LABELS.get(order.status) ?? 'Hoàn tất'),
       orderType: transactionName,
       salesChannel: salesChannel,
       creator: `${empName} (${empCode})`,

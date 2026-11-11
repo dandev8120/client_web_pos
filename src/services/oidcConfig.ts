@@ -1,7 +1,9 @@
+import { trimTrailingSlashes } from '../utils/text';
 import type { AuthProviderProps } from 'react-oidc-context';
 import { WebStorageStateStore, type User } from 'oidc-client-ts';
 
-export const oidcAuthority = import.meta.env.VITE_OIDC_AUTHORITY?.trim().replace(/\/+$/, '');
+const configuredAuthority = import.meta.env.VITE_OIDC_AUTHORITY?.trim();
+export const oidcAuthority = configuredAuthority && trimTrailingSlashes(configuredAuthority);
 if (!oidcAuthority) throw new Error('VITE_OIDC_AUTHORITY must be configured.');
 const clientId = import.meta.env.VITE_OIDC_CLIENT_ID || "sso_portal_v2_web_client_client_id_prod";
 // Refresh-token flow: xin offline_access để IdP cấp refresh_token.

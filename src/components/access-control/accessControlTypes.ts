@@ -65,6 +65,10 @@ export interface ImportJsonbPayload {
   userGrants?: Record<string, string[]>;
 }
 
+function addUniqueFunctionCode(codes: string[], code: string): void {
+  if (!codes.includes(code)) codes.push(code);
+}
+
 export class RoleEntity {
   code: string;
   name: string;
@@ -111,9 +115,7 @@ export class RoleEntity {
   }
 
   addFunctionCode(code: string): void {
-    if (!this.functionCodes.includes(code)) {
-      this.functionCodes.push(code);
-    }
+    addUniqueFunctionCode(this.functionCodes, code);
   }
 
   removeFunctionCode(code: string): void {
@@ -227,9 +229,7 @@ export class UserGrantEntity {
   }
 
   addFunctionCode(code: string): void {
-    if (!this.functionCodes.includes(code)) {
-      this.functionCodes.push(code);
-    }
+    addUniqueFunctionCode(this.functionCodes, code);
   }
 
   removeFunctionCode(code: string): void {

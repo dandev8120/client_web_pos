@@ -1,3 +1,4 @@
+import { createClientId } from '../utils/clientId';
 import { getServerNow } from '../utils/serverClock';
 
 /**
@@ -250,7 +251,7 @@ export class AuditLog {
     public response: AuditResponse | null = null,
     id?: string,
   ) {
-    this.id = id || (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${timestamp}-${action}-${Math.random()}`);
+    this.id = id || createClientId();
   }
 
   toJSON(): Record<string, unknown> {

@@ -64,9 +64,7 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
     { key: 'delete', label: t('mc_delete'), icon: <DeleteOutlined />, danger: true },
   ];
 
-  const qrList = item.qrDetails && item.qrDetails.length > 0 
-    ? item.qrDetails 
-    : (item.qrTransactionId && item.qrTransactionId !== 'N/A' ? [item.qrTransactionId] : []);
+  
 
   return (
     <div className="bg-white border border-slate-200 hover:border-blue-300 rounded-xl p-3.5 sm:p-4 shadow-sm hover:shadow transition-all space-y-3">

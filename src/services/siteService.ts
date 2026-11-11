@@ -1,3 +1,4 @@
+import { scalarText } from '../utils/text';
 import { apiPos } from '../api/apiClient';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 
@@ -28,7 +29,7 @@ export interface TenantBranch {
 type RawRecord = Record<string, unknown>;
 
 function textValue(value: unknown) {
-  return value === undefined || value === null ? '' : String(value).trim();
+  return scalarText(value).trim();
 }
 
 function isRecord(value: unknown): value is RawRecord {
@@ -93,11 +94,14 @@ function normalizeBranch(raw: unknown): TenantBranch | null {
 }
 
 function normalizeBranches(data: unknown): TenantBranch[] {
-  const source = Array.isArray(data)
-    ? data
-    : isRecord(data) && Array.isArray(data.data)
-      ? data.data
-      : [];
+  let source: any[];
+  if (Array.isArray(data)) {
+    source = data;
+  } else if (isRecord(data) && Array.isArray(data.data)) {
+    source = data.data;
+  } else {
+    source = [];
+  }
 
   const branches = source
     .map(normalizeBranch)

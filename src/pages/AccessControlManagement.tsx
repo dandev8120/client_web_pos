@@ -1,62 +1,62 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useSearchParams, Navigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import {
-  Form,
-  Space,
-  Tooltip,
-  Row,
-  Col,
-  App,
-  Segmented,
-} from 'antd';
-import {
-  SafetyCertificateOutlined,
-  SearchOutlined,
-  AppstoreOutlined,
+AppstoreOutlined,
+SafetyCertificateOutlined,
+SearchOutlined,
 } from '@ant-design/icons';
-import { message } from '../services/toastMessage';
-import PageContainer from '../components/PageContainer';
-import { errorPath } from './error/ErrorPages';
-import { accessControlService } from '../services/accessControlService';
-import { UserSubjectPanel } from '../components/access-control/UserSubjectPanel';
 import {
-  FunctionNodeDto,
-  RoleResponseDto,
-  UserGrantRowDto,
-} from '../dtos/AccessControlDto';
-import {
-  AccessControlStats,
-  FunctionNodeFormData,
-  RoleFormData,
-} from '../components/access-control/accessControlTypes';
-import { AccessControlStatsOverview } from '../components/access-control/AccessControlStatsOverview';
+App,
+Col,
+Form,
+Row,
+Segmented,
+Space,
+Tooltip,
+} from 'antd';
+import React,{ useCallback,useEffect,useMemo,useRef,useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Navigate,useSearchParams } from 'react-router-dom';
 import { AccessControlFilterBar } from '../components/access-control/AccessControlFilterBar';
-import { RoleTablePanel } from '../components/access-control/RoleTablePanel';
+import { AccessControlStatsOverview } from '../components/access-control/AccessControlStatsOverview';
+import {
+AccessControlStats,
+FunctionNodeFormData,
+RoleFormData,
+} from '../components/access-control/accessControlTypes';
+import { FunctionNodeModal } from '../components/access-control/FunctionNodeModal';
 import { FunctionTreePanel } from '../components/access-control/FunctionTreePanel';
 import { RoleFormModal } from '../components/access-control/RoleFormModal';
-import { FunctionNodeModal } from '../components/access-control/FunctionNodeModal';
+import { RoleTablePanel } from '../components/access-control/RoleTablePanel';
+import { UserSubjectPanel } from '../components/access-control/UserSubjectPanel';
+import PageContainer from '../components/PageContainer';
+import {
+FunctionNodeDto,
+RoleResponseDto,
+UserGrantRowDto,
+} from '../dtos/AccessControlDto';
+import { accessControlService } from '../services/accessControlService';
+import { message } from '../services/toastMessage';
+import { errorPath } from './error/ErrorPages';
 
 import { useFunctionAccessSet } from '../components/FunctionGate';
 import {
-  SYSTEM_ACCESS_CONTROL_VIEW,
-  SYSTEM_ACCESS_CONTROL_CREATE_ROLE,
-  SYSTEM_ACCESS_CONTROL_EDIT_ROLE,
-  SYSTEM_ACCESS_CONTROL_DELETE_ROLE,
-  SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER,
-  SYSTEM_ACCESS_CONTROL_SAVE,
-  SYSTEM_ACCESS_CONTROL_EDIT_TREE,
-  SYSTEM_ACCESS_CONTROL_CREATE_TREE,
-  SYSTEM_ACCESS_CONTROL_TOGGLE_TREE,
-  SYSTEM_ACCESS_CONTROL_DELETE_TREE,
-  SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE,
-  SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE,
-  SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE,
-  SYSTEM_ACCESS_CONTROL_IMPORT,
-  SYSTEM_ACCESS_CONTROL_EXPORT,
-  SYSTEM_ACCESS_CONTROL_SEARCH,
-  SYSTEM_ACCESS_CONTROL_REFRESH,
-  SYSTEM_ACCESS_CONTROL_RESET_FILTER,
+SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE,
+SYSTEM_ACCESS_CONTROL_CREATE_ROLE,
+SYSTEM_ACCESS_CONTROL_CREATE_TREE,
+SYSTEM_ACCESS_CONTROL_DELETE_ROLE,
+SYSTEM_ACCESS_CONTROL_DELETE_TREE,
+SYSTEM_ACCESS_CONTROL_EDIT_ROLE,
+SYSTEM_ACCESS_CONTROL_EDIT_TREE,
+SYSTEM_ACCESS_CONTROL_EXPORT,
+SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE,
+SYSTEM_ACCESS_CONTROL_IMPORT,
+SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE,
+SYSTEM_ACCESS_CONTROL_REFRESH,
+SYSTEM_ACCESS_CONTROL_RESET_FILTER,
+SYSTEM_ACCESS_CONTROL_SAVE,
+SYSTEM_ACCESS_CONTROL_SEARCH,
+SYSTEM_ACCESS_CONTROL_TOGGLE_TREE,
+SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER,
+SYSTEM_ACCESS_CONTROL_VIEW,
 } from '../constants/accessControl';
 
 type FunctionTreeNode = FunctionNodeDto;
@@ -141,8 +141,8 @@ const CollapsibleSection: React.FC<{
 }> = ({ title, icon, isOpen, onToggle, children, extra }) => {
   return (
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm mb-4 transition-all duration-200 hover:border-slate-200">
-      <div
-        className="flex justify-between items-center px-4 py-3 cursor-pointer bg-slate-50/50 select-none rounded-t-xl"
+      <button type="button"   
+        className="native-action flex justify-between items-center px-4 py-3 cursor-pointer bg-slate-50/50 select-none rounded-t-xl"
         onClick={onToggle}
       >
         <Space size={10} className="flex-1">
@@ -157,7 +157,7 @@ const CollapsibleSection: React.FC<{
           {extra}
           <span className="text-slate-400 text-xs">{isOpen ? '▲' : '▼'}</span>
         </div>
-      </div>
+      </button>
       {isOpen && <div className="p-4 sm:p-5">{children}</div>}
     </div>
   );
@@ -182,10 +182,10 @@ export const AccessControlManagement: React.FC = () => {
     () => (searchParams.get('user') || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
     [searchParams]
   );
-  const urlRolePage = parseInt(searchParams.get('page') || '1', 10);
-  const urlRolePageSize = parseInt(searchParams.get('pageSize') || '6', 10);
-  const urlUserPage = parseInt(searchParams.get('upage') || '1', 10);
-  const urlUserPageSize = parseInt(searchParams.get('upageSize') || '6', 10);
+  const urlRolePage = Number.parseInt(searchParams.get('page') || '1', 10);
+  const urlRolePageSize = Number.parseInt(searchParams.get('pageSize') || '6', 10);
+  const urlUserPage = Number.parseInt(searchParams.get('upage') || '1', 10);
+  const urlUserPageSize = Number.parseInt(searchParams.get('upageSize') || '6', 10);
 
   // Data State (roles/users theo trang search BE gọn — count, KHÔNG kèm codes).
   const [roles, setRoles] = useState<StoredRole[]>([]);
@@ -385,6 +385,8 @@ export const AccessControlManagement: React.FC = () => {
       if (cancelled) return;
       setStagedCheckedKeys(codes);
       setIsDirty(false);
+    }).catch(error => {
+      if (!cancelled) message.error(error instanceof Error ? error.message : t("access_control_grants_load_failed"));
     });
     return () => { cancelled = true; };
   }, [subjectKind, selectedSubject]);
@@ -834,7 +836,7 @@ export const AccessControlManagement: React.FC = () => {
       accessControlService.fetchUserGrants(selectedSubject).then(codes => {
         setStagedCheckedKeys(codes);
         setIsDirty(false);
-      });
+      }).catch(error => message.error(error instanceof Error ? error.message : t("access_control_grants_load_failed")));
       message.info(t('access_control_undo_user_info'));
       return;
     }
@@ -842,7 +844,7 @@ export const AccessControlManagement: React.FC = () => {
     // Hoàn tác = tải lại codes đã lưu trên BE rồi map chéo qua cây.
     void stageRoleFromBe(selectedRole.code).then(() => {
       message.info(t('access_control_undo_info'));
-    });
+    }).catch(error => message.error(error instanceof Error ? error.message : t('access_control_grants_load_failed')));
   }, [subjectKind, selectedSubject, selectedRole, stageRoleFromBe]);
 
   // Tree Checkbox Change handler (role và user dùng chung staging)
@@ -1267,7 +1269,7 @@ export const AccessControlManagement: React.FC = () => {
           isOpen={isStatsOpen}
           onToggle={() => setIsStatsOpen(!isStatsOpen)}
         >
-          <AccessControlStatsOverview stats={stats} onSelectRole={handleRoleChange} />
+          <AccessControlStatsOverview stats={stats} />
         </CollapsibleSection>
 
         {/* 2. Search / Filter Bar (gộp chung cho cả Vai trò và User) */}
@@ -1457,11 +1459,11 @@ export const AccessControlManagement: React.FC = () => {
           setEditingRole(null);
           setCloneFromRoleCode(undefined);
         }}
-        onSubmit={data => {
+        onSubmit={async data => {
           if (editingRole) {
-            handleUpdateRole(data);
+            await handleUpdateRole(data);
           } else {
-            handleCreateRole(data);
+            await handleCreateRole(data);
           }
         }}
       />
@@ -1477,11 +1479,11 @@ export const AccessControlManagement: React.FC = () => {
           setEditingNode(null);
           setParentNode(null);
         }}
-        onSubmit={data => {
+        onSubmit={async data => {
           if (editingNode) {
-            handleUpdateFunctionNode(data);
+            await handleUpdateFunctionNode(data);
           } else {
-            handleCreateFunctionNode(data);
+            await handleCreateFunctionNode(data);
           }
         }}
       />

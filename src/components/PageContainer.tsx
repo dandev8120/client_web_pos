@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
-import { Card, Typography, Space, Button, Tabs, theme } from 'antd';
 import { FilterOutlined, UpOutlined } from '@ant-design/icons';
-import { motion, AnimatePresence } from 'motion/react';
-import { useTranslation } from 'react-i18next';
+import { Button, Card, Space, Tabs, Typography } from 'antd';
+import { AnimatePresence, motion } from 'motion/react';
+import React, { useState } from 'react';
 
 const { Title, Text } = Typography;
 
@@ -20,6 +19,62 @@ interface PageContainerProps {
   noCard?: boolean;
 }
 
+function PageHeader({ title, subtitle, extra, searchForm, isMobile, searchOpen, onToggleSearch }: Readonly<
+  Pick<PageContainerProps, 'title' | 'subtitle' | 'extra' | 'searchForm'> & {
+    isMobile: boolean; searchOpen: boolean; onToggleSearch: () => void;
+  }
+>) {
+  if (!(title || subtitle || extra || searchForm)) return null;
+  const headerLayout: React.CSSProperties = isMobile
+    ? { alignItems: 'stretch', marginBottom: 12, flexDirection: 'column', gap: 12 }
+    : { alignItems: 'flex-start', marginBottom: 16, flexDirection: 'row', gap: 0 };
+  const searchLabel = searchOpen ? 'Thu' : 'Mở';
+  return (<div style={{
+    display: 'flex',
+    justifyContent: 'space-between',
+    ...headerLayout
+  }}>
+    {(title || subtitle) && (
+      <div style={{ overflow: 'hidden' }}>
+        {title && <Title level={isMobile ? 4 : 3} style={{ margin: 0, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{title}</Title>}
+        {subtitle && <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>{subtitle}</Text>}
+      </div>
+    )}
+    {(extra || searchForm) && (
+      <Space wrap={isMobile} style={{ width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
+        {searchForm && (
+          <Button
+            icon={searchOpen ? <UpOutlined /> : <FilterOutlined />}
+            onClick={onToggleSearch}
+            type={searchOpen ? 'primary' : 'default'}
+            size={isMobile ? 'small' : 'middle'}
+          >
+            {isMobile ? '' : searchLabel}
+          </Button>
+        )}
+        {extra}
+      </Space>
+    )}
+  </div>);
+}
+
+function PageContent({ tabItems, activeTab, onTabChange, noCard, children, isMobile }: Readonly<
+  Pick<PageContainerProps, 'tabItems' | 'activeTab' | 'onTabChange' | 'noCard' | 'children'> & { isMobile: boolean }
+>) {
+  if (tabItems) return (<Card variant="borderless" styles={{ body: { padding: isMobile ? '0 12px 12px' : '0 24px 24px' } }} style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
+    <Tabs
+      activeKey={activeTab}
+      onChange={onTabChange}
+      items={tabItems}
+      animated={{ inkBar: true, tabPane: true }}
+    />
+  </Card>);
+  if (noCard) return children;
+  return (<Card variant="borderless" styles={{ body: { padding: isMobile ? 12 : 24 } }} style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
+    {children}
+  </Card>);
+}
+
 const PageContainer: React.FC<PageContainerProps> = ({
   title,
   subtitle,
@@ -33,47 +88,17 @@ const PageContainer: React.FC<PageContainerProps> = ({
   statsContent,
   noCard = false,
 }) => {
-  const { token } = theme.useToken();
-  const { t } = useTranslation();
+
+
   const [searchOpen, setSearchOpen] = useState(defaultSearchOpen);
-  const [contentVisible, setContentVisible] = useState(true);
+
 
   const isMobile = window.innerWidth < 768;
 
   return (
     <div className="page-container">
-      {(title || subtitle || extra || searchForm) && (
-        <div style={{ 
-          display: 'flex', 
-          justifyContent: 'space-between', 
-          alignItems: isMobile ? 'stretch' : 'flex-start', 
-          marginBottom: (title || subtitle || extra || searchForm) ? (isMobile ? 12 : 16) : 0,
-          flexDirection: isMobile ? 'column' : 'row',
-          gap: isMobile ? 12 : 0
-        }}>
-          {(title || subtitle) && (
-            <div style={{ overflow: 'hidden' }}>
-              {title && <Title level={isMobile ? 4 : 3} style={{ margin: 0, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{title}</Title>}
-              {subtitle && <Text type="secondary" style={{ fontSize: isMobile ? 12 : 14 }}>{subtitle}</Text>}
-            </div>
-          )}
-          {(extra || searchForm) && (
-            <Space wrap={isMobile} style={{ width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
-              {searchForm && (
-                <Button 
-                  icon={searchOpen ? <UpOutlined /> : <FilterOutlined />} 
-                  onClick={() => setSearchOpen(!searchOpen)}
-                  type={searchOpen ? 'primary' : 'default'}
-                  size={isMobile ? 'small' : 'middle'}
-                >
-                  {isMobile ? '' : (searchOpen ? 'Thu' : 'Mở')}
-                </Button>
-              )}
-              {extra}
-            </Space>
-          )}
-        </div>
-      )}
+      <PageHeader title={title} subtitle={subtitle} extra={extra} searchForm={searchForm}
+        isMobile={isMobile} searchOpen={searchOpen} onToggleSearch={() => setSearchOpen(!searchOpen)} />
 
       <AnimatePresence initial={false}>
         {searchForm && (
@@ -107,24 +132,8 @@ const PageContainer: React.FC<PageContainerProps> = ({
         )}
       </AnimatePresence>
 
-      <div>
-        {tabItems ? (
-          <Card variant="borderless" styles={{ body: { padding: isMobile ? '0 12px 12px' : '0 24px 24px' } }} style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-            <Tabs 
-              activeKey={activeTab} 
-              onChange={onTabChange} 
-              items={tabItems}
-              animated={{ inkBar: true, tabPane: true }}
-            />
-          </Card>
-        ) : noCard ? (
-          children
-        ) : (
-          <Card variant="borderless" styles={{ body: { padding: isMobile ? 12 : 24 } }} style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-            {children}
-          </Card>
-        )}
-      </div>
+      <div><PageContent tabItems={tabItems} activeTab={activeTab} onTabChange={onTabChange}
+        noCard={noCard} isMobile={isMobile}>{children}</PageContent></div>
     </div>
   );
 };
