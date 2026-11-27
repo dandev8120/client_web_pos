@@ -62,6 +62,13 @@ export default defineConfig(({ mode }) => {
         beforeBuildServiceWorker(options) {
           options.swSrc = path.resolve(import.meta.dirname, 'src/workers/app-update.worker.ts');
         },
+        configureCustomSWViteBuild(config) {
+          const output = config.build?.rollupOptions?.output;
+          if (output && !Array.isArray(output)) {
+            delete output.inlineDynamicImports;
+            output.codeSplitting = false;
+          }
+        },
       },
       injectRegister: null,
       registerType: 'autoUpdate',

@@ -68,12 +68,6 @@
     "workbox-window": "^7.4.1"
   },
   "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ],
-    "ignoredBuiltDependencies": [
-      "core-js"
-    ],
     "overrides": {
       "axios>follow-redirects": "^1.16.3"
     }
