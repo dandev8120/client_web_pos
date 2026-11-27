@@ -12,14 +12,15 @@ export function installDevToolsShortcutGuard(
   isProduction: boolean,
   onAttempt: (shortcut: string, blocked: boolean) => void,
 ): () => void {
+  const listenerOptions = { capture: true };
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.isComposing) return;
     const key = (event.code.startsWith('Key') ? event.code.slice(3) : event.key).toLowerCase();
     const toolKey = ['i', 'j', 'c', 'k', 'e'].includes(key);
     const windowsShortcut = event.ctrlKey && event.shiftKey && !event.metaKey
-      && (toolKey && !event.altKey || key === 'i' && event.altKey);
+      && ((toolKey && !event.altKey) || (key === 'i' && event.altKey));
     const macShortcut = event.metaKey && !event.ctrlKey
-      && (event.altKey && toolKey || event.shiftKey && !event.altKey && key === 'c');
+      && ((event.altKey && toolKey) || (event.shiftKey && !event.altKey && key === 'c'));
     const f12 = key === 'f12' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
     if (!f12 && !windowsShortcut && !macShortcut) return;
 
@@ -37,11 +38,11 @@ export function installDevToolsShortcutGuard(
     if (isProduction) event.preventDefault();
     onAttempt('ContextMenu', isProduction);
   };
-  window.addEventListener('keydown', handleKeyDown, true);
-  document.addEventListener('contextmenu', handleContextMenu, true);
+  window.addEventListener('keydown', handleKeyDown, listenerOptions);
+  document.addEventListener('contextmenu', handleContextMenu, listenerOptions);
 
   return () => {
-    window.removeEventListener('keydown', handleKeyDown, true);
-    document.removeEventListener('contextmenu', handleContextMenu, true);
+    window.removeEventListener('keydown', handleKeyDown, listenerOptions);
+    document.removeEventListener('contextmenu', handleContextMenu, listenerOptions);
   };
 }
