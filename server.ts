@@ -11,7 +11,7 @@ dotenv.config({ path: path.join(envRoot, `.env.${appEnv}`) });
 dotenv.config({ path: path.join(envRoot, ".env.local"), override: true });
 
 async function startServer() {
-  const { default: app } = await import("./app");
+  const { default: app } = await import("./app.js");
   const port = Number(process.env.PORT);
   const httpsEnabled = String(process.env.HTTPS_ENABLED).toLowerCase() === "true";
   const hmrEnabled = process.env.VITE_DEV_HMR_ENABLED === "true";

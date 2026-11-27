@@ -1,5 +1,5 @@
-import { trimTrailingSlashes } from './src/utils/text';
-import { requirePrinterAuthorization } from "./server/printerAuthorization";
+import { trimTrailingSlashes } from './src/utils/text.js';
+import { requirePrinterAuthorization } from "./server/printerAuthorization.js";
 import dns from "node:dns";
 import express from "express";
 import compression from "compression";
