@@ -168,14 +168,14 @@ const inputLabel = (el: HTMLElement): string =>
 
 export const initAuditLogger = () => {
   const removeDevToolsGuard = installDevToolsShortcutGuard(import.meta.env.PROD, (shortcut, blocked) => {
-    logAction('DEVTOOLS', {
+    logAction(shortcut === 'ContextMenu' ? 'UI_CONTEXT_MENU' : 'SECURITY_DEVTOOLS_SHORTCUT', {
       element: shortcut === 'ContextMenu' ? 'ContextMenu' : 'DevTools',
       text: shortcut,
       value: blocked ? 'blocked' : 'allowed',
     });
   });
   const removeDevToolsDetection = import.meta.env.PROD ? installDevToolsDetection(open => {
-    logAction('DEVTOOLS', { element: 'DevTools', text: open ? 'Opened' : 'Closed', value: open ? 'blocked' : 'closed' });
+    logAction(open ? 'SECURITY_DEVTOOLS_OPEN' : 'SECURITY_DEVTOOLS_CLOSE', { element: 'DevTools', text: open ? 'Opened' : 'Closed' });
   }) : () => {};
   window.addEventListener('pos:audit-http', captureAxiosEvent);
   // Nút bấm/links — "làm gì" ở tầng UI.
@@ -242,12 +242,12 @@ export const initAuditLogger = () => {
     if (isOpen !== isDevToolsOpen) {
       isDevToolsOpen = isOpen;
       if (isOpen) {
-        logAction('DEVTOOLS', {
+        logAction('SECURITY_DEVTOOLS_OPEN', {
           element: 'DevTools',
           text: 'User opened Developer Tools',
         });
       } else {
-        logAction('DEVTOOLS', {
+        logAction('SECURITY_DEVTOOLS_CLOSE', {
           element: 'DevTools',
           text: 'User closed Developer Tools',
         });

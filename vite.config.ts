@@ -81,6 +81,7 @@ export default defineConfig(({ mode, command }) => {
           vat: path.resolve(import.meta.dirname, 'vat.html'),
         },
         output: {
+          minify: { compress: { dropDebugger: false } },
           manualChunks(id) {
             // Tách Ant Design core & icons
             if (id.includes('node_modules/antd/') || id.includes('@ant-design/icons')) {

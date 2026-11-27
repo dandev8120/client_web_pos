@@ -2,28 +2,43 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 let detector: typeof import('disable-devtool')['default'] | undefined;
 let reportDevTools: ((open: boolean) => void) | undefined;
+let devToolsOpen = false;
+let detectorOpen = false;
+let debuggerOpen = false;
+
+function reportDevToolsState(detected: boolean, source: 'detector' | 'debugger' = 'detector') {
+  if (source === 'detector') detectorOpen = detected;
+  else debuggerOpen = detected;
+  const open = detectorOpen || debuggerOpen;
+  if (open === devToolsOpen) return;
+  devToolsOpen = open;
+  reportDevTools?.(open);
+}
 
 export function installDevToolsDetection(onChange: (open: boolean) => void): () => void {
   reportDevTools = onChange;
-  let blockTimer: number | undefined;
+  devToolsOpen = false;
+  detectorOpen = false;
+  debuggerOpen = false;
+  const debuggerTimer = window.setInterval(() => {
+    const startedAt = performance.now();
+    console.clear();
+    debugger;
+    reportDevToolsState(performance.now() - startedAt > 200, 'debugger');
+  }, 1000);
   void import('disable-devtool').then(({ default: disableDevtool }) => {
     if (reportDevTools !== onChange) return;
     detector = disableDevtool;
     if (!disableDevtool.isRunning) {
       disableDevtool({
-        clearLog: false,
+        clearLog: true,
         disableMenu: false,
         disableIframeParents: false,
         interval: 1000,
         detectors: [disableDevtool.DetectorType.DefineId, disableDevtool.DetectorType.DateToString, disableDevtool.DetectorType.FuncToString, disableDevtool.DetectorType.DebugLib],
         ignore: () => !reportDevTools,
-        ondevtoolopen: () => {
-          reportDevTools?.(true);
-          blockTimer = window.setTimeout(() => {
-            if (reportDevTools) window.location.replace('about:blank');
-          }, 150);
-        },
-        ondevtoolclose: () => reportDevTools?.(false),
+        ondevtoolopen: () => reportDevToolsState(true),
+        ondevtoolclose: () => reportDevToolsState(false),
       });
     }
     disableDevtool.isSuspend = false;
@@ -32,7 +47,7 @@ export function installDevToolsDetection(onChange: (open: boolean) => void): () 
     if (reportDevTools !== onChange) return;
     reportDevTools = undefined;
     if (detector) detector.isSuspend = true;
-    if (blockTimer !== undefined) window.clearTimeout(blockTimer);
+    window.clearInterval(debuggerTimer);
   };
 }
 

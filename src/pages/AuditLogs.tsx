@@ -560,8 +560,8 @@ const AuditLogs: React.FC = () => {
           />
         </div>
         </div> },
-        { key: '3', label: t('application_logs'), children: <ApplicationLogPanel active={activeTab === '3'} canExport={canExport} /> },
-        { key: '2', label: 'System monitoring', children: <React.Suspense fallback={<div className="flex min-h-64 items-center justify-center"><Spin /></div>}><AuditMonitoring active={activeTab === '2'} /></React.Suspense> },
+        { key: '2', label: 'Application logs', children: <ApplicationLogPanel active={activeTab === '2'} canExport={canExport} /> },
+        { key: '3', label: 'System monitoring', children: <React.Suspense fallback={<div className="flex min-h-64 items-center justify-center"><Spin /></div>}><AuditMonitoring active={activeTab === '3'} /></React.Suspense> },
       ]} animated={{ inkBar: true, tabPane: false }} />
 
       <Modal
