@@ -227,6 +227,8 @@ Dependency lifecycle permissions live in `pnpm-workspace.yaml`: only `esbuild` m
 
 Use the same environment variables for every runtime: `VITE_OIDC_AUTHORITY`, the existing OIDC client/scope/callback values, and `VITE_POS_CENTER_API_URL` (or `VITE_API_POS_HOST` / `VITE_API_BASE_URL`). `POS_CENTER_API_URL` supplies the server-side upstream when the FE uses relative `/api/...` URLs. API base URLs do not include the `/api` suffix. Browser `VITE_*` values are selected at build time; server upstream values are read at process startup.
 
+The build saves only the public service URL settings to private `views/runtime-env.json`. Express uses these as defaults when the runtime has no matching environment variables, keeping its OIDC/API proxy and CSP aligned with the compiled client. Runtime values override server defaults; CSP permits the explicitly configured build and runtime origins. No credentials or TLS settings are copied into this snapshot. DevTools shortcuts and the browser context menu are intercepted only for production builds; development retains open/close audit events. Browser menus and undocked tools cannot be reliably prevented by a web page.
+
 Upstream services must be reachable from the running host; `localhost` refers to that host. Register the deployed origin's OIDC callback URLs with Identity Server. A static-only host cannot execute the server-side proxy, and a cloud host cannot automatically access LAN printers. Start a fresh sign-in after redeploy rather than reusing an old callback URL containing `code` and `state`.
 
 ## 🛠️ Troubleshooting

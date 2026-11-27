@@ -11,7 +11,9 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 
 const appEnv = process.env.NODE_ENV || "production";
-// CSP tính 1 lần SAU khi dotenv load (production mới có, dev bỏ qua để HMR sống).
+const buildEnvironment: Record<string, string> = appEnv === 'production'
+  ? JSON.parse(readFileSync(path.join(process.cwd(), 'views/runtime-env.json'), 'utf-8'))
+  : {};
 const cspHeader = buildContentSecurityPolicy();
 
 const jsonBodyParser = express.json({ limit: "10mb" });
@@ -47,23 +49,31 @@ function originOf(raw: string | undefined) {
   }
 }
 
+function environmentValue(name: string) {
+  return process.env[name] || buildEnvironment[name] || '';
+}
+
+function configuredOrigins(names: string[]) {
+  return [...new Set(names.flatMap(name => [process.env[name], buildEnvironment[name]])
+    .map(originOf).filter(Boolean))];
+}
+
 // CSP chỉ bật ở production: HTML prod không inline script nên lock được;
 // dev HMR (react-refresh/@vite/client inline) sẽ vỡ nếu bật.
 function buildContentSecurityPolicy() {
   if (appEnv === "production") {
-    const posCenterOrigin = originOf(
-      process.env.VITE_POS_CENTER_API_URL || process.env.VITE_API_POS_HOST || process.env.VITE_API_BASE_URL || process.env.POS_CENTER_API_URL
-    );
-    const imageOrigins = ["'self'", "data:", "blob:", "https://flagcdn.com", posCenterOrigin].filter(Boolean).join(" ");
+    const posCenterOrigins = configuredOrigins([
+      'VITE_POS_CENTER_API_URL', 'VITE_API_POS_HOST', 'VITE_API_BASE_URL', 'POS_CENTER_API_URL',
+    ]);
+    const imageOrigins = ["'self'", "data:", "blob:", "https://flagcdn.com", ...posCenterOrigins].join(" ");
     const connectOrigins = [
       "'self'",
       "https://flagcdn.com",
-      posCenterOrigin,
-      originOf(process.env.VITE_SF_API_URL),
-      originOf(process.env.VITE_AUTH_SERVICE_API_URL),
-      originOf(process.env.VITE_CATALOG_SERVICE_API_URL),
-      originOf(process.env.VITE_SAP_GATEWAY_API_URL),
-      originOf(process.env.VITE_OIDC_AUTHORITY || process.env.IDENTITY_SERVER_BASE_URL),
+      ...posCenterOrigins,
+      ...configuredOrigins([
+        'VITE_SF_API_URL', 'VITE_AUTH_SERVICE_API_URL', 'VITE_CATALOG_SERVICE_API_URL',
+        'VITE_SAP_GATEWAY_API_URL', 'VITE_OIDC_AUTHORITY', 'IDENTITY_SERVER_BASE_URL',
+      ]),
     ].filter(Boolean).join(" ");
     return [
       "default-src 'self'",
@@ -433,11 +443,11 @@ export function createWebApp(serveAssets = appEnv === "production") {
   app.disable("x-powered-by");
   const proxyService = new ProxyService();
   const identityServerBaseUrl = trimTrailingSlashes((
-    process.env.VITE_OIDC_AUTHORITY ||
-    process.env.IDENTITY_SERVER_BASE_URL ||
+    environmentValue('VITE_OIDC_AUTHORITY') ||
+    environmentValue('IDENTITY_SERVER_BASE_URL') ||
     "https://identityserver.bitisgroup.vn"
   ));
-  const posCenterBaseUrl = process.env.VITE_POS_CENTER_API_URL || process.env.VITE_API_POS_HOST || process.env.VITE_API_BASE_URL || process.env.POS_CENTER_API_URL || "";
+  const posCenterBaseUrl = environmentValue('VITE_POS_CENTER_API_URL') || environmentValue('VITE_API_POS_HOST') || environmentValue('VITE_API_BASE_URL') || environmentValue('POS_CENTER_API_URL');
   app.use(setSecurityHeaders);
   app.use((req, res, next) => {
     const retiredCookies = [

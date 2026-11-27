@@ -1,5 +1,6 @@
 import { createClientId } from './clientId';
 import { auditPayload, auditHeaders } from './auditPayload';
+import { installDevToolsShortcutGuard } from './keyboard';
 /**
  * auditLogger — collector (main thread).
  *
@@ -166,6 +167,9 @@ const inputLabel = (el: HTMLElement): string =>
 // ---------- bootstrap ----------
 
 export const initAuditLogger = () => {
+  const removeDevToolsGuard = installDevToolsShortcutGuard(import.meta.env.PROD, shortcut => {
+    logAction('SECURITY_DEVTOOLS_BLOCKED', { element: 'DevTools', text: `Blocked shortcut: ${shortcut}` });
+  });
   window.addEventListener('pos:audit-http', captureAxiosEvent);
   // Nút bấm/links — "làm gì" ở tầng UI.
   const handleClick = (event: MouseEvent) => {
@@ -248,6 +252,7 @@ export const initAuditLogger = () => {
   checkDevTools();
 
   return () => {
+    removeDevToolsGuard();
     window.clearInterval(devToolsTimer);
     document.removeEventListener('click', handleClick, true);
     window.removeEventListener('pos:audit-http', captureAxiosEvent);
