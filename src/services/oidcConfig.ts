@@ -15,9 +15,9 @@ const baseScope = import.meta.env.VITE_OIDC_SCOPE || "openid email profile roles
 const scope = baseScope.split(/\s+/).filter(Boolean).includes('offline_access')
   ? baseScope
   : `${baseScope} offline_access`;
-const responseType = import.meta.env.VITE_OIDC_RESPONSE_TYPE || "code";
-const callbackPath = import.meta.env.VITE_OIDC_CALLBACK_PATH || "/signin-oidc";
-const signoutCallbackPath = import.meta.env.VITE_OIDC_SIGNOUT_CALLBACK_PATH || "/signout-callback-oidc";
+const responseType = import.meta.env.VITE_OIDC_RESPONSE_TYPE;
+const callbackPath = import.meta.env.VITE_OIDC_CALLBACK_PATH;
+const signoutCallbackPath = import.meta.env.VITE_OIDC_SIGNOUT_CALLBACK_PATH;
 const silentCallbackPath = "/signin-silent-oidc";
 
 // Dynamic origin calculation for smooth execution in both localhost:44374 and Cloud environment
@@ -88,11 +88,11 @@ export function extractOidcUser(oidcUser: User | null | undefined) {
   if (!oidcUser || oidcUser.expired) return null;
 
   const profile = (oidcUser.profile || {}) as Record<string, any>;
-  const nameClaim = import.meta.env.VITE_OIDC_NAME_CLAIM || 'name';
-  const roleClaim = import.meta.env.VITE_OIDC_ROLE_CLAIM || 'role';
+  const nameClaim = import.meta.env.VITE_OIDC_NAME_CLAIM;
+  const roleClaim = import.meta.env.VITE_OIDC_ROLE_CLAIM;
 
-  const name = String(profile[nameClaim] || profile.preferred_username || profile.nickname || profile.email || 'OIDC User');
-  const email = String(profile.email || '');
+  const name = String(profile[nameClaim] || profile.preferred_username || profile.nickname || profile.email);
+  const email = String(profile.email);
   
   let roles: string[] = [];
   const rawRole = profile[roleClaim] || profile.roles;
@@ -107,7 +107,7 @@ export function extractOidcUser(oidcUser: User | null | undefined) {
   return {
     name,
     email,
-    sub: String(profile.sub || ''),
+    sub: String(profile.sub),
     role: roles[0] || 'USER',
     roles,
     token: oidcUser.access_token,
