@@ -47,7 +47,32 @@ export default defineConfig(({ mode, command }) => {
   return {
     envDir,
     publicDir: 'static',
-    plugins: [react(), tailwindcss(), htmlPlugin(), VitePWA({
+    plugins: [react(), tailwindcss(), htmlPlugin(), {
+      name: 'production-guard-obfuscation',
+      apply: 'build',
+      enforce: 'post',
+      async renderChunk(code, chunk) {
+        if (mode !== 'production' || !chunk.moduleIds.some(id => /\/src\/utils\/(keyboard|auditLogger)\.ts$/.test(id.replaceAll('\\', '/')))) return null;
+        const { default: obfuscator } = await import('javascript-obfuscator');
+        return {
+          code: obfuscator.obfuscate(code, {
+            target: 'browser-no-eval',
+            compact: true,
+            sourceMap: false,
+            renameGlobals: false,
+            controlFlowFlattening: false,
+            deadCodeInjection: false,
+            debugProtection: false,
+            disableConsoleOutput: false,
+            selfDefending: false,
+            stringArray: true,
+            stringArrayEncoding: [],
+            stringArrayThreshold: 0.75,
+          }).getObfuscatedCode(),
+          map: null,
+        };
+      },
+    }, VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src/workers',
       // Giữ URL đăng ký cũ để các tab đang mở tiếp tục nhận bản cập nhật.
@@ -73,6 +98,8 @@ export default defineConfig(({ mode, command }) => {
     })],
     build: {
       outDir: 'public',
+      sourcemap: false,
+      minify: 'oxc',
       chunkSizeWarningLimit: 2000,
       rollupOptions: {
         // Entry riêng cho VAT public → bundle độc lập, không lẫn code quản trị
@@ -81,6 +108,9 @@ export default defineConfig(({ mode, command }) => {
           vat: path.resolve(import.meta.dirname, 'vat.html'),
         },
         output: {
+          entryFileNames: 'assets/[hash].js',
+          chunkFileNames: 'assets/[hash].js',
+          assetFileNames: 'assets/[hash][extname]',
           minify: { compress: { dropDebugger: false } },
           manualChunks(id) {
             // Tách Ant Design core & icons
@@ -93,6 +123,11 @@ export default defineConfig(({ mode, command }) => {
             }
           },
         },
+      },
+    },
+    worker: {
+      rollupOptions: {
+        output: { entryFileNames: 'assets/[hash].js', chunkFileNames: 'assets/[hash].js' },
       },
     },
     resolve: {

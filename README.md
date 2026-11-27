@@ -249,3 +249,5 @@ Upstream services must be reachable from the running host; `localhost` refers to
 - `VITE_*` values are public after build.
 - Never trust client-side permission checks or local browser cache for API authorization.
 - Do not log access tokens, passwords, or sensitive personal data.
+
+Production browser bundles use explicit sourcemap:false, Oxc minification and hash-only asset/chunk names. A build-only, lazily imported javascript-obfuscator pass applies to chunks containing keyboard/auditLogger; vendor chunks are excluded. It uses browser-no-eval and disables control-flow flattening, dead-code injection, global renaming and self-defending transformations. No public source maps are emitted; private Node build/server.cjs.map remains for diagnostics. These measures increase inspection effort, not confidentiality or authorization. Local development bypasses this pass. Sidebar tree connectors are per-row segments, with Ant selection transforms neutralized, and are shared by desktop and mobile drawer navigation.

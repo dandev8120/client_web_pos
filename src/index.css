@@ -204,16 +204,35 @@
   border-inline-start: 0 !important;
 }
 
-/* Đường dọc: dừng ngay trên item cuối, phần còn lại do góc cong item cuối vẽ */
+/* Each child owns its vertical segment, including inside the mobile drawer. */
 .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu::before {
+  content: none;
+}
+
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item::after,
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu::after {
   content: '';
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: calc(100% - var(--tree-item-height));
-  background: var(--tree-line-color);
+  inset-block: 0;
+  inset-inline-start: calc(var(--tree-indent) * -1);
+  inset-inline-end: auto;
+  width: 0;
+  border-inline-start: 1px solid var(--tree-line-color);
+  border-inline-end: 0 !important;
+  transform: none !important;
+  opacity: 1;
   pointer-events: none;
+}
+
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu {
+  position: relative;
+  margin-inline-start: var(--tree-indent);
+}
+
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item:last-child::after,
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu:last-child::after {
+  bottom: auto;
+  height: calc(var(--tree-item-height) / 2 - var(--tree-radius));
 }
 
 /* Item con */
@@ -230,6 +249,11 @@
 }
 
 /* Giữ ellipsis cho chữ sau khi bỏ overflow của item */
+.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu > .ant-menu-submenu-title {
+  margin-inline-start: 0 !important;
+  width: 100% !important;
+}
+
 .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item .ant-menu-title-content {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -242,7 +266,7 @@
   position: absolute;
   box-sizing: border-box;
   top: calc(50% - var(--tree-radius));
-  left: calc(var(--tree-indent) * -1);
+  inset-inline-start: calc(var(--tree-indent) * -1);
   width: var(--tree-indent);
   height: var(--tree-radius);
   border-inline-start: 1px solid var(--tree-line-color);
