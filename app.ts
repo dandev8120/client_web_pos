@@ -9,11 +9,13 @@ import https from "node:https";
 import net from "node:net";
 import path from "node:path";
 import { readFileSync } from "node:fs";
+import dotenv from "dotenv";
 
 const appEnv = process.env.NODE_ENV || "production";
-const buildEnvironment: Record<string, string> = appEnv === 'production'
-  ? JSON.parse(readFileSync(path.join(process.cwd(), 'views/runtime-env.json'), 'utf-8'))
-  : {};
+dotenv.config({
+  path: [`.env.${appEnv}.local`, `.env.${appEnv}`, '.env.local', '.env'],
+  quiet: true,
+});
 const cspHeader = buildContentSecurityPolicy();
 
 const jsonBodyParser = express.json({ limit: "10mb" });
@@ -49,12 +51,8 @@ function originOf(raw: string | undefined) {
   }
 }
 
-function environmentValue(name: string) {
-  return process.env[name] || buildEnvironment[name] || '';
-}
-
 function configuredOrigins(names: string[]) {
-  return [...new Set(names.flatMap(name => [process.env[name], buildEnvironment[name]])
+  return [...new Set(names.map(name => process.env[name])
     .map(originOf).filter(Boolean))];
 }
 
@@ -443,11 +441,11 @@ export function createWebApp(serveAssets = appEnv === "production") {
   app.disable("x-powered-by");
   const proxyService = new ProxyService();
   const identityServerBaseUrl = trimTrailingSlashes((
-    environmentValue('VITE_OIDC_AUTHORITY') ||
-    environmentValue('IDENTITY_SERVER_BASE_URL') ||
+    process.env.VITE_OIDC_AUTHORITY ||
+    process.env.IDENTITY_SERVER_BASE_URL ||
     "https://identityserver.bitisgroup.vn"
   ));
-  const posCenterBaseUrl = environmentValue('VITE_POS_CENTER_API_URL') || environmentValue('VITE_API_POS_HOST') || environmentValue('VITE_API_BASE_URL') || environmentValue('POS_CENTER_API_URL');
+  const posCenterBaseUrl = process.env.VITE_POS_CENTER_API_URL || process.env.VITE_API_POS_HOST || process.env.VITE_API_BASE_URL || process.env.POS_CENTER_API_URL;
   app.use(setSecurityHeaders);
   app.use((req, res, next) => {
     const retiredCookies = [

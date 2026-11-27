@@ -1,4 +1,3 @@
-import dotenv from "dotenv";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -6,9 +5,6 @@ import path from "node:path";
 
 const appEnv = process.env.NODE_ENV || "development";
 process.env.NODE_ENV ??= appEnv;
-const envRoot = process.cwd();
-dotenv.config({ path: path.join(envRoot, `.env.${appEnv}`) });
-dotenv.config({ path: path.join(envRoot, ".env.local"), override: true });
 
 async function startServer() {
   const { default: app } = await import("./app.js");
@@ -81,7 +77,7 @@ export function createHotContext() {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       mode: appEnv,
-      envDir: envRoot,
+      envDir: process.cwd(),
       server: {
         middlewareMode: true,
         hmr: hmrEnabled ? { server } : false,

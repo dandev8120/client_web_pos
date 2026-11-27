@@ -167,8 +167,12 @@ const inputLabel = (el: HTMLElement): string =>
 // ---------- bootstrap ----------
 
 export const initAuditLogger = () => {
-  const removeDevToolsGuard = installDevToolsShortcutGuard(import.meta.env.PROD, shortcut => {
-    logAction('SECURITY_DEVTOOLS_BLOCKED', { element: 'DevTools', text: `Blocked shortcut: ${shortcut}` });
+  const removeDevToolsGuard = installDevToolsShortcutGuard(import.meta.env.PROD, (shortcut, blocked) => {
+    logAction(shortcut === 'ContextMenu' ? 'UI_CONTEXT_MENU' : 'SECURITY_DEVTOOLS_SHORTCUT', {
+      element: shortcut === 'ContextMenu' ? 'ContextMenu' : 'DevTools',
+      text: shortcut,
+      value: blocked ? 'blocked' : 'allowed',
+    });
   });
   window.addEventListener('pos:audit-http', captureAxiosEvent);
   // Nút bấm/links — "làm gì" ở tầng UI.

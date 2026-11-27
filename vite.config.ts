@@ -5,26 +5,9 @@ import path from "node:path";
 import fs from "node:fs";
 import { defineConfig, loadEnv } from 'vite';
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const envDir = import.meta.dirname;
   const env = loadEnv(mode, envDir, '');
-  const localEnvPath = path.resolve(envDir, '.env.local');
-  const localEnv = fs.existsSync(localEnvPath)
-    ? Object.fromEntries(
-        fs.readFileSync(localEnvPath, 'utf-8')
-          .split(/\r?\n/)
-          .map(line => line.trim())
-          .filter(line => line && !line.startsWith('#') && line.includes('='))
-          .map(line => {
-            const separatorIndex = line.indexOf('=');
-            return [
-              line.slice(0, separatorIndex).trim(),
-              line.slice(separatorIndex + 1).trim().replace(/^["']|["']$/g, ''),
-            ];
-          })
-      )
-    : {};
-  Object.assign(env, localEnv);
   const hmrEnabled = env.VITE_DEV_HMR_ENABLED === 'true';
 
   const metadataPath = path.resolve(import.meta.dirname, 'metadata.json');
@@ -46,7 +29,18 @@ export default defineConfig(({ mode }) => {
           .replaceAll("%META_AUTHOR%", env.VITE_APP_AUTHOR || "Biti's Retail Systems Division")
           .replaceAll("%META_ICON_TYPE%", metadata.logoUrl ? 'image/x-icon' : 'image/svg+xml')
           .replaceAll("%META_ICON_HREF%", metadata.logoUrl || '/favicon.svg');
-      }
+      },
+      closeBundle: {
+        order: 'post' as const,
+        sequential: true,
+        handler(error?: Error) {
+          if (error || command !== 'build') return;
+          fs.mkdirSync(path.join(envDir, 'views'), { recursive: true });
+          for (const file of ['index.html', 'vat.html']) {
+            fs.renameSync(path.join(envDir, 'public', file), path.join(envDir, 'views', file));
+          }
+        },
+      },
     };
   };
 

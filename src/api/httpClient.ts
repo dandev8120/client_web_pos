@@ -72,6 +72,10 @@ export function createHttpClient(config: AxiosRequestConfig = {}) {
   });
 
   client.interceptors.request.use((requestConfig) => {
+    const requestUrl = new URL(client.getUri(requestConfig), window.location.origin);
+    if (['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.io'].some(suffix => requestUrl.hostname.endsWith(suffix))) {
+      setHeader(requestConfig, 'ngrok-skip-browser-warning', 'true');
+    }
     Object.entries(getDefaultHeaders()).forEach(([key, value]) => {
       // FormData phải để browser tự sinh Content-Type kèm boundary của
       // multipart; ép application/json sẽ khiến BE không đọc được file.

@@ -8,29 +8,40 @@ export function activateOnKeyboard(event: ReactKeyboardEvent<HTMLElement>): void
   event.currentTarget.click();
 }
 
-export function installDevToolsShortcutGuard(isProduction: boolean, onBlocked: (shortcut: string) => void): () => void {
-  if (!isProduction) return () => {};
-
+export function installDevToolsShortcutGuard(
+  isProduction: boolean,
+  onAttempt: (shortcut: string, blocked: boolean) => void,
+): () => void {
   const handleKeyDown = (event: KeyboardEvent) => {
-    const key = event.key.toLowerCase();
-    const inspectorShortcut = ((event.ctrlKey && event.shiftKey) || (event.metaKey && event.altKey))
-      && ['i', 'j', 'c'].includes(key);
-    if (key !== 'f12' && !inspectorShortcut) return;
-    event.preventDefault();
-    event.stopPropagation();
+    if (event.isComposing) return;
+    const key = (event.code.startsWith('Key') ? event.code.slice(3) : event.key).toLowerCase();
+    const toolKey = ['i', 'j', 'c', 'k', 'e'].includes(key);
+    const windowsShortcut = event.ctrlKey && event.shiftKey && !event.metaKey
+      && (toolKey && !event.altKey || key === 'i' && event.altKey);
+    const macShortcut = event.metaKey && !event.ctrlKey
+      && (event.altKey && toolKey || event.shiftKey && !event.altKey && key === 'c');
+    const f12 = key === 'f12' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+    if (!f12 && !windowsShortcut && !macShortcut) return;
+
+    if (isProduction) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
     if (!event.repeat) {
-      const shortcut = [event.ctrlKey && 'Ctrl', event.metaKey && 'Meta', event.altKey && 'Alt', event.shiftKey && 'Shift', event.key]
+      const shortcut = [event.ctrlKey && 'Ctrl', event.metaKey && 'Cmd', event.altKey && 'Alt', event.shiftKey && 'Shift', key.toUpperCase()]
         .filter(Boolean).join('+');
-      onBlocked(shortcut);
+      onAttempt(shortcut, isProduction);
     }
   };
-  const handleContextMenu = (event: MouseEvent) => event.preventDefault();
-  const options = { capture: true };
-  window.addEventListener('keydown', handleKeyDown, options);
-  document.addEventListener('contextmenu', handleContextMenu, options);
+  const handleContextMenu = (event: MouseEvent) => {
+    if (isProduction) event.preventDefault();
+    onAttempt('ContextMenu', isProduction);
+  };
+  window.addEventListener('keydown', handleKeyDown, true);
+  document.addEventListener('contextmenu', handleContextMenu, true);
 
   return () => {
-    window.removeEventListener('keydown', handleKeyDown, options);
-    document.removeEventListener('contextmenu', handleContextMenu, options);
+    window.removeEventListener('keydown', handleKeyDown, true);
+    document.removeEventListener('contextmenu', handleContextMenu, true);
   };
 }

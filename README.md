@@ -210,9 +210,9 @@ pnpm build
 pnpm start
 ```
 
-The application has one shared Express entry, `app.ts`, for React deep links, the public VAT entry, OIDC/API proxy, health and browser audit context. `server.ts` loads local environment files and starts HTTP/HTTPS; development additionally attaches Vite. There are no platform branches or separate copies of these routes.
+The application has one shared Express entry, `app.ts`, for environment loading, React deep links, the public VAT entry, OIDC/API proxy, health and browser audit context. `server.ts` starts HTTP/HTTPS; development additionally attaches Vite. There are no platform branches or separate copies of these routes.
 
-`scripts/build.mjs` uses the same build flow everywhere:
+The `build` command in `package.json` runs Vite and esbuild directly. The existing Vite HTML plugin moves the two generated HTML entries into `views/` after the update worker has been built:
 
 - `static/`: source fonts and images. Their public URLs remain `/fonts/...` and `/images/...`.
 - `public/`: generated browser assets and the update worker, served by Express or a host's static delivery layer.
@@ -221,13 +221,13 @@ The application has one shared Express entry, `app.ts`, for React deep links, th
 
 Run `pnpm build` and `pnpm start`, or use the existing Dockerfile. A reverse proxy such as Nginx forwards the whole site to this Node application; it does not need per-page, VAT or OIDC routing rules.
 
-Vercel uses its native Express support with the root `app.ts` entry. The minimal `vercel.json` declares Express, the common build command, and `outputDirectory: null` so a saved `dist` override is replaced with automatic output detection. It contains no routes, proxy hosts or business logic. Root Directory must point to the directory containing `package.json`. The native Express runtime includes `views/**` and serves `public/**`. See the [official Express deployment documentation](https://vercel.com/docs/frameworks/backend/express).
+Vercel uses its native Express support with the root `app.ts` entry; there is no separate Vercel configuration file. Root Directory must point to the directory containing `package.json`. Remove any saved Vite/`dist` override in Project Settings and select Express with automatic output detection. The native Express runtime includes `views/**` and serves `public/**`. See the [official Express deployment documentation](https://vercel.com/docs/frameworks/backend/express).
 
 Dependency lifecycle permissions live in `pnpm-workspace.yaml`: only `esbuild` may run its install script; `core-js` is explicitly ignored because its postinstall only displays a support banner. Both Docker installation stages copy this configuration before installing dependencies. The PWA integration replaces the deprecated worker-build option with Vite 8's `codeSplitting: false`, preserving a single service-worker bundle.
 
 Use the same environment variables for every runtime: `VITE_OIDC_AUTHORITY`, the existing OIDC client/scope/callback values, and `VITE_POS_CENTER_API_URL` (or `VITE_API_POS_HOST` / `VITE_API_BASE_URL`). `POS_CENTER_API_URL` supplies the server-side upstream when the FE uses relative `/api/...` URLs. API base URLs do not include the `/api` suffix. Browser `VITE_*` values are selected at build time; server upstream values are read at process startup.
 
-The build saves only the public service URL settings to private `views/runtime-env.json`. Express uses these as defaults when the runtime has no matching environment variables, keeping its OIDC/API proxy and CSP aligned with the compiled client. Runtime values override server defaults; CSP permits the explicitly configured build and runtime origins. No credentials or TLS settings are copied into this snapshot. DevTools shortcuts and the browser context menu are intercepted only for production builds; development retains open/close audit events. Browser menus and undocked tools cannot be reliably prevented by a web page.
+Express reads `process.env` after dotenv loads the existing environment files once at application startup. Existing process variables take priority, followed by `.env.<NODE_ENV>.local`, `.env.<NODE_ENV>`, `.env.local`, then `.env`. Configure the same public service URLs for the frontend build and the running Express application; deployments without env files must supply runtime environment variables. No generated environment JSON is used. DevTools shortcut/context-menu attempts are audited in every environment. Vite import.meta.env.PROD enables shortcut and native context-menu blocking in production; development allows them. Existing viewport-based open/close audit remains enabled in both modes. The page cannot reliably prevent browser-menu or undocked DevTools; this is not an authorization boundary.
 
 Upstream services must be reachable from the running host; `localhost` refers to that host. Register the deployed origin's OIDC callback URLs with Identity Server. A static-only host cannot execute the server-side proxy, and a cloud host cannot automatically access LAN printers. Start a fresh sign-in after redeploy rather than reusing an old callback URL containing `code` and `state`.
 
