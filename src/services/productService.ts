@@ -1,12 +1,10 @@
-import { API_CONFIG } from '../api/config';
-import { resolveStockImageUrl } from '../utils/stockImageUrl';
 import seedProductsJson from '../seed/seedProducts.json';
 import { StockItemDto, StockMapper, StockSearchPayload, StockStats } from '../dtos/ProductDto';
 import { cleanPayload } from '../utils/cleanPayload';
 import { extractErrorMessage, toApiResponseError } from '../api/response';
 import { stockEndpoints } from '../api/endpoints';
 import { accessControlService } from './accessControlService';
-import { SALES_PRODUCTS_LIST, SALES_PRODUCTS_DETAIL } from '../constants/accessControl';
+import { SALES_PRODUCTS_LIST, SALES_PRODUCTS_DETAIL, SALES_PRODUCTS_SAP_SYNC } from '../constants/accessControl';
 
 export interface StockSearchResponse {
   items: StockItemDto[];
@@ -15,8 +13,7 @@ export interface StockSearchResponse {
 }
 
 const mapStockItem = (raw: any, key: string): StockItemDto => {
-  const item = StockMapper.fromBackendJsonb(raw, key);
-  return { ...item, images: item.images.map(image => resolveStockImageUrl(image, API_CONFIG.posHost)).filter(Boolean) };
+  return StockMapper.fromBackendJsonb(raw, key);
 };
 
 const mapSeedItems = (): StockItemDto[] => {
@@ -25,6 +22,16 @@ const mapSeedItems = (): StockItemDto[] => {
 };
 
 export class ProductService {
+  public async refreshStockRow(record: StockItemDto): Promise<StockItemDto> {
+    accessControlService.requireAccess(SALES_PRODUCTS_SAP_SYNC);
+    const refreshed = await this.fetchStockDetail(record.maSite, record.maKho, record.maHH, record.maBC, true);
+    if (!refreshed) throw new Error('Stock item was not found.');
+    if (refreshed.maSite !== record.maSite || refreshed.maKho !== record.maKho
+      || refreshed.maHH !== record.maHH || refreshed.maBC !== record.maBC)
+      throw new Error('The refreshed stock item does not match the requested row.');
+    return { ...refreshed, key: record.key };
+  }
+
   /**
    * Flow 1: POST /api/stock-center/search (giống orderService.searchReceipts).
    * Gọi API 100% — lỗi thì throw để UI báo, KHÔNG rớt seed.
@@ -55,9 +62,15 @@ export class ProductService {
    */
   public async getStockDetail(maSite: string, maKho: string, maHH: string, maBC: string, forceRefresh: boolean = false): Promise<StockItemDto | null> {
     accessControlService.requireAccess(SALES_PRODUCTS_DETAIL);
+    return this.fetchStockDetail(maSite, maKho, maHH, maBC, forceRefresh);
+  }
+
+  private async fetchStockDetail(maSite: string, maKho: string, maHH: string, maBC: string, forceRefresh: boolean): Promise<StockItemDto | null> {
     const result = await stockEndpoints.getStock({ maSites: maSite, maKho, maHH, maBC, forceRefresh });
     const json: any = result.data ?? null;
-    if (!result.success) throw toApiResponseError(result);
+    if (!result.success || json?.success === false || json?.isSuccess === false)
+      throw toApiResponseError({ ...result, success: false,
+        message: json?.message ?? result.message ?? 'Unable to load stock detail.' });
     const payload = json?.data ?? json;
     const raw = Array.isArray(payload) ? payload[0] : payload;
     if (!raw || typeof raw !== 'object') return null;

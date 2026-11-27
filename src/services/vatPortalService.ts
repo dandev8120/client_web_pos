@@ -1,7 +1,7 @@
 /**
  * Cổng VAT dùng chung cho trang Orders:
- * - Nút "Mở cổng VAT" trong OrderDetailView (quyền SALES_ORDERS_DETAIL_VAT_LINK)
- * - Action "Cho Xuất hóa đơn VAT" trong bảng Orders (quyền SALES_ORDERS_TABLE_EXPORT_VAT)
+ * - Nút "Mở cổng VAT" trong OrderDetailView (quyền SALES_ORDERS_DETAIL_VAT_PORTAL_OPEN)
+ * - Action "Cho Xuất hóa đơn VAT" trong bảng Orders (quyền SALES_ORDERS_TABLE_VAT_PORTAL_OPEN)
  * Cả hai cùng gọi 1 hàm ở đây, chỉ khác quyền gate ở UI.
  *
  * Song ngữ: mọi message nhận tham số lang ('vi' | 'en'), caller truyền

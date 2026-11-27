@@ -102,6 +102,25 @@ function resolveDashboardScenario(from: string | null, to: string | null): 'toda
   return 'year';
 }
 
+function DashboardTrend({ value }: Readonly<{ value: number }>) {
+  return <span className={`flex items-center gap-0.5 font-bold ${value >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+    {value >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
+    {Math.abs(value)}%
+  </span>;
+}
+
+function dashboardStoreMultiplier(store: string): number {
+  switch (store) {
+    case 'ST-HN-01': return 0.35;
+    case 'ST-HN-02': return 0.20;
+    case 'ST-HCM-01': return 0.45;
+    case 'ST-HCM-02': return 0.28;
+    case 'ST-HCM-03': return 0.25;
+    case 'ST-DN-02': return 0.15;
+    default: return 1;
+  }
+}
+
 const Dashboard: React.FC = () => {
   const { t } = useTranslation();
   const { token } = theme.useToken();
@@ -195,13 +214,7 @@ const Dashboard: React.FC = () => {
     // Derive store multiplier from URL storeId (comma-separated → first store)
     const storeId = searchParams.get('storeId');
     const firstStore = storeId ? storeId.split(',')[0].trim() : 'All';
-    let storeMult = 1.0;
-    if (firstStore === 'ST-HN-01') storeMult = 0.35;
-    else if (firstStore === 'ST-HN-02') storeMult = 0.20;
-    else if (firstStore === 'ST-HCM-01') storeMult = 0.45;
-    else if (firstStore === 'ST-HCM-02') storeMult = 0.28;
-    else if (firstStore === 'ST-HCM-03') storeMult = 0.25;
-    else if (firstStore === 'ST-DN-02') storeMult = 0.15;
+    const storeMult = dashboardStoreMultiplier(firstStore);
 
     // Derive scenario from date range
     const fd = searchParams.get('fromDate');
@@ -733,10 +746,7 @@ const Dashboard: React.FC = () => {
                   <Revenue3D />
                 </div>
                 <div className="mt-4 flex items-center gap-1.5 text-xs">
-                  <span className={`flex items-center gap-0.5 font-bold ${dashboardData.revenueVsLast >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                    {dashboardData.revenueVsLast >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
-                    {Math.abs(dashboardData.revenueVsLast)}%
-                  </span>
+                  <DashboardTrend value={dashboardData.revenueVsLast} />
                   <span className="text-slate-400">{t('dash_vs_prev')}</span>
                 </div>
                 <AnimatedProgressBar percent={Math.min(100, Math.round(75 + dashboardData.revenueVsLast))} strokeColor={token.colorPrimary} className="mt-2.5" />
@@ -759,10 +769,7 @@ const Dashboard: React.FC = () => {
                   <Order3D />
                 </div>
                 <div className="mt-4 flex items-center gap-1.5 text-xs">
-                  <span className={`flex items-center gap-0.5 font-bold ${dashboardData.ordersVsLast >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                    {dashboardData.ordersVsLast >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
-                    {Math.abs(dashboardData.ordersVsLast)}%
-                  </span>
+                  <DashboardTrend value={dashboardData.ordersVsLast} />
                   <span className="text-slate-400">{t('dash_txn_freq')}</span>
                 </div>
                 <AnimatedProgressBar percent={Math.min(100, Math.round(68 + dashboardData.ordersVsLast))} strokeColor="#faad14" className="mt-2.5" />
@@ -785,10 +792,7 @@ const Dashboard: React.FC = () => {
                   <User3D />
                 </div>
                 <div className="mt-4 flex items-center gap-1.5 text-xs">
-                  <span className={`flex items-center gap-0.5 font-bold ${dashboardData.customersVsLast >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                    {dashboardData.customersVsLast >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
-                    {Math.abs(dashboardData.customersVsLast)}%
-                  </span>
+                  <DashboardTrend value={dashboardData.customersVsLast} />
                   <span className="text-slate-400">{t('dash_signup')}</span>
                 </div>
                 <AnimatedProgressBar percent={Math.min(100, Math.round(82 + dashboardData.customersVsLast))} strokeColor="#52c41a" className="mt-2.5" />
@@ -940,8 +944,8 @@ const Dashboard: React.FC = () => {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-slate-600 font-semibold">
-                          {dashboardData.bestSellers.map((prod, index) => (
-                            <tr key={index} className="hover:bg-slate-50/50">
+                          {dashboardData.bestSellers.map((prod) => (
+                            <tr key={prod.name} className="hover:bg-slate-50/50">
                               <td className="p-2.5 font-bold text-slate-800">{prod.name}</td>
                               <td className="p-2.5 text-center font-bold text-amber-600">{prod.sales} {t('dash_pcs')}</td>
                               <td className="p-2.5 text-right font-bold text-blue-600">{prod.revenue.toLocaleString('vi-VN')} đ</td>
@@ -998,8 +1002,8 @@ const Dashboard: React.FC = () => {
                 className="shadow-sm border border-slate-100 rounded-xl"
               >
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {dashboardData.newCustomers.map((cust, i) => (
-                    <div key={i} className="bg-slate-50/50 hover:bg-slate-50 border border-slate-100 p-4 rounded-xl flex items-center justify-between gap-4 transition-all">
+                  {dashboardData.newCustomers.map((cust) => (
+                    <div key={cust.email} className="bg-slate-50/50 hover:bg-slate-50 border border-slate-100 p-4 rounded-xl flex items-center justify-between gap-4 transition-all">
                       <div className="flex items-center gap-3">
                         <Avatar src={cust.avatar} size={48} className="border border-blue-100 shrink-0" />
                         <div>

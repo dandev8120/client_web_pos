@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Button, Carousel, Empty, Image, theme } from 'antd';
+import { Button, Carousel, Empty, Image, Spin, theme } from 'antd';
 import type { CarouselRef } from 'antd/es/carousel';
 import { ExpandOutlined, LeftOutlined, PictureOutlined, RightOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
@@ -8,9 +8,11 @@ import './ProductImageGallery.css';
 interface ProductImageGalleryProps {
   images: string[];
   productName: string;
+  loading?: boolean;
+  error?: boolean;
 }
 
-export const ProductImageGallery: React.FC<ProductImageGalleryProps> = ({ images, productName }) => {
+export const ProductImageGallery: React.FC<ProductImageGalleryProps> = ({ images, productName, loading, error }) => {
   const { t } = useTranslation();
   const { token } = theme.useToken();
   const carouselRef = useRef<CarouselRef>(null);
@@ -58,7 +60,7 @@ export const ProductImageGallery: React.FC<ProductImageGalleryProps> = ({ images
         {images.length > 0 && <span className="product-image-gallery__counter" aria-live="polite" aria-atomic="true">{activeIndex + 1} / {images.length}</span>}
       </div>
       {images.length === 0 ? (
-        <div className="product-image-gallery__empty"><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('sp_images_empty')} /></div>
+        <div className="product-image-gallery__empty">{loading ? <Spin /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t(error ? 'sp_image_unavailable' : 'sp_images_empty')} />}</div>
       ) : (
         <Image.PreviewGroup items={images} preview={{ open: previewOpen, onOpenChange: setPreviewOpen, current: activeIndex, onChange: selectImage }}>
           <div className="product-image-gallery__frame"

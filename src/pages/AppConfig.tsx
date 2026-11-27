@@ -5,9 +5,10 @@ import { PlusOutlined, ReloadOutlined, SaveOutlined, DeleteOutlined, CopyOutline
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import UserAppearancePanel from '../components/UserAppearancePanel';
+import RuntimeSettingsPanel from '../components/RuntimeSettingsPanel';
 import PageContainer from '../components/PageContainer';
 import { useFunctionAccessSet } from '../components/FunctionGate';
-import { SYSTEM_APP_CONFIG_EDIT, SYSTEM_APP_CONFIG_VIEW } from '../constants/accessControl';
+import { SYSTEM_APP_CONFIG_CREATE, SYSTEM_APP_CONFIG_DELETE, SYSTEM_APP_CONFIG_EDIT, SYSTEM_APP_CONFIG_VIEW } from '../constants/accessControl';
 import type { AppConfigAdminDto, AppConfigRequestDto } from '../dtos/AppConfigDto';
 import { appConfigService } from '../services/appConfigService';
 import { APP_VERSION } from '../generated/version';
@@ -50,9 +51,10 @@ function toDto(values: FormValues): AppConfigRequestDto {
 export default function AppConfig() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === '2' ? '2' : '1';
+  const requestedTab = params.get('tab');
+  const tab = requestedTab === '2' || requestedTab === '3' ? requestedTab : '1';
   const { modal, message } = App.useApp();
-  const access = useFunctionAccessSet([SYSTEM_APP_CONFIG_VIEW, SYSTEM_APP_CONFIG_EDIT]);
+  const access = useFunctionAccessSet([SYSTEM_APP_CONFIG_VIEW, SYSTEM_APP_CONFIG_CREATE, SYSTEM_APP_CONFIG_EDIT, SYSTEM_APP_CONFIG_DELETE]);
   const [form] = Form.useForm<FormValues>();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -154,8 +156,9 @@ export default function AppConfig() {
       </Space>
     </Form>
       },
-      { key: '2', label: t('appearance_users_tab'), children: tab === '2' && <UserAppearancePanel canEdit={Boolean(access[SYSTEM_APP_CONFIG_EDIT])}
+      { key: '2', label: t('appearance_users_tab'), children: tab === '2' && <UserAppearancePanel canCreate={Boolean(access[SYSTEM_APP_CONFIG_CREATE])} canEdit={Boolean(access[SYSTEM_APP_CONFIG_EDIT])} canDelete={Boolean(access[SYSTEM_APP_CONFIG_DELETE])}
         defaults={defaultAppearance} /> },
+      { key: '3', label: t('runtime_tab'), children: tab === '3' && <RuntimeSettingsPanel canCreate={Boolean(access[SYSTEM_APP_CONFIG_CREATE])} canEdit={Boolean(access[SYSTEM_APP_CONFIG_EDIT])} /> },
     ]} />
   </PageContainer>;
 }

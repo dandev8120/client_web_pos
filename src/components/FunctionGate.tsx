@@ -11,11 +11,9 @@ import { message } from '../services/toastMessage';
  * of the functionTree).
  *
  * Runtime semantics:
- *   - Check thẳng USER_PERMISSION_LIST (không cần roles — service tự suy ra
- *     khi list trống). Re-sync on 'access-control-update' / 'storage'.
- *   - Strict default removes the element from the DOM entirely (zero DevTools
- *     footprint); allowDisabledState keeps it visible but inert + tamper-guarded.
- *   - Re-verifies permission at click time to defeat synthetic clicks.
+ *   - Đọc quyền BE đã cấp trong memory của phiên hiện tại, không tin localStorage.
+ *   - Mặc định ẩn phần tử thiếu quyền; allowDisabledState giữ phần tử bị khóa.
+ *   - Kiểm tra lại khi click. BE vẫn kiểm soát quyền thực thi của mỗi request.
  */
 
 interface FunctionGateProps {
@@ -96,10 +94,11 @@ export const FunctionGate: React.FC<FunctionGateProps> = ({
     return <>{fallback}</>;
   }
 
-  // Re-verify at execution time to defeat synthetic/tampered clicks.
+  // Quyền có thể thay đổi từ lúc render đến lúc click.
   if (React.isValidElement(children)) {
     const originalOnClick = (children.props as any).onClick;
     return React.cloneElement(children as React.ReactElement<any>, {
+      'data-function-code': functionCode,
       onClick: (e: React.MouseEvent) => {
         if (!hasFunctionPermission(functionCode)) {
           e.preventDefault();

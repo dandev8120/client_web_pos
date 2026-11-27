@@ -1,3 +1,4 @@
+import { keyedEntries } from '../../utils/text';
 import { copyToClipboard } from '../../utils/clipboard';
 import React from 'react';
 import { Button, Dropdown, MenuProps, Tag } from 'antd';
@@ -165,8 +166,8 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
       {item.discountsList && item.discountsList.length > 0 && (
         <div className="text-[10px] bg-rose-50 border border-rose-100 text-rose-700 p-1.5 rounded-lg space-y-0.5">
           <span className="font-semibold block">{t('mc_promo')}</span>
-          {item.discountsList.map((d, i) => (
-            <div key={i} className="font-mono truncate">• {d}</div>
+          {keyedEntries(item.discountsList, String).map(({ item: d, key }) => (
+            <div key={key} className="font-mono truncate">• {d}</div>
           ))}
         </div>
       )}

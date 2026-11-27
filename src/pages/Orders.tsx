@@ -1,4 +1,3 @@
-import { calculateOrderStats } from '../components/orders/orderStats';
 import { readQueryList, readQueryNumber } from '../utils/searchParams';
 import {
 ArrowLeftOutlined,
@@ -20,7 +19,7 @@ Space,
 Tooltip,
 Typography,
 } from 'antd';
-import React,{ useCallback,useEffect,useMemo,useState } from 'react';
+import React,{ useCallback,useEffect,useMemo,useRef,useState } from 'react';
 import { CollapsibleSection } from '../components/CollapsibleSection';
 import { buildOrderSearchParams } from '../components/orders/orderSearchParams';
 
@@ -33,11 +32,11 @@ import { API_CONFIG } from '../api/config';
 import { useFunctionAccessSet } from '../components/FunctionGate';
 import PageContainer from '../components/PageContainer';
 import { SmartTable } from '../components/SmartTable';
-import { TablePageSizeControl } from '../components/TablePageSizeControl';
+import { TablePaginationSummary } from '../components/TablePageSizeControl';
 import {
 SALES_ORDERS_DETAIL,
 SALES_ORDERS_DETAIL_PRINT,
-SALES_ORDERS_LIST,SALES_ORDERS_LIST_TAB_UPLOAD,
+SALES_ORDERS_LIST,SALES_ORDERS_CREATE,
 SALES_ORDERS_SEARCH_ADVANCED,
 SALES_ORDERS_SEARCH_PANEL,SALES_ORDERS_SEARCH_RESET,
 SALES_ORDERS_SEARCH_SUBMIT,
@@ -48,15 +47,15 @@ SALES_ORDERS_STATS_SAP,
 SALES_ORDERS_STATS_TOTAL,
 SALES_ORDERS_TABLE_COPY,
 SALES_ORDERS_TABLE_DELETE,
-SALES_ORDERS_TABLE_DOWNLOAD_VAT,
+SALES_ORDERS_TABLE_VAT_DOWNLOAD,
 SALES_ORDERS_TABLE_EXPORT,
-SALES_ORDERS_TABLE_EXPORT_VAT,
+SALES_ORDERS_TABLE_VAT_PORTAL_OPEN,
 SALES_ORDERS_TABLE_PRINT,
-SALES_ORDERS_TABLE_SYNC_BILL,
-SALES_ORDERS_TABLE_SYNC_SAP,
+SALES_ORDERS_TABLE_RECEIPT_SYNC,
+SALES_ORDERS_TABLE_SAP_SYNC,
 SALES_ORDERS_TABLE_VIEW,
 } from '../constants/accessControl';
-import { OrderSearchPayloadRequest } from '../dtos/OrderDto';
+import { OrderSearchPayloadRequest, type OrderSearchPayloadDto } from '../dtos/OrderDto';
 import { accessControlService } from '../services/accessControlService';
 import { orderService } from '../services/orderService';
 import { getFunctionTitleByCode } from '../utils/accessControlPresets';
@@ -65,9 +64,9 @@ import { errorPath } from './error/ErrorPages';
 // Import Modular Components & Types
 import { DataSectionSkeleton } from '../components/DataSectionSkeleton';
 import { OrderFilterBar } from '../components/orders/OrderFilterBar';
-import { cleanSiteCode,getOrderDetailFull } from '../components/orders/orderHelpers';
+import { cleanSiteCode, getOrderDetailFull, resolveOrderDetailRoute } from '../components/orders/orderHelpers';
 import { OrderStatsOverview } from '../components/orders/OrderStatsOverview';
-import { DataType,OrderStats } from '../components/orders/orderTypes';
+import { DataType } from '../components/orders/orderTypes';
 import { useOrderColumns } from '../components/orders/useOrderColumns';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { message } from '../services/toastMessage';
@@ -82,6 +81,11 @@ const OrderDetailView = React.lazy(() =>
 const { Text } = Typography;
 const EMPTY_ORDERS: DataType[] = [];
 
+function renderOrderPageSummary(pageSize: number, unitLabel: string, onApply: (size: number) => void,
+  total: number, range: [number, number]) {
+  return <TablePaginationSummary total={total} range={range} pageSize={pageSize} unitLabel={unitLabel} onApply={onApply} />;
+}
+
 
 
 export const Orders: React.FC = () => {
@@ -90,10 +94,10 @@ export const Orders: React.FC = () => {
   const { modal } = App.useApp();
 
   const [form] = Form.useForm();
-  
+
   const [isSearchOpen, setIsSearchOpen] = useState(true);
-  const [isStatsOpen, setIsStatsOpen] = useState(true);
-  
+  const [isStatsOpen, setIsStatsOpen] = useState(false);
+
   const [isAdvancedSearchOpen, setIsAdvancedSearchOpen] = useState(false);
 
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -103,8 +107,8 @@ export const Orders: React.FC = () => {
   const [downloadingVatKey, setDownloadingVatKey] = useState<string | null>(null);
 
   // JSONB Import modal state
-  
-  
+
+
   const [isMobile, setIsMobile] = useState<boolean>(() => window.innerWidth < 768);
 
   useEffect(() => {
@@ -115,17 +119,17 @@ export const Orders: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  
+
 
   // Deep UI permission set (CARD / WIDGET / ACTION functionCodes) resolved live
   // from the session + functionTree; re-synced on access-control-update /
   // storage events via the hook. Sections/tabs/row-actions read from here.
 const ordersUiAccess = useFunctionAccessSet([
      SALES_ORDERS_STATS, SALES_ORDERS_SEARCH_PANEL, SALES_ORDERS_LIST, SALES_ORDERS_DETAIL,
-     SALES_ORDERS_LIST_TAB_UPLOAD,
+     SALES_ORDERS_CREATE,
      SALES_ORDERS_TABLE_VIEW, SALES_ORDERS_TABLE_DELETE,
-     SALES_ORDERS_TABLE_DOWNLOAD_VAT, SALES_ORDERS_TABLE_COPY,
-     SALES_ORDERS_TABLE_SYNC_SAP, SALES_ORDERS_TABLE_SYNC_BILL, SALES_ORDERS_TABLE_EXPORT_VAT, SALES_ORDERS_TABLE_EXPORT,
+     SALES_ORDERS_TABLE_VAT_DOWNLOAD, SALES_ORDERS_TABLE_COPY,
+     SALES_ORDERS_TABLE_SAP_SYNC, SALES_ORDERS_TABLE_RECEIPT_SYNC, SALES_ORDERS_TABLE_VAT_PORTAL_OPEN, SALES_ORDERS_TABLE_EXPORT,
      SALES_ORDERS_TABLE_PRINT, SALES_ORDERS_DETAIL_PRINT,
      SALES_ORDERS_STATS_TOTAL, SALES_ORDERS_STATS_SAP,
      SALES_ORDERS_STATS_PRODUCTS, SALES_ORDERS_STATS_DISCOUNTS,
@@ -133,7 +137,7 @@ const ordersUiAccess = useFunctionAccessSet([
     ]);
 
   // Shortcuts đọc từ set trên (đã live-sync theo USER_PERMISSION_LIST).
-  const canCreateOrder = ordersUiAccess[SALES_ORDERS_LIST_TAB_UPLOAD];
+  const canCreateOrder = ordersUiAccess[SALES_ORDERS_CREATE];
   const canCancelOrder = ordersUiAccess[SALES_ORDERS_TABLE_DELETE];
   const canPrintInvoice = ordersUiAccess[SALES_ORDERS_TABLE_PRINT];
 
@@ -159,42 +163,9 @@ const ordersUiAccess = useFunctionAccessSet([
   }, [quickSearchDraft, quickSearch, setSearchParams]);
   const page = Number.parseInt(searchParams.get('page') || '1', 10);
   const pageSize = Number.parseInt(searchParams.get('pageSize') || '10', 10);
-  
 
-  const safeDecode = (str: string): string => {
-    if (!str) return '';
-    try {
-      return decodeURIComponent(str).trim();
-    } catch {
-      return str.trim();
-    }
-  };
 
-  let rawSite = safeDecode(routeParams.site || searchParams.get('site') || searchParams.get('siteCode') || '');
-  let rawReceipt = safeDecode(routeParams.receipt || searchParams.get('receipt') || searchParams.get('receiptNumber') || searchParams.get('detailOrderId') || '');
-  const wildcardParam = routeParams['*'] || '';
-
-  if (wildcardParam && !rawReceipt) {
-    const segments = wildcardParam.split('/').filter(Boolean);
-    if (segments.length >= 1) {
-      if (!rawSite) rawSite = safeDecode(segments[0]);
-      else rawReceipt = safeDecode(segments[0]);
-    }
-    if (segments.length >= 2) {
-      rawReceipt = safeDecode(segments[1]);
-    }
-  }
-
-  // Handle single param in detail URL e.g. /sales/orders/detail/POS%201101/ or /sales/orders/detail/0001K7PX1120826
-  if (rawSite && !rawReceipt) {
-    if (rawSite.length > 8 || rawSite.includes('PX') || rawSite.startsWith('HD') || rawSite.startsWith('C26')) {
-      rawReceipt = rawSite;
-      rawSite = '1134';
-    }
-  }
-
-  const siteParam = cleanSiteCode(rawSite);
-  const receiptParam = rawReceipt ? safeDecode(rawReceipt) : '';
+  const { siteParam, receiptParam } = resolveOrderDetailRoute(routeParams, searchParams);
 
   // Check if URL has query parameters for search (excluding detail view only params)
   const searchParamKeys = [
@@ -239,8 +210,11 @@ const ordersUiAccess = useFunctionAccessSet([
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [postSearchResults, setPostSearchResults] = useState<DataType[]>([]);
   const [postTotalCount, setPostTotalCount] = useState<number>(0);
-  
+
   const [postSearchSignatureUsed, setPostSearchSignatureUsed] = useState<string>('');
+  const tableGeneration = useRef(0);
+  const currentTablePayload = useRef<OrderSearchPayloadDto | null>(null);
+  useEffect(() => () => { tableGeneration.current += 1; }, []);
 
 
   const handleApplyCustomPageSize = useCallback((size: number) => {
@@ -254,6 +228,8 @@ const ordersUiAccess = useFunctionAccessSet([
 
   // URL State Synchronization: URL is Single Source of Truth
   useEffect(() => {
+    tableGeneration.current += 1;
+    currentTablePayload.current = null;
     if (siteParam && receiptParam) {
       // Viewing detail page - skip summary search API call
       return;
@@ -264,7 +240,7 @@ const ordersUiAccess = useFunctionAccessSet([
       if (ordersUiAccess[SALES_ORDERS_SEARCH_PANEL]) form.resetFields();
       setPostSearchResults([]);
       setPostTotalCount(0);
-      
+
       setPostSearchSignatureUsed('');
       return;
     }
@@ -370,15 +346,15 @@ const ordersUiAccess = useFunctionAccessSet([
     orderService.searchOrdersPost(payloadReq)
       .then(res => {
         if (isMounted) {
+          currentTablePayload.current = res.payload;
           setPostSearchResults(res.items);
           setPostTotalCount(res.total);
-          
+
           setPostSearchSignatureUsed(requestSignature);
           setIsLoading(false);
         }
       })
       .catch(err => {
-        console.warn('POST searchReceipts API catch:', err);
         if (isMounted) {
           message.warning(`${err instanceof Error ? err.message : t('ord_error_fallback')}`);
           setPostSearchResults([]);
@@ -508,7 +484,7 @@ const ordersUiAccess = useFunctionAccessSet([
   };
 
   const handleSearch = (values?: any) => {
-    
+
     setIsSearchOpen(true);
     const rawForm = values || form.getFieldsValue();
 
@@ -538,7 +514,7 @@ const ordersUiAccess = useFunctionAccessSet([
     message.info(t('ord_reset_hint'));
   };
 
-  
+
 
   // VAT Preview Modal State
   const [vatPreviewBlob, setVatPreviewBlob] = useState<Blob | null>(null);
@@ -566,6 +542,32 @@ const ordersUiAccess = useFunctionAccessSet([
   }, [t]);
 
   // Table columns definition (16 Columns according to requirements)
+  const handleRefreshRow = useCallback(async (record: DataType,
+    permission: typeof SALES_ORDERS_TABLE_RECEIPT_SYNC | typeof SALES_ORDERS_TABLE_SAP_SYNC) => {
+    const payload = currentTablePayload.current;
+    if (!payload) return;
+    const generation = tableGeneration.current;
+    const receiptId = `${record.storeId}/${record.id}`;
+    const action = t(permission === SALES_ORDERS_TABLE_SAP_SYNC ? 'otm_menu_sync_sap' : 'otm_menu_sync_bill');
+    try {
+      const refreshed = await orderService.refreshReceiptSummary(record, payload, permission);
+      if (generation !== tableGeneration.current) return;
+      setPostSearchResults(previous => refreshed
+        ? previous.map(row => row.key === record.key ? refreshed : row)
+        : previous.filter(row => row.key !== record.key));
+      if (!refreshed) {
+        setPostTotalCount(previous => Math.max(0, previous - 1));
+        setSelectedRowKeys(previous => previous.filter(key => key !== record.key));
+      }
+      const successKey = permission === SALES_ORDERS_TABLE_SAP_SYNC ? 'ord_sap_refreshed' : 'ord_receipt_refreshed';
+      const notification = t(refreshed ? successKey : 'ord_row_outside_filter', { id: receiptId });
+      message.success(refreshed ? notification : `${action}: ${notification}`);
+    } catch (error) {
+      if (generation === tableGeneration.current)
+        message.error(`${action}: ${error instanceof Error ? error.message : t('ord_row_refresh_failed')}`);
+    }
+  }, [t]);
+
   const columns = useMemo(() => useOrderColumns({
     page,
     pageSize,
@@ -580,6 +582,7 @@ const ordersUiAccess = useFunctionAccessSet([
     modal,
     i18n,
     onPreviewVat: handlePreviewVat,
+    onRefreshRow: handleRefreshRow,
   }), [
     page,
     pageSize,
@@ -595,10 +598,8 @@ const ordersUiAccess = useFunctionAccessSet([
     i18n,
     i18n.language,
     handlePreviewVat,
+    handleRefreshRow,
   ]);
-
-  // Table Statistics calculation (derived strictly from current page table data)
-  const tableStats: OrderStats = useMemo(() => calculateOrderStats(hasQueryParameters ? postSearchResults : EMPTY_ORDERS), [hasQueryParameters, postSearchResults]);
 
   const hiddenOrderStatsCards = useMemo(() => [
     SALES_ORDERS_STATS_TOTAL, SALES_ORDERS_STATS_SAP,
@@ -607,7 +608,7 @@ const ordersUiAccess = useFunctionAccessSet([
 
   const isLargeResultSet = postSearchResults.length > 50;
   const useVirtualTable = isLargeResultSet;
-  const tableScrollX = 2600;
+  const tableScrollX = useMemo(() => columns.reduce((width, column) => width + (typeof column.width === 'number' ? column.width : 150), 48), [columns]);
   const tableTargetRows = Math.min(Math.max(pageSize, 10), 12);
   // Virtual table bắt buộc scroll.y là number (chuỗi clamp() sẽ warning và tắt virtual).
   // Giữ co giãn theo viewport bằng state thay vì CSS clamp.
@@ -637,12 +638,7 @@ const ordersUiAccess = useFunctionAccessSet([
     showSizeChanger: !isMobile,
     showQuickJumper: !isMobile,
     pageSizeOptions: Array.from(new Set(['25', '50', '75', '100', pageSize.toString()])).sort((a, b) => Number(a) - Number(b)),
-    showTotal: (total, range) => (
-      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-slate-600 text-xs py-1 max-w-full">
-        <span className="whitespace-nowrap">{t('ord_showing')} <b className="text-slate-800">{range[0]}-{range[1]}</b> / <b className="text-slate-800">{total}</b> {t('ord_range_orders')}</span>
-        <TablePageSizeControl pageSize={pageSize} onApply={handleApplyCustomPageSize} />
-      </div>
-    ),
+    showTotal: renderOrderPageSummary.bind(null, pageSize, t('ord_range_orders'), handleApplyCustomPageSize),
     onChange: (p, ps) => {
       setSearchParams(prev => {
         const next = new URLSearchParams(prev);
@@ -653,7 +649,7 @@ const ordersUiAccess = useFunctionAccessSet([
     }
   }), [page, pageSize, postTotalCount, isMobile, t, handleApplyCustomPageSize, setSearchParams]);
 
-  
+
 
   const tableContent = (
     <div className="bg-white space-y-4">
@@ -690,14 +686,16 @@ const ordersUiAccess = useFunctionAccessSet([
 
       {/* Giữ bảng mounted, dùng spinner cho mọi lần tìm kiếm. */}
       <div className="space-y-3">
-        <div className="overflow-hidden border border-slate-200/80 rounded-xl bg-white">
+        <div className="overflow-hidden rounded-xl">
           <SmartTable
+            size="small"
             immutableRows
             rowHoverable={false}
             className="smart-table-css-hover"
             loading={isLoading}
             rowSelection={tableRowSelection}
             selectedRowKeys={selectedRowKeys}
+            allowBatchExport={ordersUiAccess[SALES_ORDERS_TABLE_EXPORT]}
             rowDraggable={false}
             rowKey="key"
             columns={columns as any}
@@ -720,12 +718,86 @@ const ordersUiAccess = useFunctionAccessSet([
     if (!ordersUiAccess[SALES_ORDERS_DETAIL]) {
       return <Navigate to={errorPath(403)} replace />;
     }
+    const renderOrderDetailContent = () => {
+      if (isLoadingDetail) {
+        if (showDetailLoadingSkeleton) {
+          return (
+            <div className="my-4 mx-auto max-w-3xl space-y-4">
+              <DataSectionSkeleton rows={5} titleKey="order_detail_loading_title" />
+              <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">
+                <div className="font-semibold text-slate-800">
+                  {t('ord_loading_detail', {
+                    receipt: receiptParam
+                  })}
+                </div>
+                <div className="mt-1 text-slate-600">{detailLoadingStatus}</div>
+                <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-mono text-slate-700">
+                  <span className="h-2 w-2 rounded-full bg-blue-500 animate-pulse"></span>
+                  <span>
+                    {t('ord_elapsed', {
+                      elapsed: detailElapsedSeconds,
+                      limit: Math.round((API_CONFIG.timeout || 30000) / 1000)
+                    })}
+                  </span>
+                </div>
+
+                {detailElapsedSeconds >= 5 && (
+                  <Alert
+                    type={detailElapsedSeconds >= 10 ? 'warning' : 'info'}
+                    showIcon
+                    title={detailElapsedSeconds >= 10 ? t('ord_slow_a') : t('ord_slow_b')}
+                    className="mt-3 text-xs"
+                  />
+                )}
+              </div>
+            </div>
+          );
+        }
+        return null;
+      }
+      if (detailOrder) {
+        return (
+          <>
+            <OrderDetailView
+              order={detailOrder}
+              onPrint={(ord) => {
+                setPrintOrder(ord);
+                setIsPrintModalOpen(true);
+              }}
+            />
+
+            {isPrintModalOpen && printOrder && (
+              <React.Suspense fallback={null}>
+                <PrintInvoiceModal
+                  open={isPrintModalOpen}
+                  onClose={() => setIsPrintModalOpen(false)}
+                  order={printOrder}
+                  detail={getOrderDetailFull(printOrder)}
+                />
+              </React.Suspense>
+            )}
+          </>
+        );
+      }
+      return (
+        <div className="p-12 text-center bg-white rounded-xl shadow-sm border border-slate-200 my-4 flex flex-col items-center justify-center gap-4">
+          <Empty
+            description={t('ord_empty_detail', {
+              receipt: receiptParam
+            })}
+          />
+          <Button type="primary" onClick={handleCloseDetail}>
+            {t('ord_back')}
+          </Button>
+        </div>
+      );
+    };
     return (
       <PageContainer
         title={
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <Button 
-              icon={<ArrowLeftOutlined />} 
+            <Button
+              icon={<ArrowLeftOutlined />}
               onClick={handleCloseDetail}
               className="hover:text-blue-600 transition-colors border-slate-200 shadow-sm flex items-center justify-center font-medium text-xs sm:text-sm"
             >
@@ -737,62 +809,7 @@ const ordersUiAccess = useFunctionAccessSet([
         }
         noCard={true}
       >
-        {isLoadingDetail ? (
-          showDetailLoadingSkeleton ? (
-            <div className="my-4 mx-auto max-w-3xl space-y-4">
-              <DataSectionSkeleton rows={5} titleKey="order_detail_loading_title" />
-              <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">
-                <div className="font-semibold text-slate-800">{t('ord_loading_detail', { receipt: receiptParam })}</div>
-                <div className="mt-1 text-slate-600">{detailLoadingStatus}</div>
-                <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-mono text-slate-700">
-                  <span className="h-2 w-2 rounded-full bg-blue-500 animate-pulse"></span>
-                  <span>{t('ord_elapsed', { elapsed: detailElapsedSeconds, limit: Math.round((API_CONFIG.timeout || 30000) / 1000) })}</span>
-                </div>
-
-                {detailElapsedSeconds >= 5 && (
-                  <Alert
-                    type={detailElapsedSeconds >= 10 ? "warning" : "info"}
-                    showIcon
-                    title={
-                      detailElapsedSeconds >= 10
-                        ? t('ord_slow_a')
-                        : t('ord_slow_b')
-                    }
-                    className="mt-3 text-xs"
-                  />
-                )}
-              </div>
-            </div>
-          ) : null
-        ) : detailOrder ? (
-          <>
-            <OrderDetailView 
-              order={detailOrder} 
-              onPrint={(ord) => {
-                setPrintOrder(ord);
-                setIsPrintModalOpen(true);
-              }} 
-            />
-
-            {isPrintModalOpen && printOrder && (
-              <React.Suspense fallback={null}>
-                <PrintInvoiceModal 
-                  open={isPrintModalOpen} 
-                  onClose={() => setIsPrintModalOpen(false)} 
-                  order={printOrder} 
-                  detail={getOrderDetailFull(printOrder)} 
-                />
-              </React.Suspense>
-            )}
-          </>
-        ) : (
-          <div className="p-12 text-center bg-white rounded-xl shadow-sm border border-slate-200 my-4 flex flex-col items-center justify-center gap-4">
-            <Empty description={t('ord_empty_detail', { receipt: receiptParam })} />
-            <Button type="primary" onClick={handleCloseDetail}>
-              {t('ord_back')}
-            </Button>
-          </div>
-        )}
+        {renderOrderDetailContent()}
       </PageContainer>
     );
   }
@@ -837,10 +854,10 @@ const ordersUiAccess = useFunctionAccessSet([
           title={getFunctionTitleByCode(SALES_ORDERS_STATS, t('statistics'), i18n.language)}
           icon={<BarChartOutlined />}
           isOpen={isStatsOpen}
-          onToggle={() => setIsStatsOpen(!isStatsOpen)}
+          onToggle={() => setIsStatsOpen(open => !open)}
         >
           <OrderStatsOverview
-            stats={tableStats}
+            orders={hasQueryParameters ? postSearchResults : EMPTY_ORDERS}
             hiddenCards={hiddenOrderStatsCards}
           />
         </CollapsibleSection>
@@ -908,13 +925,13 @@ const ordersUiAccess = useFunctionAccessSet([
             open={isVatPreviewOpen}
             blob={vatPreviewBlob}
             fileName={vatPreviewFileName}
-            canDownload={!!ordersUiAccess[SALES_ORDERS_TABLE_DOWNLOAD_VAT]}
+            canDownload={!!ordersUiAccess[SALES_ORDERS_TABLE_VAT_DOWNLOAD]}
             onClose={() => {
               setIsVatPreviewOpen(false);
               setVatPreviewBlob(null);
             }}
             onDownload={() => {
-              if (!ordersUiAccess[SALES_ORDERS_TABLE_DOWNLOAD_VAT]) {
+              if (!ordersUiAccess[SALES_ORDERS_TABLE_VAT_DOWNLOAD]) {
                 message.error(t('otm_no_perm'));
                 return;
               }

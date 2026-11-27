@@ -248,9 +248,10 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
               className="w-full"
               format="DD/MM/YYYY"
               value={(() => {
+                const rollingPeriod = schedulePeriod && schedulePeriod !== 'fixed_range' ? schedulePeriod : 'yesterday';
                 const range = schedulePeriod === 'fixed_range' && scheduleRange
                   ? scheduleRange
-                  : resolveReportPeriodUtc(schedulePeriod && schedulePeriod !== 'fixed_range' ? schedulePeriod : 'yesterday', scheduleRunAt);
+                  : resolveReportPeriodUtc(rollingPeriod, scheduleRunAt);
                 return range[0] && range[1] && range[0] <= range[1] ? [dayjs(range[0]), dayjs(range[1])] : null;
               })()}
               placeholder={[t('rpt_from'), t('rpt_to')]}

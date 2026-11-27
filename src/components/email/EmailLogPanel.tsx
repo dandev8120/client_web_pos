@@ -1,12 +1,16 @@
+import { keyedEntries } from '../../utils/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Space, Tag, Select, Input, Drawer, Descriptions, App, Empty } from 'antd';
-import { ReloadOutlined, DeleteOutlined, EyeOutlined, DownloadOutlined } from '@ant-design/icons';
+import { Button, Space, Tag, Select, Input, Drawer, Descriptions, App, Empty, Form, DatePicker, Row, Col } from 'antd';
+import { useSearchParams } from 'react-router-dom';
+import dayjs from 'dayjs';
+import { CollapsibleSection } from '../CollapsibleSection';
+import { TablePaginationSummary } from '../TablePageSizeControl';
+import { ReloadOutlined, DeleteOutlined, EyeOutlined, DownloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { emailService } from '../../services/emailService';
 import { EmailMessageDto, EmailMessageDetailDto } from '../../dtos/EmailDto';
 import { SmartTable, SmartTableColumn } from '../SmartTable';
 import DataSectionSkeleton from '../DataSectionSkeleton';
-import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { message } from '../../services/toastMessage';
 import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
 import {
@@ -31,11 +35,31 @@ export function EmailLogPanel({ access }: Readonly<Props>) {
   const { modal } = App.useApp();
 
   const [rows, setRows] = useState<EmailMessageDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [status, setStatus] = useState<string | undefined>();
-  const [keyword, setKeyword] = useState('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [loading, setLoading] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [form] = Form.useForm();
+  const [searchOpen, setSearchOpen] = useState(true);
+  const [listOpen, setListOpen] = useState(true);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const listRequestId = useRef(0);
+  const status = searchParams.get('status') || undefined;
+  const keyword = searchParams.get('keyword') || '';
+  const fromDate = searchParams.get('fromDate') || undefined;
+  const toDate = searchParams.get('toDate') || undefined;
+  const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
+  const pageSize = Math.min(200, Math.max(1, Number.parseInt(searchParams.get('pageSize') || '20', 10) || 20));
+  const updateQuery = useCallback((values: Record<string, string | undefined>) => setSearchParams(previous => {
+    const next = new URLSearchParams(previous);
+    next.set('tab', '3');
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value); else next.delete(key);
+    }
+    return next;
+  }), [setSearchParams]);
+  const changePage = useCallback((nextPage: number, size: number) => updateQuery({ page: String(nextPage), pageSize: String(Math.min(200, size)) }), [updateQuery]);
+  useEffect(() => {
+    form.setFieldsValue({ status, keyword, dates: fromDate && toDate ? [dayjs(fromDate), dayjs(toDate)] : undefined });
+  }, [form, status, keyword, fromDate, toDate]);
   const [total, setTotal] = useState(0);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
@@ -44,7 +68,6 @@ export function EmailLogPanel({ access }: Readonly<Props>) {
   const [detailOpen, setDetailOpen] = useState(false);
   const detailRequestId = useRef(0);
 
-  const showSkeleton = useDelayedLoading(loading, 400);
   const can = (code: string) => access[code] === true;
   const statusLabel = (value: string) => {
     const key = `eml_status_${value.toLowerCase()}`;
@@ -53,25 +76,28 @@ export function EmailLogPanel({ access }: Readonly<Props>) {
   };
 
   const load = useCallback(async () => {
+    const requestId = ++listRequestId.current;
     setLoading(true);
+    setSelectedRowKeys([]);
     try {
-      const params: Record<string, any> = { pageIndex: page, pageSize };
+      const params: Record<string, any> = { pageIndex: page, pageSize, fromDate, toDate };
       if (status) params.status = status;
       if (keyword.trim()) params.keyword = keyword.trim();
 
       const list = await emailService.searchMessages(params);
-      setRows(list);
-      // Phân trang server-side: tổng lấy theo page đầu, ước lượng khi có bản ghi.
-      setTotal(page === 1 && list.length < pageSize ? list.length : list.length + (page - 1) * pageSize);
+      if (requestId !== listRequestId.current) return;
+      setRows(list.items);
+      setTotal(list.total);
     } catch (e: any) {
-      message.error(e?.message || t('eml_load_log_failed'));
+      if (requestId === listRequestId.current) message.error(e?.message || t('eml_load_log_failed'));
     } finally {
-      setLoading(false);
+      if (requestId === listRequestId.current) setLoading(false);
     }
-  }, [t, page, pageSize, status, keyword]);
+  }, [t, page, pageSize, status, keyword, fromDate, toDate, refreshTick]);
 
   useEffect(() => {
     void load();
+    return () => { listRequestId.current++; };
   }, [load]);
 
 
@@ -245,35 +271,101 @@ export function EmailLogPanel({ access }: Readonly<Props>) {
     [t, can],
   );
 
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <Select
-          allowClear
-          style={{ width: 160 }}
-          placeholder={t('eml_filter_status')}
-          value={status}
-          onChange={(v) => { setStatus(v); setPage(1); }}
-          options={[
-            { value: 'PENDING', label: statusLabel('PENDING') },
-            { value: 'SENDING', label: statusLabel('SENDING') },
-            { value: 'SENT', label: statusLabel('SENT') },
-            { value: 'FAILED', label: statusLabel('FAILED') },
-          ]}
-        />
-        <Input.Search
-          allowClear
-          style={{ width: 240 }}
-          placeholder={t('eml_search_placeholder')}
-          onSearch={(v) => { setKeyword(v); setPage(1); }}
-        />
-      </div>
+  const renderEmailDetail = () => {
+    if (detailLoading) {
+      return <DataSectionSkeleton rows={6} />;
+    }
+    if (!detail) {
+      return <Empty />;
+    }
+    return (
+      <Space orientation="vertical" className="w-full" size={12}>
+        <Descriptions size="small" column={2} bordered>
+          <Descriptions.Item label={t('eml_col_usage_code')} span={2}>
+            <span className="font-mono">{detail.message.usageCode}</span>
+          </Descriptions.Item>
+          <Descriptions.Item label={t('eml_col_status')}>
+            <Tag color={STATUS_COLOR[detail.message.status] ?? 'default'}>{statusLabel(detail.message.status)}</Tag>
+          </Descriptions.Item>
+          <Descriptions.Item label={t('eml_col_created_at')}>
+            {new Date(detail.message.createdAt).toLocaleString()}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('eml_col_recipient')} span={2}>
+            {detail.message.toRecipients.join(', ')}
+          </Descriptions.Item>
+          <Descriptions.Item label={t('eml_col_subject')} span={2}>
+            {detail.message.renderedSubject}
+          </Descriptions.Item>
+          {detail.message.lastError && (
+            <Descriptions.Item label={t('eml_col_last_error')} span={2}>
+              <span className="text-red-600 text-xs">{detail.message.lastError}</span>
+            </Descriptions.Item>
+          )}
+        </Descriptions>
 
-      {showSkeleton ? (
-        <DataSectionSkeleton rows={5} />
-      ) : (
+        <iframe
+          title={t('eml_col_body')}
+          className="w-full rounded border border-slate-200 bg-white"
+          style={{
+            height: 420
+          }}
+          sandbox=""
+          srcDoc={detail.renderedBody}
+        />
+
+        {detail.attachments.length > 0 && (
+          <div>
+            <div className="text-xs text-gray-500 mb-1">{t('eml_col_attachments')}</div>
+            <Space size={4} wrap>
+              {keyedEntries(detail.attachments, attachment => `${attachment.fileName}|${attachment.sizeBytes}`).map(({ item: a, key }, i) => (
+                <Button
+                  key={key}
+                  size="small"
+                  type="link"
+                  icon={<DownloadOutlined />}
+                  onClick={() => handleDownloadAttachment(i)}
+                >
+                  {a.fileName} ({(a.sizeBytes / 1024).toFixed(1)} KB)
+                </Button>
+              ))}
+            </Space>
+          </div>
+        )}
+      </Space>
+    );
+  };
+  const applyPageSize = useCallback((size: number) => changePage(1, size), [changePage]);
+  const renderPageTotal = useCallback((count: number, range: [number, number]) => (
+    <TablePaginationSummary total={count} range={range} pageSize={pageSize} unitLabel={t('eml_tab_log')} onApply={applyPageSize} />
+  ), [pageSize, t, applyPageSize]);
+
+    return (
+    <>
+      <CollapsibleSection title={t('eml_search_title')} icon={<SearchOutlined />} isOpen={searchOpen} onToggle={() => setSearchOpen(open => !open)} keepMounted>
+        <Form form={form} layout="vertical" onFinish={values => {
+          updateQuery({ page: '1', pageSize: String(pageSize), status: values.status, keyword: values.keyword?.trim(),
+            fromDate: values.dates?.[0]?.startOf('day').toISOString(), toDate: values.dates?.[1]?.endOf('day').toISOString() });
+          setRefreshTick(value => value + 1);
+        }}>
+          <Row gutter={16}>
+            <Col xs={24} md={6}><Form.Item name="status" label={t('eml_filter_status')}><Select allowClear options={[
+              { value: 'PENDING', label: statusLabel('PENDING') }, { value: 'SENDING', label: statusLabel('SENDING') },
+              { value: 'SENT', label: statusLabel('SENT') }, { value: 'FAILED', label: statusLabel('FAILED') },
+            ]} /></Form.Item></Col>
+            <Col xs={24} md={10}><Form.Item name="keyword" label={t('search')}><Input allowClear placeholder={t('eml_search_placeholder')} /></Form.Item></Col>
+            <Col xs={24} md={8}><Form.Item name="dates" label={t('date_range')}><DatePicker.RangePicker format="DD/MM/YYYY" style={{ width: '100%' }} /></Form.Item></Col>
+          </Row>
+          <Space>
+            <Button onClick={() => { form.resetFields(); updateQuery({ page: '1', status: undefined, keyword: undefined, fromDate: undefined, toDate: undefined }); setRefreshTick(value => value + 1); }}>{t('reset')}</Button>
+            <Button type="primary" htmlType="submit" icon={<SearchOutlined />} loading={loading}>{t('search')}</Button>
+          </Space>
+        </Form>
+      </CollapsibleSection>
+      <CollapsibleSection title={t('eml_tab_log')} icon={<EyeOutlined />} isOpen={listOpen} onToggle={() => setListOpen(open => !open)} keepMounted
+        extra={<Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>{t('refresh')}</Button>}>
         <SmartTable
           dataSource={rows}
+          loading={loading}
           columns={columns}
           rowKey="id"
           rowSelection={can(SYSTEM_EMAIL_DELETE) ? { selectedRowKeys, onChange: setSelectedRowKeys, preserveSelectedRowKeys: false } : undefined}
@@ -284,15 +376,16 @@ export function EmailLogPanel({ access }: Readonly<Props>) {
           pagination={{
             current: page,
             pageSize,
-            total: Math.max(total, rows.length),
+            total,
             showSizeChanger: true,
-            pageSizeOptions: ['20', '50', '100'],
-            showTotal: (count) => t('eml_total_records', { count }),
-            onChange: (p, ps) => { setPage(p); setPageSize(ps); },
+            pageSizeOptions: ['10', '20', '50', '100', '200'],
+            showQuickJumper: true,
+            showTotal: renderPageTotal,
+            onChange: changePage,
           }}
           locale={{ emptyText: t('eml_no_log') }}
         />
-      )}
+      </CollapsibleSection>
 
       <Drawer
         open={detailOpen}
@@ -305,59 +398,7 @@ export function EmailLogPanel({ access }: Readonly<Props>) {
         }}
         title={t('eml_email_detail')}
       >
-        {detailLoading ? (
-          <DataSectionSkeleton rows={6} />
-        ) : !detail ? (
-          <Empty />
-        ) : (
-          <Space orientation="vertical" className="w-full" size={12}>
-            <Descriptions size="small" column={2} bordered>
-              <Descriptions.Item label={t('eml_col_usage_code')} span={2}>
-                <span className="font-mono">{detail.message.usageCode}</span>
-              </Descriptions.Item>
-              <Descriptions.Item label={t('eml_col_status')}>
-                <Tag color={STATUS_COLOR[detail.message.status] ?? 'default'}>
-                  {statusLabel(detail.message.status)}
-                </Tag>
-              </Descriptions.Item>
-              <Descriptions.Item label={t('eml_col_created_at')}>
-                {new Date(detail.message.createdAt).toLocaleString()}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('eml_col_recipient')} span={2}>
-                {detail.message.toRecipients.join(', ')}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('eml_col_subject')} span={2}>
-                {detail.message.renderedSubject}
-              </Descriptions.Item>
-              {detail.message.lastError && (
-                <Descriptions.Item label={t('eml_col_last_error')} span={2}>
-                  <span className="text-red-600 text-xs">{detail.message.lastError}</span>
-                </Descriptions.Item>
-              )}
-            </Descriptions>
-
-            <iframe
-              title={t('eml_col_body')}
-              className="w-full rounded border border-slate-200 bg-white"
-              style={{ height: 420 }}
-              sandbox=""
-              srcDoc={detail.renderedBody}
-            />
-
-            {detail.attachments.length > 0 && (
-              <div>
-                <div className="text-xs text-gray-500 mb-1">{t('eml_col_attachments')}</div>
-                <Space size={4} wrap>
-                  {detail.attachments.map((a, i) => (
-                    <Button key={i} size="small" type="link" icon={<DownloadOutlined />} onClick={() => handleDownloadAttachment(i)}>
-                      {a.fileName} ({(a.sizeBytes / 1024).toFixed(1)} KB)
-                    </Button>
-                  ))}
-                </Space>
-              </div>
-            )}
-          </Space>
-        )}
+        {renderEmailDetail()}
       </Drawer>
     </>
   );

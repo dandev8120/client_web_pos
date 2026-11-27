@@ -32,7 +32,7 @@ export interface BackendOrderItemJsonb {
   discountPercentage?: number;
   promotionNote?: string;
   totalAmount?: number;
-  shiftName?: string;
+  shiftName?: string | null;
   transactionType?: string;
   transactionDateTime?: string;
   statusSap?: boolean;
@@ -185,7 +185,7 @@ export interface DataType {
   email?: string;
   employee: string; // Tên nhân viên
   employeeCode?: string; // Mã nhân viên
-  shiftName?: string; // Tên ca
+  shiftName?: string | null; // Tên ca
   total: number; // Thực thu
   cardPayment?: number; // Tiền thẻ
   quantity: number; // Lượng hàng

@@ -57,8 +57,8 @@ async function sha256Hex(input: string): Promise<string> {
     }
   } catch { /* môi trường không secure-context → tính tay */ }
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-  for (let i = 0; i < input.length; i++) {
-    const ch = (input[i].codePointAt(0) ?? 0);
+  for (const character of input.split('')) {
+    const ch = (character.codePointAt(0) ?? 0);
     h1 = Math.imul(h1 ^ ch, 2654435761);
     h2 = Math.imul(h2 ^ ch, 1597334677);
   }

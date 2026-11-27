@@ -1,7 +1,8 @@
+import { SmartTable, type SmartTableColumn } from '../SmartTable';
 import { copyToClipboard } from '../../utils/clipboard';
 import React, { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Button, Alert, Tabs, Select, Table, Upload, message as antMessage } from 'antd';
+import { Modal, Button, Alert, Tabs, Select, Upload, type TableProps } from 'antd';
 import {
   DownloadOutlined,
   UploadOutlined,
@@ -14,6 +15,30 @@ import {
 import { FunctionNodeDto, RoleResponseDto } from '../../dtos/AccessControlDto';
 import { accessControlService } from '../../services/accessControlService';
 import { message } from '../../services/toastMessage';
+
+function ImportRowsTab<T extends { key: string }>({ hint, rows, columns, onFile, onAdd, onConfirm }: Readonly<{
+  hint: string; rows: T[]; columns: TableProps<T>['columns'];
+  onFile: (file: File) => Promise<void>; onAdd: () => void; onConfirm: () => void;
+}>) {
+  const { t } = useTranslation();
+  return <div className="pt-2 space-y-3">
+    <Alert type="info" showIcon title={hint} className="text-xs" />
+    <div className="flex items-center gap-2 flex-wrap">
+      <Upload accept=".csv" showUploadList={false} beforeUpload={file => {
+        onFile(file as File).catch(error => message.error(error instanceof Error ? error.message : String(error)));
+        return false;
+      }}>
+        <Button size="small" icon={<UploadOutlined />}>{t('access_control_import_export_import_csv_button')}</Button>
+      </Upload>
+      <Button size="small" icon={<PlusOutlined />} onClick={onAdd}>{t('access_control_import_export_add_row_button')}</Button>
+      <Button size="small" type="primary" onClick={onConfirm} disabled={rows.length === 0}>
+        {t('access_control_import_export_confirm_import_button', { count: rows.length })}
+      </Button>
+    </div>
+    <SmartTable<T> rowKey="key" columns={columns as SmartTableColumn<T>[]} dataSource={rows} pagination={false} size="small"
+      scroll={{ x: 'max-content', y: 300 }} locale={{ emptyText: t('access_control_import_export_empty_text') }} />
+  </div>;
+}
 
 interface ImportExportModalProps {
   open: boolean;
@@ -169,7 +194,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
       if (!text) return;
       const lines = text.split(/\r?\n/).filter(l => l.trim());
       if (lines.length < 2) {
-        antMessage.warning(t('access_control_import_export_file_no_data'));
+        message.warning(t('access_control_import_export_file_no_data'));
         return;
       }
       const isUser = activeTab === 'users';
@@ -177,7 +202,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
       const codeIdx = isUser ? header.findIndex(h => h.toLowerCase().includes('user')) : header.findIndex(h => h.toLowerCase().includes('code'));
       const fnIdx = header.findIndex(h => h.toLowerCase().includes('function') || h.toLowerCase().includes('grant'));
       if (codeIdx === -1 || fnIdx === -1) {
-        antMessage.error(t('access_control_import_export_file_missing_columns'));
+        message.error(t('access_control_import_export_file_missing_columns'));
         return;
       }
       const rows: { code: string; name: string; functionCodes: string[] }[] = [];
@@ -196,24 +221,24 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
       }
       if (isUser) {
         setUserImportRows(userRowsParsed.map((r, i) => ({ ...r, key: `import-${i}` })));
-        antMessage.success(t('access_control_import_export_read_user_rows_success', { count: userRowsParsed.length }));
+        message.success(t('access_control_import_export_read_user_rows_success', { count: userRowsParsed.length }));
       } else {
         setImportRows(rows.map((r, i) => ({ ...r, key: `import-${i}` })));
-        antMessage.success(t('access_control_import_export_read_role_rows_success', { count: rows.length }));
+        message.success(t('access_control_import_export_read_role_rows_success', { count: rows.length }));
       }
   }, [activeTab]);
 
   const handleConfirmImport = useCallback(() => {
     if (activeTab === 'users') {
       if (userImportRows.length === 0) {
-        antMessage.warning(t('access_control_import_export_no_data_to_import'));
+        message.warning(t('access_control_import_export_no_data_to_import'));
         return;
       }
       onImportUsers(userImportRows);
       setUserImportRows([]);
     } else {
       if (importRows.length === 0) {
-        antMessage.warning(t('access_control_import_export_no_data_to_import'));
+        message.warning(t('access_control_import_export_no_data_to_import'));
         return;
       }
       onImportRoles(importRows);
@@ -381,92 +406,16 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
               key: 'roles',
               label: t('access_control_import_export_tab_roles'),
               children: (
-                <div className="pt-2 space-y-3">
-                  <Alert
-                    type="info"
-                    showIcon
-                    title={t('access_control_import_export_csv_format_roles')}
-                    className="text-xs"
-                  />
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Upload
-                      accept=".csv"
-                      showUploadList={false}
-                      beforeUpload={(file) => {
-                        handleFileImport(file as File).catch(error => antMessage.error(error instanceof Error ? error.message : String(error)));
-                        return false;
-                      }}
-                    >
-                      <Button size="small" icon={<UploadOutlined />}>{t('access_control_import_export_import_csv_button')}</Button>
-                    </Upload>
-                    <Button size="small" icon={<PlusOutlined />} onClick={handleAddRow}>
-                      {t('access_control_import_export_add_row_button')}
-                    </Button>
-                    <Button
-                      size="small"
-                      type="primary"
-                      onClick={handleConfirmImport}
-                      disabled={importRows.length === 0}
-                    >
-                      {t('access_control_import_export_confirm_import_button', { count: importRows.length })}
-                    </Button>
-                  </div>
-                  <Table<RoleRow>
-                    rowKey="key"
-                    columns={roleColumns}
-                    dataSource={importRows}
-                    pagination={false}
-                    size="small"
-                    scroll={{ x: 'max-content', y: 300 }}
-                    locale={{ emptyText: t('access_control_import_export_empty_text') }}
-                  />
-                </div>
+                <ImportRowsTab hint={t('access_control_import_export_csv_format_roles')} rows={importRows} columns={roleColumns}
+                  onFile={handleFileImport} onAdd={handleAddRow} onConfirm={handleConfirmImport} />
               ),
             },
             {
               key: 'users',
               label: t('access_control_import_export_tab_users'),
               children: (
-                <div className="pt-2 space-y-3">
-                  <Alert
-                    type="info"
-                    showIcon
-                    title={t('access_control_import_export_csv_format_users')}
-                    className="text-xs"
-                  />
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Upload
-                      accept=".csv"
-                      showUploadList={false}
-                      beforeUpload={(file) => {
-                        handleFileImport(file as File).catch(error => antMessage.error(error instanceof Error ? error.message : String(error)));
-                        return false;
-                      }}
-                    >
-                      <Button size="small" icon={<UploadOutlined />}>{t('access_control_import_export_import_csv_button')}</Button>
-                    </Upload>
-                    <Button size="small" icon={<PlusOutlined />} onClick={handleAddRow}>
-                      {t('access_control_import_export_add_row_button')}
-                    </Button>
-                    <Button
-                      size="small"
-                      type="primary"
-                      onClick={handleConfirmImport}
-                      disabled={userImportRows.length === 0}
-                    >
-                      {t('access_control_import_export_confirm_import_button', { count: userImportRows.length })}
-                    </Button>
-                  </div>
-                  <Table<UserRow>
-                    rowKey="key"
-                    columns={userColumns}
-                    dataSource={userImportRows}
-                    pagination={false}
-                    size="small"
-                    scroll={{ x: 'max-content', y: 300 }}
-                    locale={{ emptyText: t('access_control_import_export_empty_text') }}
-                  />
-                </div>
+                <ImportRowsTab hint={t('access_control_import_export_csv_format_users')} rows={userImportRows} columns={userColumns}
+                  onFile={handleFileImport} onAdd={handleAddRow} onConfirm={handleConfirmImport} />
               ),
             },
           ]}

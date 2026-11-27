@@ -41,6 +41,7 @@ const companyLogo = (metadata as any)?.logoCompany || '/images/bitis_logo.png';
 const vatLogoUrl = (metadata as any)?.logoUrlVAT || '/images/logo.ico';
 
 type InnerLang = 'vi' | 'en';
+const PORTAL_LOCALES: Partial<Record<InnerLang, typeof enUS>> = { en: enUS };
 
 type LinkState =
   | { phase: 'checking' }
@@ -129,23 +130,40 @@ export const VatInvoicePortalPage: React.FC = () => {
   );
 };
 
+function resolvePortalLanguage(queryLanguage: string | null, touched: boolean): InnerLang {
+  if (queryLanguage === 'en') {
+    return 'en';
+  } else if (queryLanguage === 'vi') {
+    return 'vi';
+  } else if (touched) {
+    return 'vi';
+  } else if (vatInvoicePortalI18n.language === 'en') {
+    return 'en';
+  } else {
+    return 'vi';
+  }
+}
+
+function resolvePortalTypes(state: LinkState, invoiceType: string) {
+  const enabledTypes = state.phase === 'form' ? (state.formConfig.types || []).filter((t) => t.enabled) : [];
+  const active =
+    state.phase === 'form'
+      ? (state.formConfig.types.find((t) => t.type === invoiceType && t.enabled) ??
+        enabledTypes[0] ??
+        state.formConfig.types[0])
+      : undefined;
+  return {
+    enabledTypes,
+    active
+  };
+}
+
 const VatInvoicePortalPageInner: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { t } = useTranslation();
   const langTouchedRef = useRef(false);
   const qpLang = searchParams.get('lang');
-  let lang: InnerLang;
-  if (qpLang === 'en') {
-    lang = 'en';
-  } else if (qpLang === 'vi') {
-    lang = 'vi';
-  } else if (langTouchedRef.current) {
-    lang = 'vi';
-  } else if (vatInvoicePortalI18n.language === 'en') {
-    lang = 'en';
-  } else {
-    lang = 'vi';
-  }
+  const lang = resolvePortalLanguage(qpLang, langTouchedRef.current);
   useEffect(() => {
     setVatInvoicePortalLanguage(lang);
   }, [lang]);
@@ -243,14 +261,8 @@ const VatInvoicePortalPageInner: React.FC = () => {
   }, [linkParams]);
 
   // Danh sách loại đang bật (theo sortOrder) + loại đang chọn (fallback loại đầu nếu cấu hình đổi giữa chừng).
-  const enabledTypes = state.phase === 'form'
-    ? (state.formConfig.types || []).filter(t => t.enabled)
-    : [];
-  const active = state.phase === 'form'
-    ? (state.formConfig.types.find(t => t.type === invoiceType && t.enabled)
-      ?? enabledTypes[0]
-      ?? state.formConfig.types[0])
-    : undefined;
+  const { enabledTypes, active } = resolvePortalTypes(state, invoiceType);
+
   const showTypeSwitch = enabledTypes.length > 1;
   const typeTabLabel = (t: { title: string; titleEn?: string }) =>
     lang === 'en' ? (t.titleEn || t.title) : t.title;
@@ -437,7 +449,7 @@ const VatInvoicePortalPageInner: React.FC = () => {
   };
 
   return (
-    <ConfigProvider locale={lang === 'en' ? enUS : undefined}>
+    <ConfigProvider locale={PORTAL_LOCALES[lang]}>
       <div className="min-h-screen bg-slate-50 flex flex-col">
         <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
           <div className="max-w-2xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2">

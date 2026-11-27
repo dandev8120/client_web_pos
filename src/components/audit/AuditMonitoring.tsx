@@ -1,9 +1,10 @@
+import { SmartTable } from '../SmartTable';
 import { parsePrometheus, type Metric } from '../../utils/prometheus';
 import { scalarText } from '../../utils/text';
 import type { ApiResponse } from '../../api/response';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, Col, Collapse, Descriptions, Empty, Row, Segmented, Select, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
-import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Col, Collapse, Descriptions, Empty, Row, Segmented, Select, Space, Spin, Statistic, Tag, Typography } from 'antd';
+import { DownloadOutlined, ReloadOutlined, UpOutlined, DownOutlined } from '@ant-design/icons';
 import Highcharts from 'highcharts/es-modules/masters/highcharts.src.js';
 import { HighchartsReact } from 'highcharts-react-official';
 import 'highcharts/es-modules/masters/modules/treemap.src.js';
@@ -15,6 +16,37 @@ import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { healthEndpoints, HealthCheckResult } from '../../api/endpoints';
 
+function renderExpandIcon({ isActive }: { isActive?: boolean }) {
+  return isActive ? <UpOutlined /> : <DownOutlined />;
+}
+
+function renderHealthDetails(row: { exception?: string | null; data?: unknown }) {
+  return <Descriptions
+                  size="small"
+                  column={1}
+                  items={[
+                    {
+                      key: 'exception',
+                      label: 'Exception',
+                      children: row.exception || '—'
+                    },
+                    {
+                      key: 'data',
+                      label: 'Data',
+                      children: <pre className="m-0 whitespace-pre-wrap">{JSON.stringify(row.data ?? {}, null, 2)}</pre>
+                    }
+                  ]}
+                />;
+}
+
+function renderExceptionDetails(scope: string, row: { description?: string }) {
+  return <Descriptions size="small" column={1} items={[
+    { key: 'meaning', label: 'Diễn giải', children: row.description },
+    { key: 'source', label: 'Dữ liệu', children: scope },
+    { key: 'detail', label: 'Chi tiết từng lỗi', children: 'Xem tên sự kiện và chi tiết tại tab Nhật ký ứng dụng.' },
+  ]} />;
+}
+
 const HEALTH_STATUS_COLORS = new Map<unknown, '#22c55e' | '#f59e0b'>([
   ['healthy', '#22c55e'],
   ['degraded', '#f59e0b']
@@ -25,6 +57,10 @@ const { Text, Paragraph } = Typography;
 type HealthScope = 'all' | 'live' | 'ready';
 type RefreshSeconds = 10 | 15 | 30 | 60;
 type Snapshot = { at: number; metrics: Metric[] };
+
+function sampleIntervalSeconds(previous: Snapshot | undefined, latest: Snapshot | undefined): number {
+  return previous && latest ? (latest.at - previous.at) / 1000 : 0;
+}
 
 const statusColor = (status?: string) => ({ healthy: 'green', degraded: 'orange', unhealthy: 'red' }[status?.toLowerCase() ?? ''] ?? 'default');
 
@@ -122,7 +158,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
   const cpuCount = Math.max(1, total(allMetrics, 'dotnet_process_cpu_count'));
   const cpuTime = total(allMetrics, 'dotnet_process_cpu_time_seconds_total');
   const prevCpuTime = total(previous?.metrics ?? [], 'dotnet_process_cpu_time_seconds_total');
-  const elapsedSeconds = previous && latest ? (latest.at - previous.at) / 1000 : 0;
+  const elapsedSeconds = sampleIntervalSeconds(previous, latest);
   const cpuPercent = elapsedSeconds > 0 ? Math.max(0, Math.min(100, ((cpuTime - prevCpuTime) / elapsedSeconds / cpuCount) * 100)) : 0;
   const requestCounts = allMetrics.filter(metric => metric.name === 'http_server_request_duration_seconds_count');
   const requestTotal = requestCounts.reduce((sum, metric) => sum + metric.value, 0);
@@ -131,7 +167,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
   const activeRequests = total(allMetrics, 'http_server_active_requests');
   const exceptionTotal = total(allMetrics, 'dotnet_exceptions_total');
   const allocatedBytes = total(allMetrics, 'dotnet_gc_heap_total_allocated_bytes_total');
-  
+
   const queuedRequests = total(allMetrics, 'kestrel_queued_requests');
   const activeConnections = total(allMetrics, 'kestrel_active_connections');
   const rateLimited = total(allMetrics, 'aspnetcore_rate_limiting_requests_total');
@@ -290,9 +326,19 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
   const exportMonitoring = () => {
     const headers = ['RecordType', 'Timestamp', 'Name', 'Value', 'Unit', 'Status', 'Details', 'Labels'];
     const rows: unknown[][] = [];
-    snapshots.forEach(snapshot => snapshot.metrics.forEach(metric => rows.push([
+    const metricUnit = (name: string) => {
+      if (name.includes('bytes')) {
+        return 'bytes';
+      }
+      if (name.includes('seconds')) {
+        return 'seconds';
+      }
+      return 'count';
+    };
+
+  snapshots.forEach(snapshot => snapshot.metrics.forEach(metric => rows.push([
       'MetricSample', dayjs(snapshot.at).toISOString(), metric.name, metric.value,
-      metric.name.includes('bytes') ? 'bytes' : metric.name.includes('seconds') ? 'seconds' : 'count', '', '', metric.labels,
+      metricUnit(metric.name), '', '', metric.labels,
     ])));
     entries.forEach(entry => rows.push([
       'Dependency', health?.checkedAt || '', entry.name, durationMs(entry.duration), 'ms', entry.status || 'unknown', entry.description || entry.exception || '', entry.data || {},
@@ -317,6 +363,123 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
     URL.revokeObjectURL(url);
   };
 
+  const renderHealthEntries = () => {
+    if (entries.length) {
+      return (
+        <>
+          <div className="mb-3 flex flex-wrap gap-2">
+            {entries.map((entry) => (
+              <Tag key={entry.key} color={statusColor(entry.status)}>
+                {entry.name}: {entry.status}
+              </Tag>
+            ))}
+          </div>
+          <div className="mb-1 grid grid-cols-2 gap-3">
+            <div className="rounded-xl bg-emerald-50 p-3">
+              <Text type="secondary">Ready services</Text>
+              <div className="text-xl font-semibold text-emerald-700">
+                {healthyCount} / {entries.length}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3">
+              <Text type="secondary">Total check time</Text>
+              <div className="text-xl font-semibold text-slate-700">{health?.totalDuration || '—'}</div>
+            </div>
+          </div>
+          <HighchartsReact highcharts={Highcharts} options={healthOptions} />
+          <SmartTable
+            allowBatchExport={false}
+            responsiveExpanded={false}
+            size="small"
+            pagination={false}
+            rowKey="key"
+            dataSource={entries}
+            columns={[
+              {
+                title: 'Dependency',
+                dataIndex: 'name'
+              },
+              {
+                title: 'Status',
+                dataIndex: 'status',
+                render: (value: string) => <Tag color={statusColor(value)}>{value || 'Unknown'}</Tag>
+              },
+              {
+                title: 'Duration',
+                dataIndex: 'duration'
+              },
+              {
+                title: 'Details',
+                dataIndex: 'description',
+                render: (value: string, row: any) => value || row.exception || '—'
+              }
+            ]}
+            expandable={{
+              expandedRowRender: renderHealthDetails
+            }}
+          />
+        </>
+      );
+    }
+    if (health) {
+      return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No checks for this scope." />;
+    }
+    return <Spin />;
+  };
+
+  const latencyClass = (latency: number) => {
+    if (latency > 1000) {
+      return 'red';
+    }
+    if (latency > 500) {
+      return 'orange';
+    }
+    return 'green';
+  };
+
+  const renderRuntimeStatistics = () => (
+    <Card size="small" className="rounded-xl border-0 shadow-sm">
+      <Row gutter={[12, 8]}>
+        <Col xs={12} sm={8} lg={4}>
+          <Statistic
+            title="Health"
+            value={health?.status || '—'}
+            styles={{
+              content: {
+                color: health?.status?.toLowerCase() === 'healthy' ? '#16a34a' : '#dc2626',
+                fontSize: 19
+              }
+            }}
+            suffix={health ? `${healthyCount}/${entries.length}` : ''}
+          />
+        </Col>
+        <Col xs={12} sm={8} lg={4}>
+          <Statistic title="CPU" value={cpuPercent} precision={1} suffix="%" />
+        </Col>
+        <Col xs={12} sm={8} lg={4}>
+          <Statistic title="RAM" value={memoryBytes / 1024 / 1024} precision={0} suffix="MB" />
+        </Col>
+        <Col xs={12} sm={8} lg={4}>
+          <Statistic title={`Requests/${refreshSeconds}s`} value={previous ? requestDelta : '—'} />
+        </Col>
+        <Col xs={12} sm={8} lg={4}>
+          <Statistic title="P95 latency" value={p95LatencyMs} precision={0} suffix="ms" />
+        </Col>
+        <Col xs={12} sm={8} lg={4}>
+          <Statistic title="Active requests" value={activeRequests} />
+        </Col>
+      </Row>
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t pt-2 text-xs text-slate-500">
+        <span>Exceptions {exceptionTotal}</span>
+        <span>Queued {queuedRequests}</span>
+        <span>Connections {activeConnections}</span>
+        <span>GC {allocatedBytes ? `${(allocatedBytes / 1024 / 1024).toFixed(0)} MB` : '—'}</span>
+        <span>Auth failures {failedAuth}</span>
+        <span>Rate limit {rateLimited}</span>
+      </div>
+    </Card>
+  );
+
   return (
     <div className="space-y-4">
       <Card size="small">
@@ -333,17 +496,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
 
       {error && <Alert type="error" showIcon title={error} />}
 
-      <Card size="small" className="rounded-xl border-0 shadow-sm">
-        <Row gutter={[12, 8]}>
-          <Col xs={12} sm={8} lg={4}><Statistic title="Health" value={health?.status || '—'} styles={{ content: { color: health?.status?.toLowerCase() === 'healthy' ? '#16a34a' : '#dc2626', fontSize: 19 } }} suffix={health ? `${healthyCount}/${entries.length}` : ''} /></Col>
-          <Col xs={12} sm={8} lg={4}><Statistic title="CPU" value={cpuPercent} precision={1} suffix="%" /></Col>
-          <Col xs={12} sm={8} lg={4}><Statistic title="RAM" value={memoryBytes / 1024 / 1024} precision={0} suffix="MB" /></Col>
-          <Col xs={12} sm={8} lg={4}><Statistic title={`Requests/${refreshSeconds}s`} value={previous ? requestDelta : '—'} /></Col>
-          <Col xs={12} sm={8} lg={4}><Statistic title="P95 latency" value={p95LatencyMs} precision={0} suffix="ms" /></Col>
-          <Col xs={12} sm={8} lg={4}><Statistic title="Active requests" value={activeRequests} /></Col>
-        </Row>
-        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t pt-2 text-xs text-slate-500"><span>Exceptions {exceptionTotal}</span><span>Queued {queuedRequests}</span><span>Connections {activeConnections}</span><span>GC {allocatedBytes ? `${(allocatedBytes / 1024 / 1024).toFixed(0)} MB` : '—'}</span><span>Auth failures {failedAuth}</span><span>Rate limit {rateLimited}</span></div>
-      </Card>
+      {renderRuntimeStatistics()}
 
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={12}>
@@ -353,7 +506,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
           </Card>
         </Col>
         <Col xs={24} xl={12}>
-          <Card className="h-full overflow-hidden rounded-2xl border-0 shadow-sm" title={<span className="font-semibold">{t('monitor_requests_title')}</span>} extra={<Tag color={p95LatencyMs > 1000 ? 'red' : p95LatencyMs > 500 ? 'orange' : 'green'}>P95 {p95LatencyMs ? `${p95LatencyMs} ms` : '—'}</Tag>}>
+          <Card className="h-full overflow-hidden rounded-2xl border-0 shadow-sm" title={<span className="font-semibold">{t('monitor_requests_title')}</span>} extra={<Tag color={latencyClass(p95LatencyMs)}>P95 {p95LatencyMs ? `${p95LatencyMs} ms` : '—'}</Tag>}>
             <div className="mb-1 grid grid-cols-3 gap-3"><div className="rounded-xl bg-cyan-50 p-3"><Text type="secondary">Requests / {refreshSeconds}s</Text><div className="text-xl font-semibold text-cyan-700">{previous ? requestDelta : '—'}</div></div><div className="rounded-xl bg-sky-50 p-3"><Text type="secondary">In progress</Text><div className="text-xl font-semibold text-sky-700">{activeRequests}</div></div><div className="rounded-xl bg-orange-50 p-3"><Text type="secondary">Average</Text><div className="text-xl font-semibold text-orange-700">{avgLatencyMs.toFixed(0)} ms</div></div></div>
             {snapshots.length ? <HighchartsReact highcharts={Highcharts} options={requestOptions} /> : <Spin />}
           </Card>
@@ -364,30 +517,17 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
         <Col xs={24} xl={12}>
           <Card className="h-full rounded-2xl border-0 shadow-sm" title="Connected services" extra={<Space><Tag color={statusColor(health?.status)}>{health?.status || 'Unknown'}</Tag>{health?.totalDuration && <Text type="secondary">Total {health.totalDuration}</Text>}</Space>}>
             {health?.checkedAt && <Paragraph type="secondary" className="mb-2">Checked {dayjs(health.checkedAt).format('DD/MM/YYYY HH:mm:ss')}</Paragraph>}
-            {entries.length ? <>
-              <div className="mb-3 flex flex-wrap gap-2">{entries.map(entry => <Tag key={entry.key} color={statusColor(entry.status)}>{entry.name}: {entry.status}</Tag>)}</div>
-              <div className="mb-1 grid grid-cols-2 gap-3"><div className="rounded-xl bg-emerald-50 p-3"><Text type="secondary">Ready services</Text><div className="text-xl font-semibold text-emerald-700">{healthyCount} / {entries.length}</div></div><div className="rounded-xl bg-slate-50 p-3"><Text type="secondary">Total check time</Text><div className="text-xl font-semibold text-slate-700">{health?.totalDuration || '—'}</div></div></div>
-              <HighchartsReact highcharts={Highcharts} options={healthOptions} />
-              <Table size="small" pagination={false} rowKey="key" dataSource={entries} columns={[
-                { title: 'Dependency', dataIndex: 'name' },
-                { title: 'Status', dataIndex: 'status', render: (value: string) => <Tag color={statusColor(value)}>{value || 'Unknown'}</Tag> },
-                { title: 'Duration', dataIndex: 'duration' },
-                { title: 'Details', dataIndex: 'description', render: (value: string, row: any) => value || row.exception || '—' },
-              ]} expandable={{ expandedRowRender: row => <Descriptions size="small" column={1} items={[
-                { key: 'exception', label: 'Exception', children: row.exception || '—' },
-                { key: 'data', label: 'Data', children: <pre className="m-0 whitespace-pre-wrap">{JSON.stringify(row.data ?? {}, null, 2)}</pre> },
-              ]} /> }} />
-            </> : health ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No checks for this scope." /> : <Spin />}
+            {renderHealthEntries()}
           </Card>
         </Col>
         <Col xs={24} xl={12}><Card className="h-full rounded-2xl border-0 shadow-sm" title="Errors & connection interruptions">
           <div className="mb-3 grid grid-cols-2 gap-3"><div className="rounded-xl bg-rose-50 p-3"><Text type="secondary">Application exceptions</Text><div className="text-xl font-semibold text-rose-700">{exceptionTotal}</div></div><div className="rounded-xl bg-amber-50 p-3"><Text type="secondary">TLS handshakes interrupted</Text><div className="text-xl font-semibold text-amber-700">{tlsFailures}</div></div></div>
-          {exceptionRows.length ? <Table size="small" pagination={false} rowKey="key" dataSource={exceptionRows} columns={[
+          {exceptionRows.length ? <SmartTable allowBatchExport={false} responsiveExpanded={false} size="small" pagination={false} rowKey="key" dataSource={exceptionRows} columns={[
             { title: 'Exception', dataIndex: 'type', render: (value: string) => value.split('.').at(-1) },
             { title: 'Tổng', dataIndex: 'count', width: 100, sorter: (a, b) => a.count - b.count, defaultSortOrder: 'descend' },
             { title: `Mới · ${refreshSeconds}s`, dataIndex: 'recent', width: 120, render: (value: number) => <Tag color={value ? 'red' : 'green'}>{value}</Tag> },
-          ]} expandable={{ expandedRowRender: row => <Descriptions size="small" column={1} items={[{ key: 'meaning', label: 'Diễn giải', children: row.description }, { key: 'source', label: 'Dữ liệu', children: t('monitor_count_scope') }, { key: 'detail', label: 'Chi tiết từng lỗi', children: 'Không có trong /metrics. Cần structured exception logging + API tra cứu log để xem message, stack trace và traceId.' }]} /> }} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có exception metrics." />}
-          {tlsFailureRows.length > 0 && <><div className="mb-2 flex items-center gap-2"><Tag color="gold">{tlsFailures} lần</Tag><Text type="secondary">TLS handshake bị hủy</Text></div><Table size="small" pagination={false} rowKey="key" dataSource={tlsFailureRows} columns={[
+          ]} expandable={{ expandedRowRender: renderExceptionDetails.bind(null, t('monitor_count_scope')) }} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có exception metrics." />}
+          {tlsFailureRows.length > 0 && <><div className="mb-2 flex items-center gap-2"><Tag color="gold">{tlsFailures} lần</Tag><Text type="secondary">TLS handshake bị hủy</Text></div><SmartTable allowBatchExport={false} responsiveExpanded={false} size="small" pagination={false} rowKey="key" dataSource={tlsFailureRows} columns={[
             { title: 'Máy chủ', dataIndex: 'endpoint' }, { title: 'Kết nối', dataIndex: 'network' }, { title: 'Lỗi', dataIndex: 'error', render: (value: string) => value === 'OperationCanceledException' ? 'Client ngắt kết nối' : value }, { title: 'Số lần', dataIndex: 'count', width: 75 },
           ]} /></>}
           <Text type="secondary" className="mt-3 block">Bộ nhớ hiện dùng: {mb(memoryBytes)} · dữ liệu giữ 5 phút. {t('monitor_error_scope')}</Text>
@@ -423,7 +563,7 @@ const AuditMonitoring: React.FC<{ active?: boolean }> = ({ active = true }) => {
         </Col>
       </Row>
 
-      <Collapse items={[{ key: 'raw', label: 'Dữ liệu kỹ thuật (Prometheus) · chỉ dành cho kiểm tra sâu', children: <><Paragraph type="secondary">Metric tên lạ là mã nội bộ phục vụ giám sát. Ví dụ TLS handshake bị hủy nghĩa là kết nối HTTPS chưa hoàn tất; thường do client đóng kết nối sớm.</Paragraph><pre className="max-h-[50vh] overflow-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-100">{latest?.metrics.map(metric => `${metric.name}{${Object.entries(metric.labels).map(([key, value]) => "".concat(key, "=\"").concat(value, "\"")).join(',')}} ${metric.value}`).join('\n') || 'Chưa có dữ liệu metrics.'}</pre></> }]} />
+      <Collapse expandIconPlacement="end" expandIcon={renderExpandIcon} items={[{ key: 'raw', label: 'Dữ liệu kỹ thuật (Prometheus) · chỉ dành cho kiểm tra sâu', children: <><Paragraph type="secondary">Metric tên lạ là mã nội bộ phục vụ giám sát. Ví dụ TLS handshake bị hủy nghĩa là kết nối HTTPS chưa hoàn tất; thường do client đóng kết nối sớm.</Paragraph><pre className="max-h-[50vh] overflow-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-100">{latest?.metrics.map(metric => `${metric.name}{${Object.entries(metric.labels).map(([key, value]) => "".concat(key, "=\"").concat(value, "\"")).join(',')}} ${metric.value}`).join('\n') || 'Chưa có dữ liệu metrics.'}</pre></> }]} />
     </div>
   );
 };

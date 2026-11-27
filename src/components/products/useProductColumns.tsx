@@ -1,3 +1,4 @@
+import '../salesTableCells.css';
 import {
 CopyOutlined,
 DeleteOutlined,
@@ -8,10 +9,10 @@ QrcodeOutlined,
 SyncOutlined
 } from '@ant-design/icons';
 import { App,Button,Dropdown,MenuProps } from 'antd';
-import React,{ useState } from 'react';
+import React,{ useRef,useState } from 'react';
 import {
 SALES_PRODUCTS_DELETE,
-SALES_PRODUCTS_DETAIL,SALES_PRODUCTS_SYNC_SAP,
+SALES_PRODUCTS_DETAIL,SALES_PRODUCTS_SAP_SYNC,
 SALES_PRODUCTS_TABLE_COPY,SALES_PRODUCTS_TABLE_EXPORT,
 } from '../../constants/accessControl';
 import { StockItemDto } from '../../dtos/ProductDto';
@@ -26,6 +27,7 @@ export interface UseProductColumnsProps {
   productsUiAccess: Record<string, boolean>;
   openDetail: (record: StockItemDto) => void;
   handleExportRowCsv: (record: StockItemDto) => void;
+  handleSyncSap: (record: StockItemDto) => Promise<void>;
   setItems: React.Dispatch<React.SetStateAction<StockItemDto[]>>;
   setTotalCount: React.Dispatch<React.SetStateAction<number>>;
   modal: ReturnType<typeof App.useApp>['modal'];
@@ -37,6 +39,7 @@ interface ProductActionCellProps {
   productsUiAccess: Record<string, boolean>;
   openDetail: (record: StockItemDto) => void;
   handleExportRowCsv: (record: StockItemDto) => void;
+  handleSyncSap: (record: StockItemDto) => Promise<void>;
   setItems: React.Dispatch<React.SetStateAction<StockItemDto[]>>;
   setTotalCount: React.Dispatch<React.SetStateAction<number>>;
   modal: ReturnType<typeof App.useApp>['modal'];
@@ -48,19 +51,30 @@ const ProductActionCell: React.FC<ProductActionCellProps> = React.memo(({
   productsUiAccess,
   openDetail,
   handleExportRowCsv,
+  handleSyncSap,
   setItems,
   setTotalCount,
   modal,
   i18n,
 }) => {
   const [open, setOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const syncInFlight = useRef(false);
 
-  const handleMenuClick = ({ key }: { key: string }) => {
+  const handleMenuClick = async ({ key }: { key: string }) => {
     setOpen(false);
     if (key === 'view') {
       openDetail(record);
     } else if (key === 'sync_sap') {
-      message.success(i18n.t('sp_sync_sent', { id: record.maHH }));
+      if (syncInFlight.current) return;
+      syncInFlight.current = true;
+      setSyncing(true);
+      try {
+        await handleSyncSap(record);
+      } finally {
+        syncInFlight.current = false;
+        setSyncing(false);
+      }
     } else if (key === 'copy_row') {
       void copyToClipboard(JSON.stringify(record, null, 2), i18n.t('sp_row_copied', { id: record.maHH }));
     } else if (key === 'export_excel') {
@@ -86,6 +100,8 @@ const ProductActionCell: React.FC<ProductActionCellProps> = React.memo(({
       <Button
         type="text"
         shape="circle"
+        loading={syncing}
+        disabled={syncing}
         icon={<MoreOutlined className="text-slate-600" />}
         onClick={(e) => {
           e.stopPropagation();
@@ -97,7 +113,7 @@ const ProductActionCell: React.FC<ProductActionCellProps> = React.memo(({
 
   const menuItems: MenuProps['items'] = [
     productsUiAccess[SALES_PRODUCTS_DETAIL] && { key: 'view', label: getFunctionTitleByCode(SALES_PRODUCTS_DETAIL, i18n.t('otm_menu_view'), i18n.language), icon: <EyeOutlined className="text-blue-600" /> },
-    productsUiAccess[SALES_PRODUCTS_SYNC_SAP] && { key: 'sync_sap', label: getFunctionTitleByCode(SALES_PRODUCTS_SYNC_SAP, i18n.t('otm_menu_sync_sap'), i18n.language), icon: <SyncOutlined className="text-emerald-600" /> },
+    productsUiAccess[SALES_PRODUCTS_SAP_SYNC] && { key: 'sync_sap', label: getFunctionTitleByCode(SALES_PRODUCTS_SAP_SYNC, i18n.t('otm_menu_sync_sap'), i18n.language), icon: <SyncOutlined className="text-emerald-600" /> },
     productsUiAccess[SALES_PRODUCTS_TABLE_COPY] && { key: 'copy_row', label: getFunctionTitleByCode(SALES_PRODUCTS_TABLE_COPY, i18n.t('otm_menu_copy'), i18n.language), icon: <CopyOutlined className="text-emerald-600" /> },
     productsUiAccess[SALES_PRODUCTS_TABLE_EXPORT] && { key: 'export_excel', label: getFunctionTitleByCode(SALES_PRODUCTS_TABLE_EXPORT, i18n.t('sp_menu_export'), i18n.language), icon: <FileExcelOutlined className="text-emerald-700" /> },
     { type: 'divider' },
@@ -121,7 +137,7 @@ const ProductActionCell: React.FC<ProductActionCellProps> = React.memo(({
 });
 
 export const useProductColumns = ({
-  productsUiAccess, openDetail, handleExportRowCsv,
+  productsUiAccess, openDetail, handleExportRowCsv, handleSyncSap,
   setItems, setTotalCount, modal, i18n
 }: UseProductColumnsProps) => {
   return [
@@ -135,7 +151,7 @@ export const useProductColumns = ({
       searchFields: ['maSite'],
       searchText: (record: StockItemDto) => [record.maKho || '—', '/', record.maSite || '—'],
       render: (text: string, record: StockItemDto) => (
-        <span className="font-mono font-bold text-xs text-slate-800 whitespace-nowrap">{text || '—'}/{record.maSite || '—'}</span>
+        <span className="whitespace-nowrap sales-cell-primary">{text || '—'}/{record.maSite || '—'}</span>
       )
     },
     {
@@ -153,14 +169,14 @@ export const useProductColumns = ({
           <div className="flex items-center justify-center gap-1">
             <button type="button"   
               onClick={(e) => { e.preventDefault(); openDetail(record); }}
-              className="native-action-inline font-mono font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer block truncate"
+              className="native-action-inline text-blue-600 hover:text-blue-800 hover:underline cursor-pointer block truncate sales-cell-link"
             >
               {text}
             </button>
             {productsUiAccess[SALES_PRODUCTS_TABLE_COPY] && (
               <CopyOutlined
                 title={i18n.t('sp_copy_sku_tip')}
-                className="cursor-pointer text-slate-400 hover:text-blue-600 text-[10px] shrink-0"
+                className="cursor-pointer hover:text-blue-600 shrink-0 sales-cell-secondary"
                 onClick={(e) => {
                   e.stopPropagation();
                   void copyToClipboard(record.maHH, i18n.t('sp_copied_sku', { code: record.maHH }));
@@ -168,13 +184,13 @@ export const useProductColumns = ({
               />
             )}
           </div>
-          <div className="flex items-center justify-center gap-1 text-[11px] font-mono text-slate-500">
+          <div className="flex items-center justify-center gap-1 sales-cell-secondary">
             <QrcodeOutlined className="text-slate-400" />
             <span className="truncate">{record.maBC}</span>
             {productsUiAccess[SALES_PRODUCTS_TABLE_COPY] && (
               <CopyOutlined
                 title={i18n.t('sp_copy_bc_tip')}
-                className="cursor-pointer text-slate-400 hover:text-blue-600 text-[10px]"
+                className="cursor-pointer hover:text-blue-600 sales-cell-secondary"
                 onClick={(e) => {
                   e.stopPropagation();
                   void copyToClipboard(record.maBC, i18n.t('sp_copied_bc', { code: record.maBC }));
@@ -196,8 +212,8 @@ export const useProductColumns = ({
       searchText: (record: StockItemDto) => [record.tenHH, record.tenNhom || record.maNhom, ' • ', i18n.t('sp_uom_short'), ' ', record.tenDVT || record.dvt],
       render: (text: string, record: StockItemDto) => (
         <div className="overflow-hidden py-1 text-center">
-          <div className="font-semibold text-xs text-slate-800 truncate" title={text}>{text}</div>
-          <div className="text-[11px] text-slate-500 truncate mt-0.5">
+          <div className="truncate sales-cell-primary" title={text}>{text}</div>
+          <div className="truncate mt-0.5 sales-cell-secondary">
             {record.tenNhom || record.maNhom} • {i18n.t('sp_uom_short')} <strong className="text-slate-700">{record.tenDVT || record.dvt}</strong>
           </div>
         </div>
@@ -211,7 +227,7 @@ export const useProductColumns = ({
       align: 'center' as const,
       sorter: (a: StockItemDto, b: StockItemDto) => (a.luongSap ?? 0) - (b.luongSap ?? 0),
       render: (val: number | null, record: StockItemDto) => (
-        <span className="font-mono font-bold text-xs text-violet-700">{`${fmtQty(val ?? 0)} ${record.tenDVT}`}</span>
+        <span className="sales-cell-primary">{`${fmtQty(val ?? 0)} ${record.tenDVT}`}</span>
       )
     },
     {
@@ -222,7 +238,7 @@ export const useProductColumns = ({
       align: 'center' as const,
       sorter: (a: StockItemDto, b: StockItemDto) => a.donGia - b.donGia,
       render: (val: number) => (
-        <span className="font-bold text-blue-600 text-xs font-mono">{fmtMoney(val)}</span>
+        <span className="sales-cell-primary">{fmtMoney(val)}</span>
       )
     },
     {
@@ -237,6 +253,7 @@ export const useProductColumns = ({
           productsUiAccess={productsUiAccess}
           openDetail={openDetail}
           handleExportRowCsv={handleExportRowCsv}
+          handleSyncSap={handleSyncSap}
           setItems={setItems}
           setTotalCount={setTotalCount}
           modal={modal}

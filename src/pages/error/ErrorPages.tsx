@@ -128,7 +128,7 @@ export const Error403: React.FC<{ recovery?: ForbiddenRecovery; userRoles?: stri
     const pathname = new URL(returnUrl, 'https://portal.invalid').pathname;
     if (accessControlService.resolveRouteAccess(pathname, userRoles) !== 'allowed') return;
     recovery.attemptedUrls.add(returnUrl);
-    navigate(returnUrl, { replace: true });
+    void navigate(returnUrl, { replace: true });
   }, [recovery, returnUrl, userRoles, navigate]);
 
   return (

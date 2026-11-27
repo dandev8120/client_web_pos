@@ -1,5 +1,5 @@
 import { createClientId } from './clientId';
-import { auditPayload } from './auditPayload';
+import { auditPayload, auditHeaders } from './auditPayload';
 /**
  * auditLogger — collector (main thread).
  *
@@ -13,9 +13,9 @@ import { auditPayload } from './auditPayload';
  * log API KHÔNG lặp lại chúng vì request/response đã chứa hết.
  *
  * Flow: append() -> IndexedDB (bền, full body); worker 5s đọc pending để gửi
- * bằng Bearer HTTP, kể cả log còn lại sau reload. pagehide -> beacon không ack.
+ * bằng Bearer HTTP, kể cả log còn lại sau reload; các tab dùng chung khóa gửi.
  *
- * KHÔNG mask nội dung; chỉ mask mật khẩu khi ghi log input.
+ * Credentials are masked; large/binary bodies remain bounded to keep audit usable.
  */
 import { auditService } from '../services/auditService';
 import {
@@ -71,21 +71,7 @@ const getAuthUser = (): AuditUser => {
     const oidcKey = Object.keys(localStorage).find(k => k.startsWith(STORAGE_KEY_PREFIXES.OIDC_USER));
     const oidc = oidcKey ? JSON.parse(localStorage.getItem(oidcKey) || '{}') : null;
     const profile = oidc?.profile || {};
-    let roles: any;
-    if (Array.isArray(profile.role)) {
-      roles = profile.role;
-    } else if (profile.roles) {
-      roles = [profile.roles];
-    } else {
-      roles = [];
-    }
-    return new AuditUser(
-      profile.sub || profile.id || profile.preferred_username || profile.username,
-      profile.name || profile.fullName || profile.preferred_username || profile.username,
-      profile.email || profile.email_address,
-      roles,
-      profile.sid || profile.session_id || oidc?.session_state,
-    );
+    return new AuditUser(profile.sub, profile.preferred_username);
   } catch {
     return new AuditUser();
   }
@@ -110,7 +96,6 @@ const buildMeta = (traceId?: string): AuditMeta => {
     window.location.href,
     window.location.origin,
     document.title,
-    getAuthUser().sessionId,
   );
 };
 
@@ -145,8 +130,8 @@ const captureAxiosEvent = (event: Event) => {
   logAction(`API_${method}${data.error ? '_ERROR' : ''}`, {
     element: `HTTP ${data.status || 'ERROR'}`,
     traceId: data.traceId,
-    request: new AuditRequest(method, url.toString(), url.pathname, AuditRawBody.from(request.body, request.json)),
-    response: new AuditResponse(data.status || 0, Math.max(0, Math.round(performance.now() - data.startedAt)), AuditRawBody.from(response.body, response.json), data.error),
+    request: new AuditRequest(method, url.toString(), data.requestBody == null ? null : AuditRawBody.from(request.body, request.json, request.truncated), auditHeaders(data.requestHeaders)),
+    response: new AuditResponse(data.status || 0, Math.max(0, Math.round(performance.now() - data.startedAt)), data.body == null ? null : AuditRawBody.from(response.body, response.json, response.truncated), data.error, auditHeaders(data.responseHeaders)),
   });
 };
 
@@ -190,6 +175,7 @@ export const initAuditLogger = () => {
     const link = target.closest('a');
     if (btn) {
       logAction('UI_CLICK', {
+
         element: 'Button',
         text: btn.innerText?.trim() || btn.getAttribute('aria-label') || btn.title || 'Icon Button',
       });
@@ -231,16 +217,9 @@ export const initAuditLogger = () => {
   const restoreReplaceState = patchHistory('replaceState');
   const handlePopState = () => logNavigate(lastPath, window.location.pathname);
 
-  // Đóng tab: gửi vội mọi log chưa push qua sendBeacon (handler đồng bộ, fire-and-forget).
-  const handlePagehide = () => {
-    if (document.visibilityState === 'hidden') return; // mobile Safari fire khi sang tab — để IDB giữ
-    void auditService.beaconPending();
-  };
-
   document.addEventListener('click', handleClick, true);
   document.addEventListener('change', handleChange, true);
   window.addEventListener('popstate', handlePopState);
-  window.addEventListener('pagehide', handlePagehide);
 
   // Detect DevTools by viewport only; devtools-detector's built-in checkers call
   // console.clear() (and inject `debugger`), which destroys local debugging.
@@ -274,7 +253,6 @@ export const initAuditLogger = () => {
     window.removeEventListener('pos:audit-http', captureAxiosEvent);
     document.removeEventListener('change', handleChange, true);
     window.removeEventListener('popstate', handlePopState);
-    window.removeEventListener('pagehide', handlePagehide);
     restorePushState();
     restoreReplaceState();
   };

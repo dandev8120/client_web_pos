@@ -24,7 +24,7 @@ import { useTranslation } from 'react-i18next';
 import PageContainer from '../components/PageContainer';
 import { errorPath } from './error/ErrorPages';
 import { SmartTable } from '../components/SmartTable';
-import { TablePageSizeControl } from '../components/TablePageSizeControl';
+import { TablePaginationSummary } from '../components/TablePageSizeControl';
 import type { TableProps } from 'antd';
 import { DataSectionSkeleton } from '../components/DataSectionSkeleton';
 import { getFunctionTitleByCode } from '../utils/accessControlPresets';
@@ -43,7 +43,7 @@ import {
   SALES_PRODUCTS_SEARCH_RESET, SALES_PRODUCTS_SEARCH_SUBMIT,
   SALES_PRODUCTS_LIST, SALES_PRODUCTS_DETAIL,
   SALES_PRODUCTS_TABLE_EXPORT, SALES_PRODUCTS_TABLE_COPY,
-  SALES_PRODUCTS_DELETE, SALES_PRODUCTS_SYNC_SAP,
+  SALES_PRODUCTS_DELETE, SALES_PRODUCTS_SAP_SYNC,
 } from '../constants/accessControl';
 
 const buildRowCsv = (record: StockItemDto) => [[
@@ -79,7 +79,7 @@ export const Products: React.FC = () => {
   const [form] = Form.useForm();
 
   const [isSearchOpen, setIsSearchOpen] = useState(true);
-  const [isStatsOpen, setIsStatsOpen] = useState(true);
+  const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [isTableOpen, setIsTableOpen] = useState(true);
   const [isAdvancedSearchOpen, setIsAdvancedSearchOpen] = useState(false);
 
@@ -87,6 +87,7 @@ export const Products: React.FC = () => {
   const [totalCount, setTotalCount] = useState(0);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const tableGeneration = useRef(0);
 
   // Detail drawer
   const detailRequestRef = useRef(0);
@@ -111,7 +112,7 @@ export const Products: React.FC = () => {
     SALES_PRODUCTS_SEARCH_RESET, SALES_PRODUCTS_SEARCH_SUBMIT,
     SALES_PRODUCTS_LIST, SALES_PRODUCTS_DETAIL,
     SALES_PRODUCTS_TABLE_EXPORT, SALES_PRODUCTS_TABLE_COPY,
-    SALES_PRODUCTS_DELETE, SALES_PRODUCTS_SYNC_SAP,
+    SALES_PRODUCTS_DELETE, SALES_PRODUCTS_SAP_SYNC,
   ]);
 
   // Derived search params
@@ -150,6 +151,7 @@ export const Products: React.FC = () => {
 
   // URL là Single Source of Truth → sync URL -> API (giống Orders)
   useEffect(() => {
+    tableGeneration.current++;
     const hasQuery = ['page', 'pageSize', 'q', 'maKho', 'maSites', 'maHH', 'maBC', 'maNhom', 'donGiaMin', 'donGiaMax', 'keyword', 'forceRefresh']
       .some(k => { const v = searchParams.get(k); return v !== null && v !== ''; });
     if (!hasQuery) {
@@ -205,11 +207,11 @@ export const Products: React.FC = () => {
         setTotalCount(0);
         setIsLoading(false);
       });
-    return () => { isMounted = false; };
+    return () => { isMounted = false; tableGeneration.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, currentSearchSignature, refreshTick]);
 
-  const tableStats = useMemo(() => StockMapper.calculateStats(items), [items]);
+  const tableStats = useMemo(() => isStatsOpen ? StockMapper.calculateStats(items) : null, [items, isStatsOpen]);
   const hiddenProductStatsCards = useMemo(() => [
     SALES_PRODUCTS_STATS_ITEMS, SALES_PRODUCTS_STATS_STOCK,
     SALES_PRODUCTS_STATS_VALUE, SALES_PRODUCTS_STATS_SAP,
@@ -288,47 +290,31 @@ export const Products: React.FC = () => {
     downloadCsv(buildRowCsv(record), `Stock_${record.maHH}_${record.maBC}.csv`, t('sp_csv_exported', { id: record.maHH }));
   }, [t]);
 
-  const handleBatchExportCsv = useCallback((keys: React.Key[]) => {
-    const keySet = new Set(keys.map(String));
-    const rows = items.filter(r => keySet.has(String(r.key)));
-    if (!rows.length) { message.warning(t('sp_no_rows')); return; }
-    const header = buildRowCsv(rows[0])[0];
-    const body = rows.flatMap(r => buildRowCsv(r).slice(1));
-    downloadCsv([header, ...body], `Stock_Batch_${rows.length}_rows.csv`, t('sp_batch_exported', { n: rows.length }));
-    setSelectedRowKeys([]);
-  }, [items, t]);
-
-  const handleBatchDelete = useCallback((keys: React.Key[]) => {
-    if (!productsUiAccess[SALES_PRODUCTS_DELETE]) {
-      message.error(t('sp_no_delete_perm'));
-      return;
+  const handleSyncSap = useCallback(async (record: StockItemDto) => {
+    const generation = tableGeneration.current;
+    try {
+      const refreshed = await productService.refreshStockRow(record);
+      if (generation !== tableGeneration.current) return;
+      setItems(previous => previous.map(row => row.key === record.key
+        && row.maSite === record.maSite && row.maKho === record.maKho
+        && row.maHH === record.maHH && row.maBC === record.maBC ? refreshed : row));
+      message.success(t('sp_sap_synced', { id: record.maHH }));
+    } catch (error) {
+      if (generation === tableGeneration.current)
+        message.error(error instanceof Error ? error.message : t('sp_sync_failed', { id: record.maHH }));
     }
-    if (!keys.length) return;
-    modal.confirm({
-      title: t('sp_delete_multi_title', { n: keys.length }),
-      content: t('sp_delete_multi_content'),
-      okText: getFunctionTitleByCode(SALES_PRODUCTS_DELETE, t('delete'), i18n.language),
-      okType: 'danger',
-      cancelText: t('cancel'),
-      onOk() {
-        const keySet = new Set(keys.map(String));
-        setItems(prev => prev.filter(p => !keySet.has(String(p.key))));
-        setTotalCount(prev => Math.max(0, prev - keys.length));
-        setSelectedRowKeys([]);
-        message.success(t('sp_deleted_multi', { n: keys.length }));
-      }
-    });
-  }, [productsUiAccess, modal, t, i18n.language]);
+  }, [t]);
 
   const columns = useMemo(() => useProductColumns({
     productsUiAccess,
     openDetail,
     handleExportRowCsv,
+    handleSyncSap,
     setItems,
     setTotalCount,
     modal,
     i18n,
-  }), [productsUiAccess, openDetail, handleExportRowCsv, setItems, setTotalCount, modal, i18n, i18n.language]);
+  }), [productsUiAccess, openDetail, handleExportRowCsv, handleSyncSap, setItems, setTotalCount, modal, i18n, i18n.language]);
 
 
   const tableRowSelection = useMemo<TableProps<StockItemDto>['rowSelection']>(() => ({
@@ -338,6 +324,11 @@ export const Products: React.FC = () => {
     fixed: true,
   }), [selectedRowKeys]);
   const tableScroll = useMemo(() => items.length ? { x: 1400, y: 550 } : undefined, [items.length]);
+  const renderPageTotal = useCallback((total: number, range: [number, number]) => (
+    <TablePaginationSummary total={total} range={range} pageSize={pageSize}
+      unitLabel={t('sp_range_rows')} onApply={handleApplyCustomPageSize} />
+  ), [pageSize, t, handleApplyCustomPageSize]);
+
   const tablePagination = useMemo<NonNullable<Exclude<TableProps<StockItemDto>['pagination'], false>>>(() => ({
     placement: ['bottomEnd'],
     current: page,
@@ -346,12 +337,7 @@ export const Products: React.FC = () => {
     showSizeChanger: true,
     showQuickJumper: true,
     pageSizeOptions: Array.from(new Set(['25', '50', '75', '100', pageSize.toString()])).sort((a, b) => Number(a) - Number(b)),
-    showTotal: (total, range) => (
-      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-slate-600 text-xs py-1 max-w-full">
-        <span className="whitespace-nowrap">{t('ord_showing')} <b className="text-slate-800">{range[0]}-{range[1]}</b> / <b className="text-slate-800">{total}</b> {t('sp_range_rows')}</span>
-        <TablePageSizeControl pageSize={pageSize} onApply={handleApplyCustomPageSize} />
-      </div>
-    ),
+    showTotal: renderPageTotal,
     onChange: (p, ps) => {
       setSearchParams(prev => {
         const next = new URLSearchParams(prev);
@@ -361,7 +347,7 @@ export const Products: React.FC = () => {
         return next;
       });
     }
-  }), [page, pageSize, totalCount, t, handleApplyCustomPageSize, setSearchParams]);
+  }), [page, pageSize, totalCount, t, handleApplyCustomPageSize, setSearchParams, renderPageTotal]);
 
   const detailView = (() => {
     if (detailLoading && !showDetailSkeleton && !detailItem) return null;
@@ -396,10 +382,10 @@ export const Products: React.FC = () => {
           isOpen={isStatsOpen}
           onToggle={() => setIsStatsOpen(!isStatsOpen)}
         >
-          <StockStatsOverview
+          {tableStats && <StockStatsOverview
             stats={tableStats}
             hiddenCards={hiddenProductStatsCards}
-          />
+          />}
         </CollapsibleSection>
         )}
 
@@ -477,8 +463,7 @@ export const Products: React.FC = () => {
                 dataSource={items}
                 rowSelection={tableRowSelection}
                 selectedRowKeys={selectedRowKeys}
-                onBatchDelete={handleBatchDelete}
-                onBatchExport={handleBatchExportCsv}
+                allowBatchExport={productsUiAccess[SALES_PRODUCTS_TABLE_EXPORT]}
                 scroll={tableScroll}
                 sticky
                 tableLayout="fixed"

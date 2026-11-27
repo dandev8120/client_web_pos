@@ -40,8 +40,6 @@ import { motion } from 'motion/react';
 
 import PageContainer from '../components/PageContainer';
 import { message } from '../services/toastMessage';
-import { useFunctionAccess } from '../components/FunctionGate';
-import { LIBRARY_FORMS_VIEW } from '../constants/accessControl';
 import { errorPath } from './error/ErrorPages';
 import { Navigate } from 'react-router-dom';
 
@@ -62,8 +60,8 @@ export const Forms: React.FC = () => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('common-forms');
   const [currentStep, setCurrentStep] = useState(0);
-  // Gate phân quyền: VIEW cả trang, EXPORT khu vực xử lý hàng loạt.
-  const canView = useFunctionAccess(LIBRARY_FORMS_VIEW);
+  // Kho mẫu chỉ phục vụ phát triển, không thuộc cây phân quyền nghiệp vụ.
+  const canView = import.meta.env.DEV;
 
   const onFinish = (values: any) => {
     console.log('Form submission values:', values);
@@ -77,7 +75,7 @@ export const Forms: React.FC = () => {
       noCard={true}
     >
       {!canView ? (
-        <Navigate to={errorPath(403)} replace />
+        <Navigate to={errorPath(404)} replace />
       ) : (
       <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 sm:p-6 mb-6">
         <Tabs 

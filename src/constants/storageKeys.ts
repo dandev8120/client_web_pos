@@ -1,6 +1,8 @@
+export const DATA_SCOPE_UPDATED_EVENT = 'data-scope-updated';
 /**
  * Kho local của portal:
- *   userPermissionList:<sub> : string[] codes hiệu lực của user đang đăng nhập.
+ *   userPermissionList : string[] codes hiệu lực của user đang đăng nhập.
+ *     Chỉ giữ một key; xóa toàn bộ quyền cũ khi đổi phiên/tài khoản.
  *     Nguồn duy nhất: BE trả về ở GET /api/v1/me/authorization
  *     (role ∪ riêng; role "*" = full control).
  *   functionTree : cache cây chức năng JSON đầy đủ (không lọc quyền).
@@ -62,6 +64,7 @@ export function migrateStorageKeys(): void {
       moveStorageKey(oldKey, `${STORAGE_KEYS.USER_PERMISSION_LIST}${oldKey.slice('USER_PERMISSION_LIST'.length)}`);
     }
     migrateLegacyPermissionSession();
+    invalidateLegacyFunctionCodes();
     // 2. Xóa cache cấu hình local cũ (roles/grants local) — giờ đọc qua BE.
     // Giữ FUNCTION: cache cây BE (nạp lại từ API khi login/refresh).
     for (const dead of [
@@ -126,4 +129,14 @@ function migrateLegacyPermissionSession(): void {
         } catch { /* blob hỏng -> bỏ, fetchMe dựng lại */ }
       }
     }
+}
+
+/** Cache cây/quyền phải nạp lại từ BE sau đợt chuẩn hóa mã; không tự suy diễn grant mới. */
+function invalidateLegacyFunctionCodes(): void {
+  const legacyCode = /"(?:SYSTEM_ACCESS_CONTROL_(?:CREATE_ROLE|EDIT_TREE)|SYSTEM_VAT_CONFIG_TAB_(?:ENTERPRISE|PERSONAL)|SALES_ORDERS_TABLE_COL\d+)"/;
+  const tree = localStorage.getItem(STORAGE_KEYS.FUNCTION) ?? '';
+  const grants = localStorage.getItem(STORAGE_KEYS.USER_PERMISSION_LIST) ?? '';
+  if (!legacyCode.test(tree) && !legacyCode.test(grants)) return;
+  localStorage.removeItem(STORAGE_KEYS.FUNCTION);
+  localStorage.removeItem(STORAGE_KEYS.USER_PERMISSION_LIST);
 }

@@ -94,6 +94,8 @@ function formatDateTime(value: any) {
   return date.toLocaleString('vi-VN', { hour12: false });
 }
 
+const VIETNAMESE_TENS_UNITS = new Map([[1, 'mốt'], [5, 'lăm']]);
+
 function numberToVietnameseWords(num: number): string {
   if (!num || Number.isNaN(num)) return 'Không đồng.';
 
@@ -111,9 +113,7 @@ function numberToVietnameseWords(num: number): string {
     if (readHundred) result += `${units[hundred]} trăm `;
     if (ten > 1) {
       result += `${units[ten]} mươi `;
-      if (unit === 1) result += 'mốt ';
-      else if (unit === 5) result += 'lăm ';
-      else if (unit > 0) result += `${units[unit]} `;
+      if (unit > 0) result += `${VIETNAMESE_TENS_UNITS.get(unit) ?? units[unit]} `;
     } else if (ten === 1) {
       result += 'mười ';
       if (unit === 5) result += 'lăm ';
@@ -144,6 +144,26 @@ function numberToVietnameseWords(num: number): string {
 
   const result = words.join(' ').replace(/\s+/g, ' ').trim();
   return result ? `${result.charAt(0).toUpperCase()}${result.slice(1)} đồng chẵn.` : 'Không đồng.';
+}
+
+function readPrintDateParts(value: unknown) {
+  const date = new Date(textValue(value));
+  if (Number.isNaN(date.getTime()))
+    return {
+      printDay: '...',
+      printMonth: '...',
+      printYear: '...'
+    };
+  return {
+    printDay: String(date.getDate()).padStart(2, '0'),
+    printMonth: String(date.getMonth() + 1).padStart(2, '0'),
+    printYear: String(date.getFullYear())
+  };
+}
+
+function resolvePrintPayments(rawPayments: unknown, splits: unknown): any[] {
+  if (Array.isArray(rawPayments) && rawPayments.length > 0) return rawPayments;
+  return Array.isArray(splits) ? splits : [];
 }
 
 export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
@@ -331,14 +351,7 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     shift: textValue(raw.employee?.shiftName || detail.employees?.workShift),
   };
 
-  let payments: any;
-  if (Array.isArray(raw.payments) && raw.payments.length > 0) {
-    payments = raw.payments;
-  } else if (Array.isArray(detail.payment?.splits)) {
-    payments = detail.payment.splits;
-  } else {
-    payments = [];
-  }
+  const payments = resolvePrintPayments(raw.payments, detail.payment?.splits);
   const paymentName = textValue(payments[0]?.paymentMethodName || payments[0]?.paymentMethodCode || payments[0]?.method || detail.payment?.method);
 
   // In nhanh TEXT: canh cột theo khổ giấy thật (K80=48, K57=32), nội dung mirror đúng
@@ -609,110 +622,124 @@ center('Cam on Quy khach!')
   const isVatPrint = activeTab === 'vat';
   const paperMm = PAPER_MM[paperWidth];
 
-  const printStyles = (
+  const renderPrintStyles = () => (
     <style>{`
-      @media print {
-        /* Chỉ in đúng bản preview trong .print-root, ẩn toàn bộ web + modal + bản xem trên màn hình */
-        body > *:not(.print-root) { display: none !important; }
-        #root, .ant-modal-root, .ant-modal-mask, .ant-modal-wrap { display: none !important; }
-        .print-document-wrapper { display: none !important; }
-        .ant-modal-close { display: none !important; }
+          @media print {
+            /* Chỉ in đúng bản preview trong .print-root, ẩn toàn bộ web + modal + bản xem trên màn hình */
+            body > *:not(.print-root) { display: none !important; }
+            #root, .ant-modal-root, .ant-modal-mask, .ant-modal-wrap { display: none !important; }
+            .print-document-wrapper { display: none !important; }
+            .ant-modal-close { display: none !important; }
 
-        .print-root {
-          display: block !important;
-          position: static !important;
-          left: auto !important;
-          top: auto !important;
-          z-index: auto !important;
-          width: auto !important;
-          height: auto !important;
-          margin: 0 !important;
-          padding: 0 !important;
-          overflow: visible !important;
-          background: #fff !important;
-        }
+            .print-root {
+              display: block !important;
+              position: static !important;
+              left: auto !important;
+              top: auto !important;
+              z-index: auto !important;
+              width: auto !important;
+              height: auto !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              overflow: visible !important;
+              background: #fff !important;
+            }
 
-        .print-root-content {
-          padding: 0 !important;
-          background: #fff !important;
-        }
+            .print-root-content {
+              padding: 0 !important;
+              background: #fff !important;
+            }
 
-        @page { size: ${isVatPrint ? 'A4' : "".concat(String(paperMm), "mm auto")}; margin: 0; }
-        html, body {
-           height: auto !important;
-           overflow: visible !important;
-           margin: 0 !important;
-           padding: 0 !important;
-           background: #fff !important;
-        }
+            @page { size: ${isVatPrint ? 'A4' : ''.concat(String(paperMm), 'mm auto')}; margin: 0; }
+            html, body {
+               height: auto !important;
+               overflow: visible !important;
+               margin: 0 !important;
+               padding: 0 !important;
+               background: #fff !important;
+            }
 
-        /* Hide main app */
-        #root { display: none !important; }
+            /* Hide main app */
+            #root { display: none !important; }
 
-        /* Reset modal layout */
-        .ant-modal-mask { display: none !important; }
-        .ant-modal-wrap {
-            position: static !important;
-            display: block !important;
-            overflow: visible !important;
-        }
-        .ant-modal {
-            position: static !important;
-            transform: none !important;
-            top: 0 !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            width: auto !important;
-            max-width: none !important;
-        }
-        .ant-modal-content {
-            box-shadow: none !important;
-            padding: 0 !important;
-            background: transparent !important;
-            border: none !important;
-            height: auto !important;
-            max-height: none !important;
-            overflow: visible !important;
-        }
-        .ant-modal-body {
-            padding: 0 !important;
-            height: auto !important;
-            max-height: none !important;
-            overflow: visible !important;
-        }
+            /* Reset modal layout */
+            .ant-modal-mask { display: none !important; }
+            .ant-modal-wrap {
+                position: static !important;
+                display: block !important;
+                overflow: visible !important;
+            }
+            .ant-modal {
+                position: static !important;
+                transform: none !important;
+                top: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: auto !important;
+                max-width: none !important;
+            }
+            .ant-modal-content {
+                box-shadow: none !important;
+                padding: 0 !important;
+                background: transparent !important;
+                border: none !important;
+                height: auto !important;
+                max-height: none !important;
+                overflow: visible !important;
+            }
+            .ant-modal-body {
+                padding: 0 !important;
+                height: auto !important;
+                max-height: none !important;
+                overflow: visible !important;
+            }
 
-        .no-print { display: none !important; }
+            .no-print { display: none !important; }
 
-        .print-content {
-            display: block !important;
-            position: static !important;
-            margin: 0 !important;
-            padding: 0 !important;
-        }
+            .print-content {
+                display: block !important;
+                position: static !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
 
-        ${isVatPrint ? `
-        .print-a4 {
-          width: 210mm !important;
-          max-width: none !important;
-          margin: 0 auto !important;
-          padding: 10mm !important;
-          box-shadow: none !important;
-          border: 0 !important;
-        }
-        ` : "\n        .print-receipt {\n          width: ".concat(String(PRINT_MM[paperWidth]), "mm !important;\n          max-width: ").concat(String(PRINT_MM[paperWidth]), "mm !important;\n          margin: 0 auto !important;\n          padding: 2mm !important;\n          box-shadow: none !important;\n          border: 0 !important;\n          font-size: 11px !important;\n        }\n        .print-receipt > section, .print-receipt > header, .print-receipt > footer {\n          break-inside: avoid;\n          page-break-inside: avoid;\n        }\n        .receipt-copy + .receipt-copy {\n          break-before: page;\n          page-break-before: always;\n        }\n        ")}
-      }
+            ${
+              isVatPrint
+                ? `
+            .print-a4 {
+              width: 210mm !important;
+              max-width: none !important;
+              margin: 0 auto !important;
+              padding: 10mm !important;
+              box-shadow: none !important;
+              border: 0 !important;
+            }
+            `
+                : '\n        .print-receipt {\n          width: '
+                    .concat(String(PRINT_MM[paperWidth]), 'mm !important;\n          max-width: ')
+                    .concat(
+                      String(PRINT_MM[paperWidth]),
+                      'mm !important;\n          margin: 0 auto !important;\n          padding: 2mm !important;\n          box-shadow: none !important;\n          border: 0 !important;\n          font-size: 11px !important;\n        }\n        .print-receipt > section, .print-receipt > header, .print-receipt > footer {\n          break-inside: avoid;\n          page-break-inside: avoid;\n        }\n        .receipt-copy + .receipt-copy {\n          break-before: page;\n          page-break-before: always;\n        }\n        '
+                    )
+            }
+          }
 
-      /* preview = mm thật cả trên màn hình -> WYSIWYG trước khi mở hộp thoại in */
-      ${isVatPrint ? `
-      .print-a4 { width: 210mm; max-width: 100%; }
-      ` : "\n      .print-receipt { width: ".concat(String(PRINT_MM[paperWidth]), "mm; max-width: 100%; }\n      @media screen { .receipt-copy + .receipt-copy { display: none; } } /* bản 2..N chỉ hiện khi in */\n      ")}
-    `}</style>
+          /* preview = mm thật cả trên màn hình -> WYSIWYG trước khi mở hộp thoại in */
+          ${
+            isVatPrint
+              ? `
+          .print-a4 { width: 210mm; max-width: 100%; }
+          `
+              : '\n      .print-receipt { width: '.concat(
+                  String(PRINT_MM[paperWidth]),
+                  'mm; max-width: 100%; }\n      @media screen { .receipt-copy + .receipt-copy { display: none; } } /* bản 2..N chỉ hiện khi in */\n      '
+                )
+          }
+        `}</style>
   );
+      const printStyles = renderPrintStyles();
 
-  const receiptDate = new Date(textValue(raw.receiptInfo?.receiptTime || detail.order?.createdAt));
-  const printDay = !Number.isNaN(receiptDate.getTime()) ? String(receiptDate.getDate()).padStart(2, '0') : '...';
-  const printMonth = !Number.isNaN(receiptDate.getTime()) ? String(receiptDate.getMonth() + 1).padStart(2, '0') : '...';
-  const printYear = !Number.isNaN(receiptDate.getTime()) ? String(receiptDate.getFullYear()) : '...';
+  const { printDay, printMonth, printYear } = readPrintDateParts(raw.receiptInfo?.receiptTime || detail.order?.createdAt);
 
   const a4Invoice = (
     <section className="print-a4 mx-auto max-w-[794px] bg-white text-black shadow-sm border border-black rounded-sm p-4 text-[12px] leading-relaxed relative">
@@ -924,30 +951,37 @@ center('Cam on Quy khach!')
     </section>
   );
 
-  let invoiceContent: React.JSX.Element | React.JSX.Element[] | null;
-  if (isLoading) {
-    if (showInvoiceLoadingSkeleton) {
-      invoiceContent = <DataSectionSkeleton
-        rows={5}
-        titleKey="invoice_loading_title"
-        className="no-print min-h-[360px]"
-      />;
+  const renderInvoiceContent = (): React.JSX.Element | React.JSX.Element[] | null => {
+    if (isLoading) {
+      if (showInvoiceLoadingSkeleton) {
+        return <DataSectionSkeleton rows={5} titleKey="invoice_loading_title" className="no-print min-h-[360px]" />;
+      } else {
+        return null;
+      }
+    } else if (error) {
+      return (
+        <div className="no-print flex min-h-[260px] flex-col items-center justify-center gap-2 text-center text-rose-600">
+          <ExclamationCircleOutlined className="text-2xl" />
+          <div className="font-bold">{t('pi_load_error')}</div>
+          <div className="text-xs text-slate-500">{error}</div>
+        </div>
+      );
+    } else if (activeTab === 'vat') {
+      return a4Invoice;
     } else {
-      invoiceContent = null;
+      return Array.from(
+        {
+          length: safeCopyCount
+        },
+        (_, i) => (
+          <div key={i} className="receipt-copy">
+            {k80Receipt}
+          </div>
+        )
+      );
     }
-  } else if (error) {
-    invoiceContent = <div className="no-print flex min-h-[260px] flex-col items-center justify-center gap-2 text-center text-rose-600">
-      <ExclamationCircleOutlined className="text-2xl" />
-      <div className="font-bold">{t('pi_load_error')}</div>
-      <div className="text-xs text-slate-500">{error}</div>
-    </div>;
-  } else if (activeTab === 'vat') {
-    invoiceContent = a4Invoice;
-  } else {
-    invoiceContent = Array.from({ length: safeCopyCount }, (_, i) => (
-      <div key={i} className="receipt-copy">{k80Receipt}</div>
-    ));
-  }
+  };
+  const invoiceContent = renderInvoiceContent();
 
   const printContent = (
     <div className="print-root">

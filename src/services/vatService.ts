@@ -1,3 +1,4 @@
+import { cloneJson } from './acl/aclJson';
 import seedVatJson from '../seed/seedVat.json';
 import { VatFormConfigDto, VatInvoiceMapper, VatInvoiceResponseDto, VatInvoiceSubmitRequestDto } from '../dtos/VatDto';
 import { vatConfigEndpoints } from '../api/endpoints';
@@ -53,7 +54,7 @@ export class VatService {
    */
   public async saveConfig(config: VatFormConfigDto): Promise<VatFormConfigDto> {
     accessControlService.requireAccess(SYSTEM_VAT_CONFIG_SAVE);
-    const normalized = VatInvoiceMapper.toFormConfigDto(JSON.parse(JSON.stringify(config)));
+    const normalized = VatInvoiceMapper.toFormConfigDto(cloneJson(config));
     const result = await vatConfigEndpoints.saveConfig(normalized);
     const json: any = result.data ?? null;
     if (!result.success || !json || json.success === false) {
@@ -69,7 +70,7 @@ export class VatService {
    */
   public verifyInvoice(oid: string, sid: string, rid: string, sig: string, a?: string): VatInvoiceResponseDto {
     const key = `${oid}_${sid}_${rid}`;
-    const amountStr = a || "0";
+    const amountStr = a?.length ? a : "0";
 
     if (this.issuedInvoices.has(key)) {
       const data = this.issuedInvoices.get(key);

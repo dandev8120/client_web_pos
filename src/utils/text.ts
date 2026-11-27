@@ -39,3 +39,14 @@ export function isEmailAddress(value: string): boolean {
   if (separator < 1 || separator !== value.lastIndexOf('@') || /\s/.test(value)) return false;
   return value.slice(separator + 2, -1).includes('.');
 }
+
+/** Preserve duplicate rows while keeping keys stable when unrelated rows move. */
+export function keyedEntries<T>(items: readonly T[], identity: (item: T) => string) {
+  const occurrences = new Map<string, number>();
+  return items.map(item => {
+    const id = identity(item);
+    const occurrence = occurrences.get(id) ?? 0;
+    occurrences.set(id, occurrence + 1);
+    return { item, key: JSON.stringify([id, occurrence]) };
+  });
+}

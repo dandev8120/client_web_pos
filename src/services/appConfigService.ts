@@ -1,7 +1,8 @@
+import { getAccessTokenSid, TOKEN_STORAGE_KEY } from './authStorage';
 import { subscribeLocalStorage } from '../utils/subscribeLocalStorage';
 import { appConfigEndpoints } from '../api/endpoints';
 import { STORAGE_KEYS } from '../constants/storageKeys';
-import type { AppConfigAdminDto, AppConfigDto, AppConfigRequestDto, AppPreferencesDto, UserAppearanceDto, UserAppearanceRequest } from '../dtos/AppConfigDto';
+import type { RuntimeSettingsAdminDto, RuntimeSettingsRequestDto, AppConfigAdminDto, AppConfigDto, AppConfigRequestDto, AppPreferencesDto, UserAppearanceDto, UserAppearanceRequest } from '../dtos/AppConfigDto';
 import { APP_VERSION } from '../generated/version';
 import { getServerNow, syncServerClock } from '../utils/serverClock';
 
@@ -12,6 +13,7 @@ let latestRequest = 0;
 let inFlightLoad: Promise<AppConfigDto | null> | null = null;
 const CACHE_KEY = STORAGE_KEYS.APP_CONFIG;
 let currentUserId: string | null = null;
+let currentSessionKey: string | null = null;
 let appearanceWrites: Promise<unknown> = Promise.resolve();
 const LEGACY_CACHE_PREFIX = 'bitis.app-config.v1:';
 
@@ -43,9 +45,30 @@ function unwrap<T>(response: any): T | null {
   return (raw?.data ?? raw) as T;
 }
 
+function matchesTokenSession(config: AppConfigDto): boolean {
+  try {
+    const sid = getAccessTokenSid(localStorage.getItem(TOKEN_STORAGE_KEY) ?? '');
+    return !sid || config.deviceId === sid;
+  } catch { return true; }
+}
+
 export const appConfigService = {
-  setIdentity(userId: string | null): void {
-    if (currentUserId === userId) return;
+  async getRuntime(): Promise<RuntimeSettingsAdminDto> {
+    const response = await appConfigEndpoints.getRuntime();
+    const value = unwrap<RuntimeSettingsAdminDto>(response);
+    if (!value) throw new Error(response.message || 'Unable to load operational settings.');
+    return value;
+  },
+  async saveRuntime(request: RuntimeSettingsRequestDto): Promise<RuntimeSettingsAdminDto> {
+    const response = await appConfigEndpoints.saveRuntime(request);
+    const value = unwrap<RuntimeSettingsAdminDto>(response);
+    if (!value) throw new Error(response.message || 'Unable to save operational settings.');
+    return value;
+  },
+  setIdentity(userId: string | null, sessionKey: string | null = userId): void {
+    if (currentUserId === userId && currentSessionKey === sessionKey) return;
+    currentSessionKey = sessionKey;
+    try { localStorage.removeItem(CACHE_KEY); } catch { /* Storage may be blocked. */ }
     currentUserId = userId;
     appearanceWrites = Promise.resolve();
     latestRequest++;
@@ -78,7 +101,7 @@ export const appConfigService = {
     removeLegacyCache();
     const config = readCache<AppConfigDto>(CACHE_KEY);
     if (!currentUserId || config?.userId !== currentUserId || !['light', 'dark', 'system'].includes(config.themeMode)
-      || !['sidebar', 'top'].includes(config.layout) || !['vi', 'en'].includes(config.defaultLanguage)) return null;
+      || !matchesTokenSession(config) || !['sidebar', 'top'].includes(config.layout) || !['vi', 'en'].includes(config.defaultLanguage)) return null;
     return config;
   },
   subscribe(listener: (config: AppConfigDto | null) => void): () => void {
@@ -98,7 +121,7 @@ export const appConfigService = {
     const task = (async () => {
       const response = await appConfigEndpoints.get();
       const config = unwrap<AppConfigDto>(response);
-      if (requestId !== latestRequest || userId !== currentUserId || config?.userId !== userId) return null;
+      if (requestId !== latestRequest || userId !== currentUserId || config?.userId !== userId || !matchesTokenSession(config)) return null;
       if (config.serverTime) syncServerClock(config.serverTime, startedAt, performance.now());
       featureFlags = config.featureFlags;
       writeCache(CACHE_KEY, config);
@@ -110,14 +133,15 @@ export const appConfigService = {
   },
   async savePreferences(value: AppPreferencesDto): Promise<void> {
     const userId = currentUserId;
+    const sessionKey = currentSessionKey;
     if (!userId) throw new Error('Authentication required.');
     const requestId = ++latestRequest;
     const task = appearanceWrites.catch(() => {}).then(async () => {
-      if (userId !== currentUserId) return;
+      if (userId !== currentUserId || sessionKey !== currentSessionKey) return;
       const response = await appConfigEndpoints.saveAppearance(value);
       const config = unwrap<AppConfigDto>(response);
       if (!config) throw new Error(response.message || 'Unable to save appearance.');
-      if (userId !== currentUserId || requestId !== latestRequest || config.userId !== userId) return;
+      if (userId !== currentUserId || sessionKey !== currentSessionKey || requestId !== latestRequest || config.userId !== userId || !matchesTokenSession(config)) return;
       featureFlags = config.featureFlags;
       writeCache(CACHE_KEY, config);
     });

@@ -290,18 +290,22 @@ export const ReportWorkflowCanvas: React.FC<ReportWorkflowCanvasProps> = ({
     setRunCurrent(null);
 
     const incomingEdgeOf = (id: string) => edges.find((e) => e.target === id)?.id;
+    const animateNode = async (id: string): Promise<boolean> => {
+      if (!alive()) return false;
+      setRunCurrent(id);
+      await wait(RUN_STEP_MS);
+      if (!alive()) return false;
+      setRunDone((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      const edgeId = incomingEdgeOf(id);
+      if (edgeId) setRunLitEdges((prev) => (prev.includes(edgeId) ? prev : [...prev, edgeId]));
+      setRunCurrent(null);
+      await wait(180);
+      if (!alive()) return false;
+      return true;
+    };
     try {
       for (const id of order) {
-        if (!alive()) return;
-        setRunCurrent(id);
-        await wait(RUN_STEP_MS);
-        if (!alive()) return;
-        setRunDone((prev) => (prev.includes(id) ? prev : [...prev, id]));
-        const edgeId = incomingEdgeOf(id);
-        if (edgeId) setRunLitEdges((prev) => (prev.includes(edgeId) ? prev : [...prev, edgeId]));
-        setRunCurrent(null);
-        await wait(180);
-        if (!alive()) return;
+        if (!await animateNode(id)) return;
       }
     } finally {
       if (alive()) {

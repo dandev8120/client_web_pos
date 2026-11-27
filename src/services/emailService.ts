@@ -1,11 +1,11 @@
-﻿import { emailEndpoints } from '../api/endpoints';
+import { emailEndpoints } from '../api/endpoints';
 import {
   EmailMapper,
   EmailServerDto,
   EmailServerRequestDto,
   EmailTemplateDto,
   EmailTemplateRequestDto,
-  EmailMessageDto,
+  EmailMessagePageDto,
   EmailMessageDetailDto,
   EmailPreviewRequestDto,
   EmailPreviewResultDto,
@@ -111,10 +111,15 @@ export class EmailService {
 
   // ─────────────── Lịch sử gửi ───────────────
 
-  public async searchMessages(params?: Record<string, any>): Promise<EmailMessageDto[]> {
+  public async searchMessages(params?: Record<string, any>): Promise<EmailMessagePageDto> {
     accessControlService.requireAccess(SYSTEM_EMAIL_VIEW);
     const result = await emailEndpoints.searchMessages(params);
-    return EmailMapper.toMessageList(unwrap(result, 'Không tải được lịch sử gửi email.'));
+    const payload = unwrap(result, 'Không tải được lịch sử gửi email.');
+    const page = (result.pagination ?? result.data) as { totalItems?: number; pageIndex?: number; pageSize?: number };
+    const total = Number(page?.totalItems);
+    if (!Number.isFinite(total) || total < 0) throw new Error('Invalid email history pagination.');
+    return { items: EmailMapper.toMessageList(payload), total,
+      pageIndex: Number(page.pageIndex ?? params?.pageIndex ?? 1), pageSize: Number(page.pageSize ?? params?.pageSize ?? 20) };
   }
 
   public async getMessage(id: string): Promise<EmailMessageDetailDto> {

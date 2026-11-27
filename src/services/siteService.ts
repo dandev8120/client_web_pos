@@ -1,6 +1,10 @@
+import { DATA_SCOPE_UPDATED_EVENT, STORAGE_KEYS } from '../constants/storageKeys';
+import { SESSION_CACHE_RESET_EVENT, getSessionCacheEpoch } from './authStorage';
 import { scalarText } from '../utils/text';
 import { apiPos } from '../api/apiClient';
-import { STORAGE_KEYS } from '../constants/storageKeys';
+
+let scopeRevision = 0;
+const getReferenceEpoch = () => `${getSessionCacheEpoch()}:${scopeRevision}`;
 
 export const TENANT_BRANCHES_STORAGE_KEY = STORAGE_KEYS.TENANT_BRANCHES;
 export const TENANT_BRANCHES_UPDATED_EVENT = 'tenant-branches-updated';
@@ -131,9 +135,11 @@ export function saveTenantBranches(branches: TenantBranch[]) {
 }
 
 export async function refreshTenantBranches() {
+  const epoch = getReferenceEpoch();
   if (tenantBranchesRefresh) return tenantBranchesRefresh;
   tenantBranchesRefresh = (async () => {
     const response = await apiPos.get<TenantBranch[]>('/api/sites/all');
+    if (epoch !== getReferenceEpoch()) return [];
     if (!response.success) {
       throw new Error(response.message || 'Không thể tải danh sách cửa hàng');
     }
@@ -141,7 +147,7 @@ export async function refreshTenantBranches() {
     saveTenantBranches(branches);
     return branches;
   })();
-  try { return await tenantBranchesRefresh; } finally { tenantBranchesRefresh = null; }
+  try { return await tenantBranchesRefresh; } finally { if (epoch === getReferenceEpoch()) tenantBranchesRefresh = null; }
 }
 
 export const siteService = {
@@ -149,3 +155,16 @@ export const siteService = {
   saveTenantBranches,
   refreshTenantBranches,
 };
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(DATA_SCOPE_UPDATED_EVENT, () => {
+    scopeRevision++;
+    tenantBranchesRefresh = null;
+    try { localStorage.removeItem(TENANT_BRANCHES_STORAGE_KEY); } catch { /* Storage may be unavailable. */ }
+    window.dispatchEvent(new CustomEvent(TENANT_BRANCHES_UPDATED_EVENT, { detail: [] }));
+    void refreshTenantBranches().catch(() => {});
+  });
+  window.addEventListener(SESSION_CACHE_RESET_EVENT, () => {
+    tenantBranchesRefresh = null;
+  });
+}

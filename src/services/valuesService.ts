@@ -1,3 +1,4 @@
+import { SESSION_CACHE_RESET_EVENT, getSessionCacheEpoch } from './authStorage';
 import { scalarText } from '../utils/text';
 import { STORAGE_KEYS } from '../constants/storageKeys';
 import { valuesEndpoints } from '../api/endpoints';
@@ -106,9 +107,11 @@ export function saveValuesVuViecs(list: ValuesVuViec[]) {
 }
 
 export async function refreshValuesVuViecs() {
+  const epoch = getSessionCacheEpoch();
   if (vuViecRefresh) return vuViecRefresh;
   vuViecRefresh = (async () => {
     const response = await valuesEndpoints.getVuViecs();
+    if (epoch !== getSessionCacheEpoch()) return [];
     if (!response.success) {
       throw new Error(response.message || 'Không thể tải danh sách vụ việc');
     }
@@ -116,7 +119,7 @@ export async function refreshValuesVuViecs() {
     saveValuesVuViecs(list);
     return list;
   })();
-  try { return await vuViecRefresh; } finally { vuViecRefresh = null; }
+  try { return await vuViecRefresh; } finally { if (epoch === getSessionCacheEpoch()) vuViecRefresh = null; }
 }
 
 export function getValuesLHKDs(): ValuesLHKD[] {
@@ -128,9 +131,11 @@ export function saveValuesLHKDs(list: ValuesLHKD[]) {
 }
 
 export async function refreshValuesLHKDs() {
+  const epoch = getSessionCacheEpoch();
   if (lhkdRefresh) return lhkdRefresh;
   lhkdRefresh = (async () => {
     const response = await valuesEndpoints.getLHKDs();
+    if (epoch !== getSessionCacheEpoch()) return [];
     if (!response.success) {
       throw new Error(response.message || 'Không thể tải danh sách loại hình');
     }
@@ -138,7 +143,7 @@ export async function refreshValuesLHKDs() {
     saveValuesLHKDs(list);
     return list;
   })();
-  try { return await lhkdRefresh; } finally { lhkdRefresh = null; }
+  try { return await lhkdRefresh; } finally { if (epoch === getSessionCacheEpoch()) lhkdRefresh = null; }
 }
 
 export function getValuesNhanViens(): ValuesNhanVien[] {
@@ -150,9 +155,11 @@ export function saveValuesNhanViens(list: ValuesNhanVien[]) {
 }
 
 export async function refreshValuesNhanViens() {
+  const epoch = getSessionCacheEpoch();
   if (nhanVienRefresh) return nhanVienRefresh;
   nhanVienRefresh = (async () => {
     const response = await valuesEndpoints.getNhanViens();
+    if (epoch !== getSessionCacheEpoch()) return [];
     if (!response.success) {
       throw new Error(response.message || 'Không thể tải danh sách nhân viên');
     }
@@ -160,7 +167,7 @@ export async function refreshValuesNhanViens() {
     saveValuesNhanViens(list);
     return list;
   })();
-  try { return await nhanVienRefresh; } finally { nhanVienRefresh = null; }
+  try { return await nhanVienRefresh; } finally { if (epoch === getSessionCacheEpoch()) nhanVienRefresh = null; }
 }
 
 export const valuesService = {
@@ -174,3 +181,11 @@ export const valuesService = {
   saveValuesNhanViens,
   refreshValuesNhanViens,
 };
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(SESSION_CACHE_RESET_EVENT, () => {
+    vuViecRefresh = null;
+    lhkdRefresh = null;
+    nhanVienRefresh = null;
+  });
+}

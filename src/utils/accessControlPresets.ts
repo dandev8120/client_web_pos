@@ -1,6 +1,7 @@
 import { accessControlService } from '../services/accessControlService';
 import i18n from '../i18n';
 import { useTranslation } from 'react-i18next';
+import { compactActionTitle } from './uiLabels';
 
 export interface LocalizedTitleName {
   vi?: string;
@@ -92,11 +93,12 @@ export function getFunctionTitleByCode(
   language?: string
 ): string {
   const node = accessControlService.findNodeByCodeFast(functionCode);
-  if (!node) return fallback;
+  if (!node) return compactActionTitle(fallback);
   // Only titleName counts here — getLocalizedFunctionTitle's code-derived
   // fallback ("FN Order Print") must NOT leak into a button label.
   const lang = String(language || currentAppLanguage() || 'vi').split('-')[0].toLowerCase();
-  return node.titleName?.[lang] || node.titleName?.vi || node.titleName?.en || fallback;
+  const title = node.titleName?.[lang] || node.titleName?.vi || node.titleName?.en || fallback;
+  return node.type === 'ACTION' && !functionCode.startsWith('SYSTEM_ACCESS_CONTROL') ? compactActionTitle(title) : title;
 }
 
 /**

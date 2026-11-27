@@ -2,7 +2,7 @@
  * IndexedDB outbox: append bền trước khi gửi, worker/nút Sync dùng chung pushAll.
  * Mỗi lần đồng bộ chỉ xử lý số pending tại thời điểm bắt đầu, chia <=100 log/4MB.
  * Chỉ cập nhật pending=0 sau BE ack đủ batch và transaction IDB hoàn tất.
- * Beacon không có phản hồi nên không đánh dấu đã gửi; BE dedup theo event ID.
+ * Các tab dùng chung một khóa khi đọc/gửi/ack; log còn pending được gửi sau reload.
  */
 import { openDB, unwrap, IDBPDatabase } from 'idb';
 import { STORAGE_KEYS } from '../constants/storageKeys';
@@ -11,9 +11,8 @@ import { auditEndpoints } from '../api/endpoints';
 
 const DB_NAME = 'pos-audit';
 const STORE = 'logs';
+const SYNC_LOCK = `${DB_NAME}/${STORE}/sync`;
 const MAX_IDB_RECORDS = 5000;
-const BEACON_MAX_BYTES = 55 * 1024; // sendBeacon ~64KB/limit, chừa hệ số an toàn
-const BEACON_MAX_CHUNKS = 6;
 const HTTP_BATCH_MAX_BYTES = 4 * 1024 * 1024; // dưới RequestSizeLimit 5 MB của BE
 
 export interface AuditSyncResult {
@@ -138,7 +137,7 @@ export class AuditService {
     }
   }
 
-  /** Đánh dấu đã gửi thành công theo traceId. */
+  /** Đánh dấu đã gửi thành công theo event ID. */
   public async markPushed(ids: string[]): Promise<void> {
     if (!ids.length) return;
     const db = await this.open();
@@ -157,7 +156,16 @@ export class AuditService {
    */
   public pushAll(): Promise<AuditSyncResult> {
     if (this.syncing) return this.syncing;
-    this.syncing = this.drainPending().finally(() => { this.syncing = null; });
+    this.syncing = (async (): Promise<AuditSyncResult> => {
+      if (typeof navigator === 'undefined' || !navigator.locks)
+        return { sent: 0, failed: (await this.stats()).pending, error: 'This browser does not support coordinated audit synchronization.' };
+      try {
+        return await navigator.locks.request(SYNC_LOCK, () => this.drainPending());
+      } catch (error) {
+        console.warn('pushAll: Không lấy được khóa đồng bộ hàng đợi audit giữa các tab.', error);
+        return { sent: 0, failed: (await this.stats()).pending, error: 'Unable to acquire the audit outbox synchronization lock.' };
+      }
+    })().finally(() => { this.syncing = null; });
     return this.syncing;
   }
 
@@ -196,58 +204,6 @@ export class AuditService {
       console.warn('drainPending: Không đọc hoặc cập nhật được hàng đợi audit.', error);
       return { sent, failed: 0, error: 'Unable to synchronize the local audit outbox.' };
     }
-  }
-
-  /** sendBeacon toàn bộ log chưa gửi — gọi lúc pagehide, chống mất log. */
-  public async beaconPending(): Promise<void> {
-    if (typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return;
-    try {
-      const db = await this.open();
-      const pending = await db.getAllFromIndex(STORE, 'by_pending', 1) as StoredRecord[];
-      let chunksSent = 0;
-      let bytes = 2;
-      let chunk: string[] = [];
-      const flushChunk = () => {
-        if (!chunk.length) return;
-        chunksSent++;
-        navigator.sendBeacon(
-          `${auditEndpoints.BEACON_URL}?id=${auditEndpoints.BEACON_ID}`,
-          new Blob([`[${chunk.join(',')}]`], { type: 'application/json' })
-        );
-        // Browser xếp gửi beacon chưa phải BE ack, nên giữ pending để HTTP xác nhận sau reload.
-        chunk = [];
-        bytes = 2;
-      };
-      for (const r of pending) {
-        let s = JSON.stringify(r.log);
-        let size = new TextEncoder().encode(s).byteLength;
-        if (size > BEACON_MAX_BYTES) {
-          s = JSON.stringify(this.shrinkForBeacon(r.log)); // Bản full vẫn còn trong IDB.
-          size = new TextEncoder().encode(s).byteLength;
-        }
-        if (size + 2 > BEACON_MAX_BYTES) continue;
-        if (bytes + size + 1 > BEACON_MAX_BYTES || chunksSent >= BEACON_MAX_CHUNKS) {
-          flushChunk();
-          if (chunksSent >= BEACON_MAX_CHUNKS) break; // đủ an toàn; phần còn lại Đồng bộ lo
-        }
-        chunk.push(s);
-        bytes += size + 1;
-      }
-      flushChunk();
-    } catch (e) {
-      console.warn('[audit] beaconPending fail', e);
-    }
-  }
-
-  private shrinkForBeacon(log: Record<string, unknown>): Record<string, unknown> {
-    const clone = JSON.parse(JSON.stringify(log)) as any;
-    for (const section of ['request', 'response']) {
-      const body = clone?.[section]?.body;
-      if (!body) continue;
-      const s = typeof body.value === 'string' ? body.value : JSON.stringify(body.value) ?? '';
-      if (s.length > 2048) body.value = `${s.slice(0, 256)}…[shrunk for beacon]`;
-    }
-    return clone;
   }
 
   public async clearLocal(): Promise<void> {

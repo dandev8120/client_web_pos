@@ -297,7 +297,7 @@ export class OrderMapper {
       phone,
       employee,
       employeeCode,
-      shiftName: raw.employee?.shiftName || raw.shiftName || 'CA SÁNG',
+      shiftName: raw.employee?.shiftName !== undefined ? raw.employee.shiftName : raw.shiftName,
       total: totalAmount,
       quantity: raw.quantity !== undefined && raw.quantity !== null ? Number(raw.quantity) : calculatedQty,
       lineDiscount,
@@ -595,6 +595,11 @@ function readReceiptPaymentSplits(raw: any, order: DataType) {
   return { paymentSplits, paymentMethodStr, transactionIdStr };
 }
 
+/** Preserve the receipt's explicit missing-data marker, including other falsy values. */
+function receiptValueOr<T>(value: T, fallback: T): T {
+  return value === 'Không có dữ liệu' ? fallback : value;
+}
+
 export function getOrderDetailFull(order: DataType): OrderDetailFull {
   if (!order) {
     order = {} as DataType;
@@ -682,10 +687,54 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
   const sapSyncStatus = activityLog.sapSync?.status;
   const lastError = raw.lastError;
 
+  const readOperationLogs = () => [
+    {
+      time: receiptCreated,
+      action: 'Khởi tạo chứng từ bán lẻ POS',
+      user: `${empName} (${empCode})`
+    },
+    ...(paymentCreated !== 'Không có dữ liệu'
+      ? [
+          {
+            time: paymentCreated,
+            action: 'Xác nhận thanh toán thành công',
+            user: 'Hệ thống Cổng Thanh Toán'
+          }
+        ]
+      : []),
+    ...(invoiceCreated !== 'Không có dữ liệu'
+      ? [
+          {
+            time: invoiceCreated,
+            action: 'Tạo hóa đơn điện tử VAT',
+            user: 'Hệ thống VAT'
+          }
+        ]
+      : []),
+    ...(billPrinted !== 'Không có dữ liệu'
+      ? [
+          {
+            time: billPrinted,
+            action: 'In phiếu xuất bán lẻ',
+            user: `${empName} (${empCode})`
+          }
+        ]
+      : []),
+    ...(sapSyncTime !== 'Không có dữ liệu'
+      ? [
+          {
+            time: sapSyncTime,
+            action: `Đồng bộ Middleware SAP ERP (${sapSyncStatus ? 'Thành công' : 'Chờ xử lý'})`,
+            user: 'System Bot'
+          }
+        ]
+      : [])
+  ];
+
   return {
     rawJsonb: raw,
     store: {
-      name: sellerLegalName !== 'Không có dữ liệu' ? sellerLegalName : storeName,
+      name: receiptValueOr(sellerLegalName, storeName),
       code: salesChannel,
       site: site,
       branch: storeName,
@@ -707,7 +756,7 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
       invoiceId: originalInvoiceId,
       invoiceNo: invoiceNumber,
       createdAt: receiptTime,
-      paidAt: paymentCreated !== 'Không có dữ liệu' ? paymentCreated : receiptTime,
+      paidAt: receiptValueOr(paymentCreated, receiptTime),
       status: (ORDER_STATUS_LABELS.get(order.status) ?? 'Hoàn tất'),
       orderType: transactionName,
       salesChannel: salesChannel,
@@ -719,7 +768,7 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
       fullName: custName,
       phone: custPhone,
       email: custEmail,
-      address: custDistrict !== 'Không có dữ liệu' ? custDistrict : 'Không có dữ liệu',
+      address: custDistrict,
       memberRank: membershipTier,
       taxCode: buyerTaxCode,
     },
@@ -738,7 +787,7 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
       fullName: buyerName,
       phone: buyerPhone,
       vatType: buyerTaxCode !== 'Không có dữ liệu' ? 'Doanh nghiệp' : 'Cá nhân',
-      enterpriseRelCode: buyerCode !== 'Không có dữ liệu' ? buyerCode : undefined,
+      enterpriseRelCode: receiptValueOr(buyerCode, undefined),
     },
     discount: {
       discountCode: v(promotionsInfo.promotionNote),
@@ -758,7 +807,7 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
       customerCash: `${customerPaidAmountVal.toLocaleString('vi-VN')} ₫`,
       changeAmount: `${changeAmountVal.toLocaleString('vi-VN')} ₫`,
       paymentStatus: 'Thành công (SUCCESS)',
-      paymentTime: paymentCreated !== 'Không có dữ liệu' ? paymentCreated : receiptTime,
+      paymentTime: receiptValueOr(paymentCreated, receiptTime),
       splits: paymentSplits.length > 0 ? paymentSplits : [
         { method: paymentMethodStr, amount: totalAmountVal, reference: transactionIdStr }
       ]
@@ -779,8 +828,8 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
       totalQuantity: receiptTotals.totalQuantity || receiptTotals.TotalQuantity,
     },
     delivery: {
-      recipientName: buyerName !== 'Không có dữ liệu' ? buyerName : custName,
-      recipientPhone: buyerPhone !== 'Không có dữ liệu' ? buyerPhone : custPhone,
+      recipientName: receiptValueOr(buyerName, custName),
+      recipientPhone: receiptValueOr(buyerPhone, custPhone),
       deliveryAddress: buyerAddress,
       carrier: 'Giao tại quầy',
       trackingNo: 'Không có dữ liệu',
@@ -803,13 +852,7 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
       canceller: 'Không có dữ liệu',
       cancelReason: 'Không có dữ liệu',
       refundInfo: 'Không có dữ liệu',
-      operationLogs: [
-        { time: receiptCreated, action: 'Khởi tạo chứng từ bán lẻ POS', user: `${empName} (${empCode})` },
-        ...(paymentCreated !== 'Không có dữ liệu' ? [{ time: paymentCreated, action: 'Xác nhận thanh toán thành công', user: 'Hệ thống Cổng Thanh Toán' }] : []),
-        ...(invoiceCreated !== 'Không có dữ liệu' ? [{ time: invoiceCreated, action: 'Tạo hóa đơn điện tử VAT', user: 'Hệ thống VAT' }] : []),
-        ...(billPrinted !== 'Không có dữ liệu' ? [{ time: billPrinted, action: 'In phiếu xuất bán lẻ', user: `${empName} (${empCode})` }] : []),
-        ...(sapSyncTime !== 'Không có dữ liệu' ? [{ time: sapSyncTime, action: `Đồng bộ Middleware SAP ERP (${sapSyncStatus ? 'Thành công' : 'Chờ xử lý'})`, user: 'System Bot' }] : []),
-      ],
+      operationLogs: readOperationLogs(),
       systemLogs: {
         createdTime: receiptCreated,
         paymentTime: paymentCreated,
@@ -830,5 +873,50 @@ export function getOrderDetailFull(order: DataType): OrderDetailFull {
       createdAt: receiptTime,
     },
     lastError: lastError
+  };
+}
+
+/** Resolve legacy detail URLs and query aliases without changing decoding/defaults. */
+export function resolveOrderDetailRoute(routeParams: Record<string, string | undefined>, searchParams: URLSearchParams) {
+  const safeDecode = (str: string): string => {
+    if (!str) return '';
+    try {
+      return decodeURIComponent(str).trim();
+    } catch {
+      return str.trim();
+    }
+  };
+  let rawSite = safeDecode(routeParams.site || searchParams.get('site') || searchParams.get('siteCode') || '');
+  let rawReceipt = safeDecode(
+    routeParams.receipt ||
+      searchParams.get('receipt') ||
+      searchParams.get('receiptNumber') ||
+      searchParams.get('detailOrderId') ||
+      ''
+  );
+  const wildcardParam = routeParams['*'] || '';
+  if (wildcardParam && !rawReceipt) {
+    const segments = wildcardParam.split('/').filter(Boolean);
+    if (segments.length >= 1) {
+      if (!rawSite) rawSite = safeDecode(segments[0]);
+      else rawReceipt = safeDecode(segments[0]);
+    }
+    if (segments.length >= 2) {
+      rawReceipt = safeDecode(segments[1]);
+    }
+  }
+
+  // Handle single param in detail URL e.g. /sales/orders/detail/POS%201101/ or /sales/orders/detail/0001K7PX1120826
+  if (
+    rawSite &&
+    !rawReceipt &&
+    (rawSite.length > 8 || rawSite.includes('PX') || rawSite.startsWith('HD') || rawSite.startsWith('C26'))
+  ) {
+    rawReceipt = rawSite;
+    rawSite = '1134';
+  }
+  return {
+    siteParam: cleanSiteCode(rawSite),
+    receiptParam: rawReceipt ? safeDecode(rawReceipt) : ''
   };
 }

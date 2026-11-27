@@ -60,7 +60,7 @@ function buildContentSecurityPolicy() {
     const posCenterOrigin = originOf(
       process.env.VITE_POS_CENTER_API_URL || process.env.VITE_API_POS_HOST || process.env.VITE_API_BASE_URL || process.env.POS_CENTER_API_URL
     );
-    const imageOrigins = ["'self'", "data:", "https://flagcdn.com", posCenterOrigin].filter(Boolean).join(" ");
+    const imageOrigins = ["'self'", "data:", "blob:", "https://flagcdn.com", posCenterOrigin].filter(Boolean).join(" ");
     const connectOrigins = [
       "'self'",
       "https://flagcdn.com",
@@ -280,7 +280,9 @@ async function getPrinterRequest(req: express.Request) {
   const host = String(req.body?.host || req.body?.printerIp || "").trim();
   const port = Number(req.body?.port || req.body?.printerPort || 9100);
   const autoCut = req.body?.autoCut !== false;
-  const copies = Math.min(Math.max(Number(req.body?.copies || req.body?.copyCount || 1), 1), 3);
+  const requestedCopies = Number(req.body?.copies || req.body?.copyCount || 1);
+  if (!Number.isInteger(requestedCopies)) throw new Error('Invalid printer copy count.');
+  const copies = Math.min(Math.max(requestedCopies, 1), 3);
   const paperWidth = String(req.body?.paperWidth || "k80").toUpperCase();
   const receiptNumber = String(req.body?.receiptNumber || "TEST").trim();
   const content = String(req.body?.content || [
@@ -297,7 +299,7 @@ async function getPrinterRequest(req: express.Request) {
   if (!(await isAllowedPrinterHost(host))) {
     throw new Error("Máy in phải nằm trong mạng nội bộ (LAN).");
   }
-  if (!Number.isFinite(port) || port <= 0 || port > 65535) {
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     throw new Error("Invalid printer port.");
   }
 
@@ -395,6 +397,10 @@ class ProxyService {
       const requestId = req.headers["x-request-id"];
       if (typeof requestId === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(requestId)) {
         headers["X-Request-Id"] = requestId;
+      }
+      for (const key of ["x-client-app", "x-client-version", "x-client-platform", "x-device-id"]) {
+        const value = req.headers[key];
+        if (typeof value === "string") headers[key] = value;
       }
 
       if (hasRequestBody(req.method)) {
@@ -525,7 +531,7 @@ async function startServer() {
       if (!(await isAllowedPrinterHost(host))) {
         throw new Error("Máy in phải nằm trong mạng nội bộ (LAN).");
       }
-      if (!Number.isFinite(port) || port <= 0 || port > 65535) {
+      if (!Number.isInteger(port) || port <= 0 || port > 65535) {
         throw new Error("Invalid printer port.");
       }
       const { bytes } = await queryPrinterInfo(host, port);
@@ -576,9 +582,13 @@ async function startServer() {
       let bytesWritten = 0;
 
       for (let index = 0; index < printer.copies; index += 1) {
-        const payload = printer.raster
-          ? buildEscPosRasterPayload(printer.raster, printer.autoCut)
-          : buildEscPosPayload(`${printer.copies > 1 ? "COPY ".concat(String(index + 1), "/").concat(String(printer.copies), "\n") : ""}${printer.content}`, printer.autoCut, true);
+        let payload: Buffer;
+        if (printer.raster) {
+          payload = buildEscPosRasterPayload(printer.raster, printer.autoCut);
+        } else {
+          const copyLabel = printer.copies > 1 ? "COPY ".concat(String(index + 1), "/").concat(String(printer.copies), "\n") : "";
+          payload = buildEscPosPayload(`${copyLabel}${printer.content}`, printer.autoCut, true);
+        }
         const result = await sendToNetworkPrinter(printer.host, printer.port, payload, printer.raster ? 15000 : 5000);
         bytesWritten += result.bytesWritten;
       }

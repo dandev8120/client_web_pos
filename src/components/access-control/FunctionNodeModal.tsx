@@ -9,6 +9,8 @@ import { accessControlService } from '../../services/accessControlService';
 
 interface FunctionNodeModalProps {
   open: boolean;
+  canReorder: boolean;
+  canToggle: boolean;
   editingNode: FunctionNodeDto | null;
   parentNode: FunctionNodeDto | null;
   functionTree: FunctionNodeDto[];
@@ -46,6 +48,8 @@ function FunctionFormTitle({ editingNode, parentNode }: Readonly<Pick<FunctionNo
 
 export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
   open,
+  canReorder,
+  canToggle,
   editingNode,
   parentNode,
   functionTree,
@@ -139,6 +143,7 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
               ]}
             >
               <Input
+                disabled={isEditing}
                 placeholder={t('access_control_function_code_placeholder')}
                 onChange={e => form.setFieldsValue({ functionCode: e.target.value.toUpperCase() })}
                 className="font-mono uppercase"
@@ -221,7 +226,7 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
               label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_sort_order_label')}</span>}
               rules={[{ required: true }]}
             >
-              <InputNumber min={1} max={999} className="w-full font-mono" />
+              <InputNumber disabled={isEditing && !canReorder} min={1} max={999} className="w-full font-mono" />
             </Form.Item>
 
             <Form.Item
@@ -229,7 +234,7 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
               label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_status_label')}</span>}
               rules={[{ required: true }]}
             >
-              <Radio.Group>
+              <Radio.Group disabled={isEditing && !canToggle}>
                 <Radio value={1}>
                   <span className="text-xs text-emerald-700 font-medium">{t('access_control_function_status_active')}</span>
                 </Radio>

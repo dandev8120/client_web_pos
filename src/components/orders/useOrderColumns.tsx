@@ -1,3 +1,4 @@
+import { keyedEntries } from '../../utils/text';
 import {
 CheckCircleOutlined,
 CopyOutlined,
@@ -9,22 +10,23 @@ PrinterOutlined,QrcodeOutlined,
 ReloadOutlined,
 SyncOutlined
 } from '@ant-design/icons';
-import { App,Button,Dropdown,MenuProps } from 'antd';
-import React,{ useState } from 'react';
+import { App,Button,Dropdown,Flex,MenuProps,Tag,Tooltip,Typography } from 'antd';
+import React,{ useRef,useState,useTransition } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
-SALES_ORDERS_TABLE_COL1,
-SALES_ORDERS_TABLE_COL10,
-SALES_ORDERS_TABLE_COL2,SALES_ORDERS_TABLE_COL3,
-SALES_ORDERS_TABLE_COL4,SALES_ORDERS_TABLE_COL5,SALES_ORDERS_TABLE_COL6,
-SALES_ORDERS_TABLE_COL7,SALES_ORDERS_TABLE_COL8,SALES_ORDERS_TABLE_COL9,
+SALES_ORDERS_TABLE_COLUMN_INVOICE,
+SALES_ORDERS_TABLE_COLUMN_CASE,
+SALES_ORDERS_TABLE_COLUMN_CUSTOMER,
+SALES_ORDERS_TABLE_COLUMN_EMPLOYEE,SALES_ORDERS_TABLE_COLUMN_QUANTITY,SALES_ORDERS_TABLE_COLUMN_DISCOUNT,
+SALES_ORDERS_TABLE_COLUMN_PROMOTION,SALES_ORDERS_TABLE_COLUMN_NET_AMOUNT,
 SALES_ORDERS_TABLE_COPY,
 SALES_ORDERS_TABLE_DELETE,
-SALES_ORDERS_TABLE_DOWNLOAD_VAT,
+SALES_ORDERS_TABLE_VAT_DOWNLOAD,
 SALES_ORDERS_TABLE_EXPORT,
-SALES_ORDERS_TABLE_EXPORT_VAT,
+SALES_ORDERS_TABLE_VAT_PORTAL_OPEN,
 SALES_ORDERS_TABLE_PRINT,
-SALES_ORDERS_TABLE_SYNC_BILL,
-SALES_ORDERS_TABLE_SYNC_SAP,
+SALES_ORDERS_TABLE_RECEIPT_SYNC,
+SALES_ORDERS_TABLE_SAP_SYNC,
 SALES_ORDERS_TABLE_VIEW,
 } from '../../constants/accessControl';
 import { orderService } from '../../services/orderService';
@@ -34,15 +36,54 @@ import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
 import { copyToClipboard } from '../../utils/clipboard';
 import { formatOrderRowToText,parseDiscountCodesToLines,parsePaymentDetails } from './orderHelpers';
 import { DataType } from './orderTypes';
-import { StatusIndicator } from './StatusIndicator';
+import { StatusIndicator, statusKey } from './StatusIndicator';
 
-function transactionStatusClass(status: string): string {
-  if (status === 'SUCCESS') return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-  if (['CANCELED', 'CANCELLED', 'FAILED'].includes(status)) return 'bg-rose-50 text-rose-700 border border-rose-200';
-  return 'bg-amber-50 text-amber-700 border border-amber-200';
+const { Text } = Typography;
+
+function OrderCell({ children }: Readonly<{ children: React.ReactNode }>) {
+  return <Flex vertical justify="center" align="center" gap={4} style={{ minWidth: 0, width: '100%', minHeight: 80 }}>
+    {children}
+  </Flex>;
+}
+
+const clippedText: React.CSSProperties = { minWidth: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+
+function ReceiptLink({ record, onOpen }: Readonly<{ record: DataType; onOpen: (record: DataType) => void }>) {
+  const [opening, startOpening] = useTransition();
+  const value = `${record.storeId}/${record.id}`;
+  return <Button type="link" size="small" loading={opening} disabled={opening} title={value}
+    onClick={event => { event.preventDefault(); startOpening(() => onOpen(record)); }}>
+    <Tag color="blue" variant="outlined">{value}</Tag>
+  </Button>;
+}
+
+function transactionStatusColor(status: string) {
+  if (status === 'SUCCESS') return 'success';
+  if (['CANCELED', 'CANCELLED', 'FAILED'].includes(status)) return 'error';
+  return status ? 'warning' : 'default';
+}
+
+function shiftColor(shift: string | null | undefined) {
+  if (shift === 'CA SÁNG') return 'warning';
+  if (['CA TỐI', 'CA CHIỀU'].includes(shift ?? '')) return 'geekblue';
+  return 'default';
+}
+
+function QuickCopy({ value }: Readonly<{ value: string }>) {
+  const { t } = useTranslation();
+  const label = t('otc_copy_txn');
+  return <Tooltip title={label}>
+    <Button type="text" size="small" shape="circle" icon={<CopyOutlined />}
+      aria-label={`${label}: ${value}`}
+      onClick={event => {
+        event.stopPropagation();
+        void copyToClipboard(value, t('otc_copied', { value }));
+      }} />
+  </Tooltip>;
 }
 
 export interface UseOrderColumnsProps {
+  onRefreshRow: (record: DataType, permission: typeof SALES_ORDERS_TABLE_RECEIPT_SYNC | typeof SALES_ORDERS_TABLE_SAP_SYNC) => Promise<void>;
   page: number;
   pageSize: number;
   ordersUiAccess: Record<string, boolean>;
@@ -59,6 +100,7 @@ export interface UseOrderColumnsProps {
 }
 
 interface OrderActionCellProps {
+  onRefreshRow: UseOrderColumnsProps['onRefreshRow'];
   record: DataType;
   ordersUiAccess: Record<string, boolean>;
   canPrintInvoice: boolean;
@@ -70,6 +112,69 @@ interface OrderActionCellProps {
   handleOpenDetail: (record: DataType) => void;
   modal: ReturnType<typeof App.useApp>['modal'];
   i18n: any;
+}
+
+function buildOrderMenuItems({
+  ordersUiAccess,
+  downloadingVatKey,
+  record,
+  i18n
+}: Pick<OrderActionCellProps, 'ordersUiAccess' | 'downloadingVatKey' | 'record' | 'i18n'>): MenuProps['items'] {
+  return [
+    ordersUiAccess[SALES_ORDERS_TABLE_VIEW] && {
+      key: 'view',
+      label: getFunctionTitleByCode(SALES_ORDERS_TABLE_VIEW, i18n.t('otm_menu_view'), i18n.language),
+      icon: <EyeOutlined />
+    },
+    ordersUiAccess[SALES_ORDERS_TABLE_PRINT] && {
+      key: 'print',
+      label: getFunctionTitleByCode(SALES_ORDERS_TABLE_PRINT, i18n.t('otm_menu_print'), i18n.language),
+      icon: <PrinterOutlined />
+    },
+    ordersUiAccess[SALES_ORDERS_TABLE_VAT_DOWNLOAD] && {
+      key: 'download_vat',
+      label: getFunctionTitleByCode(SALES_ORDERS_TABLE_VAT_DOWNLOAD, i18n.t('otm_menu_download_vat'), i18n.language),
+      icon: <DownloadOutlined />,
+      disabled: downloadingVatKey === record.key
+    },
+    ordersUiAccess[SALES_ORDERS_TABLE_COPY] && {
+      key: 'copy_row',
+      label: getFunctionTitleByCode(SALES_ORDERS_TABLE_COPY, i18n.t('otm_menu_copy'), i18n.language),
+      icon: <CopyOutlined />
+    },
+    {
+      type: 'divider'
+    },
+    ordersUiAccess[SALES_ORDERS_TABLE_SAP_SYNC] && {
+      key: 'sync_sap',
+      label: getFunctionTitleByCode(SALES_ORDERS_TABLE_SAP_SYNC, i18n.t('otm_menu_sync_sap'), i18n.language),
+      icon: <SyncOutlined />
+    },
+    ordersUiAccess[SALES_ORDERS_TABLE_RECEIPT_SYNC] && {
+      key: 'sync_bill',
+      label: getFunctionTitleByCode(SALES_ORDERS_TABLE_RECEIPT_SYNC, i18n.t('otm_menu_sync_bill'), i18n.language),
+      icon: <ReloadOutlined />
+    },
+    ordersUiAccess[SALES_ORDERS_TABLE_VAT_PORTAL_OPEN] && {
+      key: 'allow_vat',
+      label: getFunctionTitleByCode(SALES_ORDERS_TABLE_VAT_PORTAL_OPEN, i18n.t('otm_menu_vat'), i18n.language),
+      icon: <CheckCircleOutlined />
+    },
+    ordersUiAccess[SALES_ORDERS_TABLE_EXPORT] && {
+      key: 'export_excel',
+      label: getFunctionTitleByCode(SALES_ORDERS_TABLE_EXPORT, i18n.t('otm_menu_export'), i18n.language),
+      icon: <FileExcelOutlined />
+    },
+    {
+      type: 'divider'
+    },
+    ordersUiAccess[SALES_ORDERS_TABLE_DELETE] && {
+      key: 'delete',
+      label: getFunctionTitleByCode(SALES_ORDERS_TABLE_DELETE, i18n.t('delete'), i18n.language),
+      icon: <DeleteOutlined />,
+      danger: true
+    }
+  ].filter(Boolean) as MenuProps['items'];
 }
 
 const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
@@ -84,19 +189,22 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
   handleOpenDetail,
   modal,
   i18n,
+  onRefreshRow,
 }) => {
   const [open, setOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const syncRunning = useRef(false);
 
   const handleMenuClick = ({ key }: { key: string }) => {
     setOpen(false);
     const rowActionRequiredAccess: Record<string, string> = {
       view: SALES_ORDERS_TABLE_VIEW,
       print: SALES_ORDERS_TABLE_PRINT,
-      download_vat: SALES_ORDERS_TABLE_DOWNLOAD_VAT,
+      download_vat: SALES_ORDERS_TABLE_VAT_DOWNLOAD,
       copy_row: SALES_ORDERS_TABLE_COPY,
-      sync_sap: SALES_ORDERS_TABLE_SYNC_SAP,
-      sync_bill: SALES_ORDERS_TABLE_SYNC_BILL,
-      allow_vat: SALES_ORDERS_TABLE_EXPORT_VAT,
+      sync_sap: SALES_ORDERS_TABLE_SAP_SYNC,
+      sync_bill: SALES_ORDERS_TABLE_RECEIPT_SYNC,
+      allow_vat: SALES_ORDERS_TABLE_VAT_PORTAL_OPEN,
       export_excel: SALES_ORDERS_TABLE_EXPORT,
     };
     const requiredCode = rowActionRequiredAccess[key];
@@ -104,101 +212,118 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
       message.error(i18n.t('otm_no_perm'));
       return;
     }
-    if (key === 'view') {
-      handleOpenDetail(record);
-    } else if (key === 'print') {
-      if (!canPrintInvoice) {
-        message.error(i18n.t('otm_no_print_perm'));
-        return;
+    switch (key) {
+      case 'view': {
+        handleOpenDetail(record);
+        break;
       }
-      setPrintOrder(record);
-      setIsPrintModalOpen(true);
-    } else if (key === 'download_vat') {
-      if (record.invoiceNo === 'Chưa xuất') {
-        message.warning(i18n.t('otm_no_vat_invoice'));
-        return;
+      case 'print': {
+        if (!canPrintInvoice) {
+          message.error(i18n.t('otm_no_print_perm'));
+          return;
+        }
+        setPrintOrder(record);
+        setIsPrintModalOpen(true);
+        break;
       }
-      setDownloadingVatKey(record.key);
-      orderService.downLoadVAT(
-        String(record.storeId),
-        String(record.id)
-      )
-      .then(({ blob, fileName }) => {
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.setAttribute('download', fileName);
+      case 'download_vat': {
+        if (record.invoiceNo === 'Chưa xuất') {
+          message.warning(i18n.t('otm_no_vat_invoice'));
+          return;
+        }
+        setDownloadingVatKey(record.key);
+        orderService.downLoadVAT(
+          String(record.storeId),
+          String(record.id)
+        )
+        .then(({ blob, fileName }) => {
+          const url = window.URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.setAttribute('download', fileName);
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.URL.revokeObjectURL(url);
+          message.success(i18n.t('otm_vat_downloaded', { id: record.id }));
+        })
+        .catch((err: any) => {
+          message.error(i18n.t('otm_vat_download_fail', { msg: err.message || i18n.t('otm_unknown_error') }));
+        })
+        .finally(() => {
+          setDownloadingVatKey(null);
+        });
+        break;
+      }
+      case 'copy_row': {
+        const rowText = formatOrderRowToText(record, i18n?.language);
+        void copyToClipboard(rowText, i18n.t('otm_row_copied', { id: record.id }));
+        break;
+      }
+      case 'delete': {
+        if (!canCancelOrder) {
+          message.error(i18n.t('otm_no_delete_perm'));
+          return;
+        }
+        modal.confirm({
+          title: i18n.t('otm_delete_title', { id: record.id }),
+          content: i18n.t('otm_delete_content'),
+          okText: i18n.t('delete'),
+          okType: 'danger',
+          cancelText: i18n.t('cancel'),
+          onOk() {
+            message.success(i18n.t('otm_deleted', { id: record.id }));
+          }
+        });
+        break;
+      }
+      case 'sync_sap':
+      case 'sync_bill': {
+        if (syncRunning.current) return;
+        syncRunning.current = true;
+        setSyncing(true);
+        void onRefreshRow(record, key === 'sync_sap' ? SALES_ORDERS_TABLE_SAP_SYNC : SALES_ORDERS_TABLE_RECEIPT_SYNC)
+          .finally(() => { syncRunning.current = false; setSyncing(false); });
+        break;
+      }
+      case 'allow_vat': {
+        void openVatPortal(record, i18n?.language);
+        break;
+      }
+      case 'export_excel': {
+        const csvData = [
+          [i18n.t('otc_store'), i18n.t('otc_receipt'), i18n.t('otc_invoice_no'), i18n.t('otc_csv_qr'), i18n.t('otc_customer'), i18n.t('otc_csv_custcode'), i18n.t('otc_csv_phone'), i18n.t('otc_employee'), i18n.t('otc_qty'), i18n.t('otc_discount'), i18n.t('otc_promo'), i18n.t('otc_total'), i18n.t('otc_shift'), i18n.t('otc_case'), i18n.t('otc_csv_time'), i18n.t('otc_sap'), i18n.t('otc_order_status')],
+          [
+            record.storeId,
+            record.id,
+            record.invoiceNo,
+            record.qrDetails?.join('; ') || record.qrTransactionId || '',
+            record.customer,
+            record.customerCode || '',
+            record.phone || '',
+            record.employee,
+            record.quantity,
+            record.lineDiscount || 0,
+            record.discount,
+            record.total,
+            record.shiftName || '',
+            record.caseCode || '',
+            record.time,
+            record.sapStatus === 1 || record.sapStatus === '1' ? i18n.t('otc_synced') : i18n.t('otc_pending'),
+            record.status || i18n.t('otc_completed')
+          ]
+        ];
+        const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + csvData.map(e => e.map(val => `"${val}"`).join(",")).join("\n");
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `Order_Detail_${record.id}.csv`);
         document.body.appendChild(link);
         link.click();
         link.remove();
-        window.URL.revokeObjectURL(url);
-        message.success(i18n.t('otm_vat_downloaded', { id: record.id }));
-      })
-      .catch((err: any) => {
-        message.error(i18n.t('otm_vat_download_fail', { msg: err.message || i18n.t('otm_unknown_error') }));
-      })
-      .finally(() => {
-        setDownloadingVatKey(null);
-      });
-    } else if (key === 'copy_row') {
-      const rowText = formatOrderRowToText(record, i18n?.language);
-      void copyToClipboard(rowText, i18n.t('otm_row_copied', { id: record.id }));
-    } else if (key === 'delete') {
-      if (!canCancelOrder) {
-        message.error(i18n.t('otm_no_delete_perm'));
-        return;
+        message.success(i18n.t('otm_csv_exported', { id: record.id }));
+        break;
       }
-      modal.confirm({
-        title: i18n.t('otm_delete_title', { id: record.id }),
-        content: i18n.t('otm_delete_content'),
-        okText: i18n.t('delete'),
-        okType: 'danger',
-        cancelText: i18n.t('cancel'),
-        onOk() {
-          message.success(i18n.t('otm_deleted', { id: record.id }));
-        }
-      });
-    } else if (key === 'sync_sap') {
-      message.success(i18n.t('otm_sap_synced', { id: record.id }));
-    } else if (key === 'sync_bill') {
-      message.loading(i18n.t('otm_bill_syncing', { id: record.id }), 1);
-      setTimeout(() => {
-        message.success(i18n.t('otm_bill_synced', { id: record.id }));
-      }, 800);
-    } else if (key === 'allow_vat') {
-      void openVatPortal(record, i18n?.language);
-    } else if (key === 'export_excel') {
-      const csvData = [
-        [i18n.t('otc_store'), i18n.t('otc_receipt'), i18n.t('otc_invoice_no'), i18n.t('otc_csv_qr'), i18n.t('otc_customer'), i18n.t('otc_csv_custcode'), i18n.t('otc_csv_phone'), i18n.t('otc_employee'), i18n.t('otc_qty'), i18n.t('otc_discount'), i18n.t('otc_promo'), i18n.t('otc_total'), i18n.t('otc_shift'), i18n.t('otc_case'), i18n.t('otc_csv_time'), i18n.t('otc_sap'), i18n.t('otc_order_status')],
-        [
-          record.storeId,
-          record.id,
-          record.invoiceNo,
-          record.qrDetails?.join('; ') || record.qrTransactionId || '',
-          record.customer,
-          record.customerCode || '',
-          record.phone || '',
-          record.employee,
-          record.quantity,
-          record.lineDiscount || 0,
-          record.discount,
-          record.total,
-          record.shiftName || '',
-          record.caseCode || '',
-          record.time,
-          record.sapStatus === 1 || record.sapStatus === '1' ? i18n.t('otc_synced') : i18n.t('otc_pending'),
-          record.status || i18n.t('otc_completed')
-        ]
-      ];
-      const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + csvData.map(e => e.map(val => `"${val}"`).join(",")).join("\n");
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement("a");
-      link.setAttribute("href", encodedUri);
-      link.setAttribute("download", `Order_Detail_${record.id}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      message.success(i18n.t('otm_csv_exported', { id: record.id }));
     }
   };
 
@@ -206,8 +331,11 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
     return (
       <Button
         type="text"
+        size="small"
         shape="circle"
-        icon={<MoreOutlined className="text-slate-600" />}
+        loading={syncing}
+        disabled={syncing}
+        icon={<MoreOutlined />}
         onClick={(e) => {
           e.stopPropagation();
           setOpen(true);
@@ -216,19 +344,8 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
     );
   }
 
-  const items: MenuProps['items'] = [
-    ordersUiAccess[SALES_ORDERS_TABLE_VIEW] && { key: 'view', label: getFunctionTitleByCode(SALES_ORDERS_TABLE_VIEW, i18n.t('otm_menu_view'), i18n.language), icon: <EyeOutlined className="text-blue-600" /> },
-    ordersUiAccess[SALES_ORDERS_TABLE_PRINT] && { key: 'print', label: getFunctionTitleByCode(SALES_ORDERS_TABLE_PRINT, i18n.t('otm_menu_print'), i18n.language), icon: <PrinterOutlined className="text-slate-600" /> },
-    ordersUiAccess[SALES_ORDERS_TABLE_DOWNLOAD_VAT] && { key: 'download_vat', label: getFunctionTitleByCode(SALES_ORDERS_TABLE_DOWNLOAD_VAT, i18n.t('otm_menu_download_vat'), i18n.language), icon: <DownloadOutlined className="text-indigo-600" />, disabled: downloadingVatKey === record.key },
-    ordersUiAccess[SALES_ORDERS_TABLE_COPY] && { key: 'copy_row', label: getFunctionTitleByCode(SALES_ORDERS_TABLE_COPY, i18n.t('otm_menu_copy'), i18n.language), icon: <CopyOutlined className="text-emerald-600" /> },
-    { type: 'divider' },
-    ordersUiAccess[SALES_ORDERS_TABLE_SYNC_SAP] && { key: 'sync_sap', label: getFunctionTitleByCode(SALES_ORDERS_TABLE_SYNC_SAP, i18n.t('otm_menu_sync_sap'), i18n.language), icon: <SyncOutlined className="text-emerald-600" /> },
-    ordersUiAccess[SALES_ORDERS_TABLE_SYNC_BILL] && { key: 'sync_bill', label: getFunctionTitleByCode(SALES_ORDERS_TABLE_SYNC_BILL, i18n.t('otm_menu_sync_bill'), i18n.language), icon: <ReloadOutlined className="text-cyan-600" /> },
-    ordersUiAccess[SALES_ORDERS_TABLE_EXPORT_VAT] && { key: 'allow_vat', label: getFunctionTitleByCode(SALES_ORDERS_TABLE_EXPORT_VAT, i18n.t('otm_menu_vat'), i18n.language), icon: <CheckCircleOutlined className="text-blue-600" /> },
-    ordersUiAccess[SALES_ORDERS_TABLE_EXPORT] && { key: 'export_excel', label: getFunctionTitleByCode(SALES_ORDERS_TABLE_EXPORT, i18n.t('otm_menu_export'), i18n.language), icon: <FileExcelOutlined className="text-emerald-700" /> },
-    { type: 'divider' },
-    ordersUiAccess[SALES_ORDERS_TABLE_DELETE] && { key: 'delete', label: getFunctionTitleByCode(SALES_ORDERS_TABLE_DELETE, i18n.t('delete'), i18n.language), icon: <DeleteOutlined />, danger: true },
-  ].filter(Boolean) as MenuProps['items'];
+
+  const items: MenuProps['items'] = buildOrderMenuItems({ ordersUiAccess, downloadingVatKey, record, i18n });
 
   return (
     <Dropdown
@@ -247,7 +364,7 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
         }
       }}
     >
-      <Button type="text" shape="circle" icon={<MoreOutlined className="text-slate-600" />} />
+      <Button type="text" size="small" shape="circle" icon={<MoreOutlined />} />
     </Dropdown>
   );
 });
@@ -255,65 +372,46 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
 export const useOrderColumns = ({
   page, pageSize, ordersUiAccess, canPrintInvoice, canCancelOrder,
   downloadingVatKey, setDownloadingVatKey, setPrintOrder, setIsPrintModalOpen,
-  handleOpenDetail, modal, i18n, onPreviewVat
+  handleOpenDetail, modal, i18n, onPreviewVat, onRefreshRow
 }: UseOrderColumnsProps) => {
   return [
     {
       title: 'STT',
       key: 'stt',
+      exportValue: (_record: DataType, index: number) => (page - 1) * pageSize + index + 1,
       width: 60,
       fixed: 'left' as const,
       align: 'center' as const,
       resizable: false,
       render: (_: any, __: any, index: number) => (
-        <span className="text-xs font-mono font-medium text-slate-500">
+        <OrderCell><Text type="secondary">
           {(page - 1) * pageSize + index + 1}
-        </span>
+        </Text></OrderCell>
       ),
     },
     {
-      title: i18n.t('otc_store'),
-      dataIndex: 'storeId',
-      key: 'storeId',
-      searchText: (record: DataType) => record.storeId,
-      width: 130,
-      fixed: 'left' as const,
-      align: 'center' as const,
-      searchable: true,
-      resizable: false,
-      render: (text: string) => (
-        <span className="inline-block font-mono text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
-          {text}
-        </span>
-      )
-    },
-    {
-      title: i18n.t('otc_receipt'),
+      title: i18n.t('otc_store_receipt'),
       dataIndex: 'id',
       key: 'id',
-      searchText: (record: DataType) => record.id,
-      width: 190,
+      searchFields: ['storeId'],
+      searchText: (record: DataType) => [record.storeId, record.id, `${record.storeId}/${record.id}`],
+      width: 250,
       fixed: 'left' as const,
       align: 'center' as const,
       searchable: true,
       resizable: false,
       render: (text: string, record: DataType) => (
-        <button type="button"    
-          onClick={(e) => {
-            e.preventDefault();
-            handleOpenDetail(record);
-          }}
-          className="native-action-inline font-mono font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer inline-block whitespace-nowrap"
-          title={text}
-        >
-          {text}
-        </button>
+        <OrderCell><Flex justify="center" align="center" gap={4} wrap={false}>
+          <ReceiptLink record={record} onOpen={handleOpenDetail} />
+          <QuickCopy value={`${record.storeId}/${text}`} />
+        </Flex></OrderCell>
       ),
     },
     {
-      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COL1, i18n.t('otc_invoice_no'), i18n.language),
+      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COLUMN_INVOICE, i18n.t('otc_invoice_no'), i18n.language),
       dataIndex: 'invoiceNo',
       key: 'invoiceNo',
+      width: 190,
       align: 'center' as const,
       searchable: true,
       searchFields: ['invoiceNo', 'statusVAT'],
@@ -324,167 +422,133 @@ export const useOrderColumns = ({
       resizable: true,
       render: (text: string, record: DataType) => {
         const hasInvoice = text && text !== 'Chưa xuất';
+        const vatTitle = record.statusVAT == null ? undefined : String(record.statusVAT);
         return (
-          <div className="flex flex-col items-center gap-1">
+          <OrderCell>
             {!hasInvoice ? (
-              <span className="text-amber-600 font-medium text-xs bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 inline-block">{i18n.t('otc_not_issued')}</span>
+              <Tooltip title={vatTitle}>
+                <Tag color={record.statusVAT ? 'success' : 'default'} variant="outlined" title={vatTitle}>{i18n.t('otc_not_issued')}</Tag>
+              </Tooltip>
             ) : (
-              <button type="button"
-                
-                
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onPreviewVat?.(record);
-                }}
-                
-                className="native-action-inline text-xs font-mono bg-blue-50 text-blue-700 hover:bg-blue-100 hover:text-blue-900 px-1.5 py-0.5 rounded border border-blue-200 inline-block whitespace-nowrap cursor-pointer transition-colors shadow-xs"
-                title={`${text} - Xem trước VAT PDF`}
-              >
-                {text}
-              </button>
+              <Flex justify="center" align="center" gap={4} wrap={false}>
+                <Tooltip title={vatTitle}>
+                  <Button type="link" size="small"
+                    loading={downloadingVatKey === record.key}
+                    disabled={downloadingVatKey !== null}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPreviewVat?.(record);
+                    }}
+                    title={vatTitle}
+                  >
+                    <Tag color={record.statusVAT ? 'success' : 'default'} variant="outlined">{text}</Tag>
+                  </Button>
+                </Tooltip>
+                <QuickCopy value={text} />
+              </Flex>
             )}
-            {record.statusVAT !== undefined && record.statusVAT !== null && (
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-sm font-medium ${record.statusVAT ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
-                VAT: {record.statusVAT ? 'True' : 'False'}
-              </span>
-            )}
-          </div>
+          </OrderCell>
         );
       }
     },
     {
-      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COL2, i18n.t('otc_qr_txn'), i18n.language),
+      title: i18n.t('otc_qr_txn'),
       dataIndex: 'qrDetails',
       key: 'qrDetails',
+      width: 330,
       align: 'center' as const,
       searchFields: ['paymentMethod', 'bankCode', 'transactionCode', 'transactionStatus'],
       resizable: true,
       render: (_: any, record: DataType) => {
         const payment = parsePaymentDetails(record);
 
-        if (!payment.hasInfo) {
-          return <span className="text-slate-400 text-xs font-mono">N/A</span>;
-        }
-
         const { paymentMethod, bankCode, transactionCode, transactionStatus, rawList } = payment;
+        const method = [paymentMethod, bankCode].filter(Boolean).join(' / ');
 
         return (
-          <div className="space-y-1 py-0.5 text-[11px] font-mono flex flex-col items-center">
-            {(paymentMethod || bankCode) && (
-              <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                <QrcodeOutlined className="text-sky-600 shrink-0 text-xs" />
-                <span className="whitespace-normal break-words">
-                  {paymentMethod}
-                  {bankCode ? <span className="text-slate-400 font-normal"> / {bankCode}</span> : ''}
-                </span>
-              </div>
-            )}
-            {transactionCode && (
-              <div className="flex items-center justify-between gap-1.5 bg-sky-50 border border-sky-200/80 px-2 py-0.5 rounded text-sky-950 w-full">
-                <span className="text-[10px] text-sky-700 font-sans font-medium shrink-0">{i18n.t('otc_txn_code')}</span>
-                <span className="font-bold text-sky-900 break-all flex-1 font-mono select-all text-center">{transactionCode}</span>
-                <CopyOutlined
-                  title={i18n.t('otc_copy_txn')}
-                  className="cursor-pointer text-sky-500 hover:text-sky-700 text-[10px] shrink-0"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void copyToClipboard(transactionCode, i18n.t('otm_qr_copied', { code: transactionCode }));
-                  }}
-                />
-              </div>
-            )}
-            {transactionStatus && (
-              <div>
-                <span
-                  className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                    transactionStatusClass(transactionStatus)
-                  }`}
-                >
-                  {transactionStatus}
-                </span>
-              </div>
-            )}
-            {rawList.map((item, idx) => (
-              <div key={idx} className="flex items-center gap-1 text-[11px] text-slate-600 whitespace-normal break-words" title={item}>
-                <span className="w-1 h-1 rounded-full bg-slate-400 shrink-0"></span>
-                <span className="break-words">{item}</span>
-              </div>
-            ))}
-          </div>
+          <Tooltip title={rawList.length ? rawList.join('\n') : undefined}>
+            <OrderCell>
+              <Tooltip title={transactionStatus}>
+                <Tag color={transactionStatusColor(transactionStatus)} variant="outlined" icon={<QrcodeOutlined />}
+                  title={transactionStatus} style={{ maxWidth: '100%' }}
+                  styles={{ content: { overflow: 'hidden', textOverflow: 'ellipsis' } }}
+                >{method || '—'}</Tag>
+              </Tooltip>
+              <Text strong style={clippedText} title={transactionCode}>{transactionCode || '—'}</Text>
+            </OrderCell>
+          </Tooltip>
         );
       }
     },
     {
-      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COL3, i18n.t('otc_customer'), i18n.language),
+      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COLUMN_CUSTOMER, i18n.t('otc_customer'), i18n.language),
       dataIndex: 'customer',
       key: 'customer',
+      width: 240,
       align: 'center' as const,
       searchable: true,
       searchFields: ['customerCode', 'phone'],
       searchText: (record: DataType) => [record.customer, record.customerCode, record.phone || i18n.t('otc_no_phone')],
       resizable: true,
       render: (text: string, record: DataType) => (
-        <div className="space-y-1 py-0.5 text-center flex flex-col items-center">
-          <div className="text-xs font-semibold text-slate-800" title={text}>
+        <OrderCell>
+          {record.customerCode && <Tag color="blue" variant="outlined">{record.customerCode}</Tag>}
+          <Text strong style={clippedText} title={text}>
             {text}
-          </div>
-          <div>
-            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-blue-200 bg-blue-50 text-blue-700">
-              {record.customerCode}
-            </span>
-          </div>
-          <div className="text-[11px] text-slate-500 font-mono">
+          </Text>
+          <Text type="secondary" style={clippedText} title={record.phone || i18n.t('otc_no_phone')}>
             {record.phone ? record.phone : i18n.t('otc_no_phone')}
-          </div>
-        </div>
+          </Text>
+        </OrderCell>
       ),
     },
     {
-      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COL4, i18n.t('otc_employee'), i18n.language),
+      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COLUMN_EMPLOYEE, i18n.t('otc_employee'), i18n.language),
       dataIndex: 'employee',
       key: 'employee',
+      width: 170,
       align: 'center' as const,
       resizable: true,
       render: (text: string, record: DataType) => (
-        <div className="space-y-1 py-0.5 text-center flex flex-col items-center">
-          <div className="text-xs font-medium text-slate-800" title={text}>
+        <OrderCell>
+          {record.employeeCode && <Tag color="blue" variant="outlined">{record.employeeCode}</Tag>}
+          <Text strong style={clippedText} title={text}>
             {text}
-          </div>
-          <div>
-            <span className="text-[10px] px-1.5 py-0.5 rounded text-slate-600 bg-slate-100 border border-slate-200 font-mono">
-              {record.employeeCode}
-            </span>
-          </div>
-        </div>
+          </Text>
+        </OrderCell>
       )
     },
     {
-      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COL5, i18n.t('otc_qty'), i18n.language),
+      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COLUMN_QUANTITY, i18n.t('otc_qty'), i18n.language),
       dataIndex: 'quantity',
       key: 'quantity',
+      width: 110,
       align: 'center' as const,
       resizable: true,
-      render: (value: number) => <span className="font-semibold text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full">{value}</span>
+      render: (value: number) => <OrderCell><Tag variant="outlined"><strong>{value}</strong></Tag></OrderCell>
     },
     {
-      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COL6, i18n.t('otc_discount'), i18n.language),
+      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COLUMN_DISCOUNT, i18n.t('otc_discount'), i18n.language),
       dataIndex: 'totalDiscount',
       key: 'totalDiscount',
+      width: 150,
       align: 'center' as const,
       resizable: true,
       render: (value: number, record: DataType) => {
         const val = (record.totalDiscount ?? (record.lineDiscount ?? record.discount ?? 0));
         return (
-          <span className="text-slate-700 text-xs font-medium font-mono">
+          <OrderCell><Text strong={Boolean(val)}>
             {val ? `${val.toLocaleString('vi-VN')} ₫` : '0 ₫'}
-          </span>
+          </Text></OrderCell>
         );
       }
     },
     {
-      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COL7, i18n.t('otc_promo'), i18n.language),
+      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COLUMN_PROMOTION, i18n.t('otc_promo'), i18n.language),
       dataIndex: 'promotionNote',
       key: 'promotionNote',
+      ellipsis: { showTitle: false },
+      width: 200,
       align: 'center' as const,
       resizable: true,
       render: (value: string, record: DataType) => {
@@ -498,101 +562,94 @@ export const useOrderColumns = ({
         }
 
         if (!rawStr || rawStr === 'Không') {
-          return <span className="text-slate-400 text-xs font-mono">{i18n.t('otc_no_promo')}</span>;
+          return <OrderCell>{i18n.t('otc_no_promo')}</OrderCell>;
         }
 
         const lines = parseDiscountCodesToLines(rawStr);
 
         return (
-          <div className="flex items-start justify-between gap-1.5 bg-rose-50/80 border border-rose-200/80 text-rose-950 px-2.5 py-1.5 rounded-md group hover:bg-rose-100/80 transition-colors max-w-full mx-auto">
-            <div className="font-mono text-[11px] leading-snug space-y-0.5 break-all text-left">
-              {lines.map((line, idx) => (
-                <div key={idx} className="hover:text-rose-600 transition-colors select-text">
-                  {line}
-                </div>
+            <OrderCell>
+              {keyedEntries(lines, String).map(({ item: line, key }) => (
+                <Flex key={key} justify="center" align="center" gap={4} wrap={false} style={{ minWidth: 0, width: '100%' }}>
+                  <Tag color="blue" variant="outlined" title={line}
+                    style={{ minWidth: 0, maxWidth: 'calc(100% - 28px)', marginInlineEnd: 0, overflow: 'hidden', flex: '0 1 auto' }}
+                    styles={{ content: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } }}>
+                    {line}
+                  </Tag>
+                  <span style={{ flex: '0 0 24px' }}><QuickCopy value={line} /></span>
+                </Flex>
               ))}
-            </div>
-            <CopyOutlined 
-              title={i18n.t('otc_copy_promo')}
-              className="cursor-pointer text-rose-400 hover:text-rose-700 shrink-0 text-xs mt-0.5" 
-              onClick={(e) => {
-                e.stopPropagation();
-                void copyToClipboard(rawStr, i18n.t('otm_promo_copied', { codes: rawStr }));
-              }} 
-            />
-          </div>
+            </OrderCell>
         );
       }
     },
     {
-      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COL8, i18n.t('otc_total'), i18n.language),
+      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COLUMN_NET_AMOUNT, i18n.t('otc_total'), i18n.language),
       dataIndex: 'total',
       key: 'total',
+      width: 170,
       align: 'center' as const,
       resizable: true,
       sorter: (a: DataType, b: DataType) => a.total - b.total,
       render: (value: number) => (
-        <span className="font-bold text-blue-600 text-xs font-mono">
+        <OrderCell><Text strong>
           {value.toLocaleString('vi-VN')} ₫
-        </span>
+        </Text></OrderCell>
       ),
     },
     {
-      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COL9, i18n.t('otc_shift'), i18n.language),
-      dataIndex: 'shiftName',
-      key: 'shiftName',
-      align: 'center' as const,
-      resizable: true,
-      render: (text: string) => (
-        <span className="inline-block text-[11px] px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 font-medium">
-          {text || i18n.t('otc_default_shift')}
-        </span>
-      )
-    },
-    {
-      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COL10, i18n.t('otc_case'), i18n.language),
+      title: getFunctionTitleByCode(SALES_ORDERS_TABLE_COLUMN_CASE, i18n.t('otc_case'), i18n.language),
       dataIndex: 'caseCode',
       key: 'caseCode',
+      width: 100,
       align: 'center' as const,
       resizable: true,
-      render: (text: string) => <code className="text-xs font-mono text-slate-600 bg-slate-50 px-1 py-0.5 rounded border border-slate-200">{text || 'N/A'}</code>
+      render: (text: string) => <OrderCell><Text>{text || 'N/A'}</Text></OrderCell>
     },
     {
       title: i18n.t('otc_time'),
       dataIndex: 'time',
       key: 'time',
+      width: 210,
       align: 'center' as const,
       resizable: true,
-      render: (text: string) => <span className="text-xs text-slate-500 font-mono">{text}</span>
+      render: (text: string, record: DataType) => (
+        <OrderCell><Tooltip title={record.shiftName}>
+          <Tag variant="outlined" title={record.shiftName ?? undefined}
+            color={shiftColor(record.shiftName)}>
+            {text}
+          </Tag>
+        </Tooltip></OrderCell>
+      ),
     },
     {
-      title: i18n.t('otc_sap'),
-      dataIndex: 'sapStatus',
-      key: 'sapStatus',
-      align: 'center' as const,
-      resizable: true,
-      render: (status: any) => (
-        <StatusIndicator status={status} type="sap" />
-      )
-    },
-    {
-      title: i18n.t('otc_order_status'),
+      title: i18n.t('status'),
       dataIndex: 'status',
       key: 'status',
+      exportValue: (record: DataType) => [i18n.t(`otc_status_${statusKey(record.sapStatus, 'sap')}`),
+        i18n.t(`otc_status_${statusKey(record.status, 'order')}`)].join(' / '),
+      width: 200,
       align: 'center' as const,
       resizable: true,
-      render: (status: any) => (
-        <StatusIndicator status={status} type="order" />
+      render: (status: unknown, record: DataType) => (
+        <OrderCell>
+          <StatusIndicator status={record.sapStatus} type="sap" tableStyle showLabel />
+          <StatusIndicator status={status} type="order" tableStyle showLabel />
+        </OrderCell>
       )
     },
-    ...(ordersUiAccess[SALES_ORDERS_TABLE_VIEW] ? [{
+    ...([SALES_ORDERS_TABLE_VIEW, SALES_ORDERS_TABLE_PRINT, SALES_ORDERS_TABLE_VAT_DOWNLOAD,
+      SALES_ORDERS_TABLE_COPY, SALES_ORDERS_TABLE_SAP_SYNC, SALES_ORDERS_TABLE_RECEIPT_SYNC,
+      SALES_ORDERS_TABLE_VAT_PORTAL_OPEN, SALES_ORDERS_TABLE_EXPORT, SALES_ORDERS_TABLE_DELETE]
+      .some(code => ordersUiAccess[code]) ? [{
       title: i18n.t('actions'),
       key: 'action',
+      exportable: false,
       fixed: 'right' as const,
       align: 'center' as const,
       width: 90,
       render: (_: any, record: DataType) => (
-        <OrderActionCell
+        <OrderCell><OrderActionCell
           record={record}
           ordersUiAccess={ordersUiAccess}
           canPrintInvoice={canPrintInvoice}
@@ -604,7 +661,8 @@ export const useOrderColumns = ({
           handleOpenDetail={handleOpenDetail}
           modal={modal}
           i18n={i18n}
-        />
+          onRefreshRow={onRefreshRow}
+        /></OrderCell>
       ),
     }] : []),
   ];

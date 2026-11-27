@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Button, Input, Space, Tag, Modal, Dropdown, Table } from 'antd';
+import { Button, Input, Tag, Modal, Dropdown, App } from 'antd';
 import type { ColumnsType, TableProps } from 'antd/es/table';
+import { SmartTable } from '../SmartTable';
 import {
   PlusOutlined,
   DeleteOutlined,
@@ -15,8 +16,10 @@ import { useTranslation } from 'react-i18next';
 import { message } from '../../services/toastMessage';
 import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
 import {
-  SYSTEM_ACCESS_CONTROL_IMPORT,
-  SYSTEM_ACCESS_CONTROL_EXPORT,
+  SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE,
+  SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE,
+  SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT,
+  SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT,
   SYSTEM_ACCESS_CONTROL_REFRESH,
 } from '../../constants/accessControl';
 
@@ -27,7 +30,8 @@ interface UserSubjectPanelProps {
   onSearchKeyword?: (keyword: string) => void;
   selectedSubject: string;
   mySubject: string;
-  canManage: boolean;
+  canCreate: boolean;
+  canDelete: boolean;
   loading?: boolean;
   /** Count grants riêng đã lưu trên BE theo username (dòng search gọn). */
   grantsCountMap?: Record<string, number>;
@@ -61,7 +65,8 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
   onSearchKeyword,
   selectedSubject,
   mySubject,
-  canManage,
+  canCreate,
+  canDelete,
   loading = false,
   grantsCountMap = {},
   currentPage = 1,
@@ -76,6 +81,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
   onImport,
 }) => {
   const { t, i18n } = useTranslation();
+  const { modal } = App.useApp();
   const lang = i18n.language || 'vi';
   const [bulkSelectedKeys, setBulkSelectedKeys] = useState<React.Key[]>([]);
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -133,7 +139,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
   const handleConfirmBulkDelete = () => {
     const keys = bulkSelectedKeys.map(String);
     if (keys.length === 0) return;
-    Modal.confirm({
+    modal.confirm({
       title: t('access_control_user_bulk_delete_confirm_title', { count: keys.length }),
       content: t('access_control_user_bulk_delete_confirm_content'),
       okText: t('access_control_common_delete'),
@@ -176,7 +182,8 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
           type="text"
           danger
           icon={<DeleteOutlined />}
-          disabled={!canManage}
+          disabled={!canDelete}
+          aria-label={getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE, t('access_control_common_delete'), lang)}
           onClick={e => {
             e.stopPropagation();
             setConfirmDelete(record.subject);
@@ -210,10 +217,10 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
               setDraft('');
               setIsAddOpen(true);
             }}
-            disabled={!canManage}
+            disabled={!canCreate}
             className="bg-blue-600 hover:bg-blue-700 text-xs shadow-xs"
           >
-            {t('access_control_user_add_button')}
+            {getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE, t('access_control_user_add_button'), lang)}
           </Button>
 
           <Dropdown
@@ -221,13 +228,13 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
               items: [
                 {
                   key: 'import',
-                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_IMPORT, t('access_control_common_import_excel'), lang),
+                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT, t('access_control_common_import_excel'), lang),
                   icon: <ImportOutlined />,
                   onClick: onImport,
                 },
                 {
                   key: 'export',
-                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_EXPORT, t('access_control_common_export_excel'), lang),
+                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT, t('access_control_common_export_excel'), lang),
                   icon: <ExportOutlined />,
                   onClick: onExportUser || handleExportCsv,
                 },
@@ -268,37 +275,17 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
           : t('access_control_user_showing_count', { count: subjects.length })}
       </div>
 
-      {/* Bulk Action Bar */}
-      {bulkSelectedKeys.length > 0 && (
-        <div className="mb-3 p-2 bg-blue-50 border border-blue-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
-          <span>
-            {t('access_control_user_bulk_selected_count', { count: bulkSelectedKeys.length })}
-          </span>
-          <Space size={4}>
-            <Button size="small" type="text" onClick={() => setBulkSelectedKeys([])}>
-              {t('access_control_common_deselect_all')}
-            </Button>
-            <Button
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-              disabled={!canManage}
-              onClick={handleConfirmBulkDelete}
-
-            >
-              {t('access_control_common_delete')}
-            </Button>
-          </Space>
-        </div>
-      )}
-
       {/* Users Table */}
       <div className="flex-1 overflow-x-auto">
-        <Table<UserRow>
+        <SmartTable<UserRow>
           rowKey="subject"
           columns={columns}
           dataSource={subjects.map(s => ({ key: s, subject: s }))}
           rowSelection={rowSelection}
+          selectedRowKeys={bulkSelectedKeys}
+          onBatchDelete={canDelete ? handleConfirmBulkDelete : undefined}
+          allowBatchExport={false}
+          responsiveExpanded={false}
           size="small"
           loading={loading}
           scroll={{ x: 'max-content' }}

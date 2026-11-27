@@ -15,14 +15,15 @@ import { FunctionNodeDto, RoleResponseDto } from '../../dtos/AccessControlDto';
 import { getLocalizedFunctionTitle, getFunctionTitleByCode } from '../../utils/accessControlPresets';
 import { accessControlService } from '../../services/accessControlService';
 import {
-  SYSTEM_ACCESS_CONTROL_EDIT_TREE,
-  SYSTEM_ACCESS_CONTROL_CREATE_TREE,
-  SYSTEM_ACCESS_CONTROL_TOGGLE_TREE,
-  SYSTEM_ACCESS_CONTROL_DELETE_TREE,
-  SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE,
-  SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE,
-  SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE,
-  SYSTEM_ACCESS_CONTROL_SAVE,
+  SYSTEM_ACCESS_CONTROL_FUNCTION_EDIT,
+  SYSTEM_ACCESS_CONTROL_FUNCTION_CREATE,
+  SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE,
+  SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER,
+  SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE,
+  SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE_MANY,
+  SYSTEM_ACCESS_CONTROL_FUNCTION_EXPORT,
+  SYSTEM_ACCESS_CONTROL_FUNCTION_IMPORT,
+  SYSTEM_ACCESS_CONTROL_ROLE_GRANTS_SAVE,
   SYSTEM_ACCESS_CONTROL_REFRESH,
 } from '../../constants/accessControl';
 
@@ -79,6 +80,7 @@ interface FunctionTreePanelProps {
   language: string;
   /** Quyền FUNCTION-level của user hiện tại (system/access-control). */
   acAccess?: Record<string, boolean>;
+  savePermissionCode?: string;
   onCheckChange: (keys: string[]) => void;
   onSave: () => void;
   onUndo: () => void;
@@ -125,7 +127,7 @@ const locateSiblingGroup = (code: string, nodes: FunctionNodeDto[]): FunctionNod
 
 export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
   const {
-    selectedRole, selectedSubject, subjectKind, functionTree, stagedCheckedKeys, isDirty, isOwner, language, acAccess,
+    selectedRole, selectedSubject, subjectKind, functionTree, stagedCheckedKeys, isDirty, isOwner, language, acAccess, savePermissionCode = SYSTEM_ACCESS_CONTROL_ROLE_GRANTS_SAVE,
     onCheckChange, onSave, onUndo, onAddRootNode, onAddChildNode, onEditNode, onDeleteNode,
     onToggleNodeStatus, onReorderNodes, onRefreshPermissions,
     onDeleteNodes, onExportTree, onImportFile,
@@ -135,15 +137,8 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
   const { modal } = App.useApp();
   // can(): fail-closed khi page truyền acAccess mà thiếu mã (session hết hạn);
   // mở khi component dùng độc lập không có prop (không phá các caller cũ).
-  // Quy tắc Full Access: acAccess['*'] === true bypass mọi gate; đồng thời
-  // SYSTEM_ACCESS_CONTROL_EDIT_TREE (quyền quản trị cây) bao quát toàn bộ
-  // thao tác con trên cây (Thêm/Sửa/Xóa/Bật-tắt/Xóa nhiều/Xuất/Nhập).
-  const can = (fnCode: string) => {
-    if (!acAccess) return true;
-    if (acAccess['*'] === true) return true;
-    if (fnCode !== SYSTEM_ACCESS_CONTROL_EDIT_TREE && acAccess[SYSTEM_ACCESS_CONTROL_EDIT_TREE] === true) return true;
-    return acAccess[fnCode] === true;
-  };
+  // Mỗi thao tác dùng đúng mã quyền; wildcard vẫn giữ toàn quyền như flow hiện tại.
+  const can = (fnCode: string) => !acAccess || acAccess['*'] === true || acAccess[fnCode] === true;
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
   const [treeSearchKeyword, setTreeSearchKeyword] = useState('');
   const [isAllExpanded, setIsAllExpanded] = useState(false);
@@ -159,7 +154,7 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
   // node vào thùng rác.
   const [isDeleteMode, setIsDeleteMode] = useState(false);
   const [deleteCheckedKeys, setDeleteCheckedKeys] = useState<React.Key[]>([]);
-  
+
   const importFileInputRef = useRef<HTMLInputElement>(null);
 
   // Disabled nodes are NOT allowed to be granted. Drop any pre-existing staged
@@ -337,20 +332,22 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
       const grantableGranted = counts?.granted ?? 0;
       const grantableMissing = counts?.missing ?? [];
 
-      const nodeTitle = (
+      const draggable = isDeleteMode ? can(SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE_MANY) : can(SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER) && Boolean(onReorderNodes);
+      const renderNodeTitle = () => (
         <div
-          draggable={isDeleteMode ? can(SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE) : can(SYSTEM_ACCESS_CONTROL_EDIT_TREE) && Boolean(onReorderNodes)}
-          onDragStart={e => {
+          draggable={draggable}
+          aria-description={draggable ? getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER, t('access_control_tree_reorder_success'), language) : undefined}
+          onDragStart={(e) => {
             e.dataTransfer.setData('application/x-function-code', node.functionCode);
             e.dataTransfer.effectAllowed = 'move';
           }}
-          onDragOver={e => {
-            if (isDeleteMode || !onReorderNodes) return;
+          onDragOver={(e) => {
+            if (isDeleteMode || !onReorderNodes || !can(SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER)) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
           }}
-          onDrop={e => {
-            if (isDeleteMode || !onReorderNodes) return;
+          onDrop={(e) => {
+            if (isDeleteMode || !onReorderNodes || !can(SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER)) return;
             const sourceCode = e.dataTransfer.getData('application/x-function-code');
             if (!sourceCode || sourceCode === node.functionCode) return;
             const siblings = locateSiblingGroup(sourceCode, sortedFunctionTree);
@@ -362,37 +359,66 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
           className={`grid shrink-0 items-center gap-x-1 group/node py-0.5 ${isDisabled ? 'opacity-60' : ''}`}
           style={{
             gridTemplateColumns: `16px 16px ${titleColumnWidth}px 58px 72px 48px 20px`,
-            width: `${titleColumnWidth + 254}px`,
+            width: `${titleColumnWidth + 254}px`
           }}
         >
           {onToggleNodeStatus ? (
-            <Tooltip title={t(node.status === 1 ? 'access_control_tree_action_disable' : 'access_control_tree_action_enable')}>
+            <Tooltip
+              title={getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE, t(node.status === 1 ? 'access_control_tree_action_disable' : 'access_control_tree_action_enable'), language)}
+            >
               <Checkbox
                 checked={node.status === 1}
-                disabled={!can(SYSTEM_ACCESS_CONTROL_TOGGLE_TREE)}
-                onClick={e => e.stopPropagation()}
-                onChange={e => {
+                disabled={!can(SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE)}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => {
                   e.stopPropagation();
                   onToggleNodeStatus(node);
                 }}
                 aria-label={`${node.status === 1 ? 'Disable' : 'Enable'} ${node.functionCode}`}
               />
             </Tooltip>
-          ) : <span />}
+          ) : (
+            <span />
+          )}
           <span className="text-[13px] text-slate-500 inline-flex items-center justify-center w-4">
             {getNodeIcon(node.type)}
           </span>
-          <Tooltip title={<><div>{title}</div><code>{node.functionCode}</code></>}>
+          <Tooltip
+            title={
+              <>
+                <div>{title}</div>
+                <code>{node.functionCode}</code>
+              </>
+            }
+          >
             <span className={`text-xs whitespace-nowrap ${functionTitleClass(Boolean(match), isDisabled)}`}>{title}</span>
           </Tooltip>
-          <Tag color={getTagColor(node.type)} className="m-0 w-[58px] text-center text-[9px] px-1 py-0 font-mono">{node.type}</Tag>
-          {isDisabled ? <Tag color="default" className="m-0 w-[72px] text-center text-[9px] px-1 py-0 font-mono bg-slate-200 text-slate-500">{t('access_control_tree_tag_disabled')}</Tag> : <span />}
+          <Tag color={getTagColor(node.type)} className="m-0 w-[58px] text-center text-[9px] px-1 py-0 font-mono">
+            {node.type}
+          </Tag>
+          {isDisabled ? (
+            <Tag
+              color="default"
+              className="m-0 w-[72px] text-center text-[9px] px-1 py-0 font-mono bg-slate-200 text-slate-500"
+            >
+              {t('access_control_tree_tag_disabled')}
+            </Tag>
+          ) : (
+            <span />
+          )}
           {isParent && grantableTotal > 0 && !isDisabled ? (
             <Tooltip
               title={
                 grantableGranted === grantableTotal
-                  ? t('access_control_tree_granted_all', { granted: grantableGranted, total: grantableTotal })
-                  : t('access_control_tree_granted_missing', { granted: grantableGranted, total: grantableTotal, missing: grantableMissing.join(', ') })
+                  ? t('access_control_tree_granted_all', {
+                      granted: grantableGranted,
+                      total: grantableTotal
+                    })
+                  : t('access_control_tree_granted_missing', {
+                      granted: grantableGranted,
+                      total: grantableTotal,
+                      missing: grantableMissing.join(', ')
+                    })
               }
               placement="right"
             >
@@ -404,26 +430,79 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
                 <span>{grantableTotal}</span>
               </span>
             </Tooltip>
-          ) : <span />}
-          <Dropdown menu={{ items: [
-            { key: 'add', label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CREATE_TREE, t('access_control_tree_action_add_child'), language), icon: <PlusOutlined />, disabled: !can(SYSTEM_ACCESS_CONTROL_CREATE_TREE), onClick: () => onAddChildNode(node) },
-            { key: 'edit', label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_EDIT_TREE, t('access_control_tree_action_edit'), language), icon: <EditOutlined />, disabled: !can(SYSTEM_ACCESS_CONTROL_EDIT_TREE), onClick: () => onEditNode(node) },
-            ...(onToggleNodeStatus
-              ? [{
-                  key: 'toggleStatus',
-                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_TOGGLE_TREE, isDisabled ? t('access_control_tree_action_enable') : t('access_control_tree_action_disable'), language),
-                  icon: <BorderOutlined />,
-                  disabled: !can(SYSTEM_ACCESS_CONTROL_TOGGLE_TREE),
-                  onClick: () => onToggleNodeStatus(node),
-                }]
-              : []),
-            { type: 'divider' },
-            { key: 'delete', label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_DELETE_TREE, t('access_control_tree_action_delete'), language), icon: <DeleteOutlined />, danger: true, disabled: !can(SYSTEM_ACCESS_CONTROL_DELETE_TREE), onClick: () => onDeleteNode(node.functionCode) },
-          ] }} trigger={['click']}>
-            <Button size="small" type="text" icon={<MoreOutlined />} className="opacity-0 group-hover/node:opacity-100 h-5 w-5 min-w-0 p-0" onClick={e => e.stopPropagation()} />
+          ) : (
+            <span />
+          )}
+          <Dropdown
+            menu={{
+              items: [
+                {
+                  key: 'add',
+                  label: getFunctionTitleByCode(
+                    SYSTEM_ACCESS_CONTROL_FUNCTION_CREATE,
+                    t('access_control_tree_action_add_child'),
+                    language
+                  ),
+                  icon: <PlusOutlined />,
+                  disabled: !can(SYSTEM_ACCESS_CONTROL_FUNCTION_CREATE),
+                  onClick: () => onAddChildNode(node)
+                },
+                {
+                  key: 'edit',
+                  label: getFunctionTitleByCode(
+                    SYSTEM_ACCESS_CONTROL_FUNCTION_EDIT,
+                    t('access_control_tree_action_edit'),
+                    language
+                  ),
+                  icon: <EditOutlined />,
+                  disabled: !can(SYSTEM_ACCESS_CONTROL_FUNCTION_EDIT),
+                  onClick: () => onEditNode(node)
+                },
+                ...(onToggleNodeStatus
+                  ? [
+                      {
+                        key: 'toggleStatus',
+                        label: getFunctionTitleByCode(
+                          SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE,
+                          isDisabled ? t('access_control_tree_action_enable') : t('access_control_tree_action_disable'),
+                          language
+                        ),
+                        icon: <BorderOutlined />,
+                        disabled: !can(SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE),
+                        onClick: () => onToggleNodeStatus(node)
+                      }
+                    ]
+                  : []),
+                {
+                  type: 'divider'
+                },
+                {
+                  key: 'delete',
+                  label: getFunctionTitleByCode(
+                    SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE,
+                    t('access_control_tree_action_delete'),
+                    language
+                  ),
+                  icon: <DeleteOutlined />,
+                  danger: true,
+                  disabled: !can(SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE),
+                  onClick: () => onDeleteNode(node.functionCode)
+                }
+              ]
+            }}
+            trigger={['click']}
+          >
+            <Button
+              size="small"
+              type="text"
+              icon={<MoreOutlined />}
+              className="opacity-0 group-hover/node:opacity-100 h-5 w-5 min-w-0 p-0"
+              onClick={(e) => e.stopPropagation()}
+            />
           </Dropdown>
         </div>
       );
+      const nodeTitle = renderNodeTitle();
       // When parent is disabled, children must also be disabled/hidden.
       // If this node is disabled, we hide its children entirely (set undefined)
       // so they don't appear in the sidebar tree under a disabled parent.
@@ -454,7 +533,7 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
 
   const treeData = useMemo(
     () => buildTreeData(sortedFunctionTree),
-    [sortedFunctionTree, language, treeSearchKeyword, onToggleNodeStatus, nodeCounts, isDeleteMode]
+    [sortedFunctionTree, language, treeSearchKeyword, onToggleNodeStatus, onReorderNodes, onAddChildNode, onEditNode, onDeleteNode, nodeCounts, isDeleteMode, acAccess, titleColumnWidth, t]
   );
 
   // Sau khi xóa, cây mới không còn node cũ → gỡ khỏi selection để không "treo".
@@ -598,19 +677,19 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
               {getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_REFRESH, t('access_control_common_refresh_data'), language)}
             </Button>
           )}
-          <Button type="primary" size="small" icon={<SaveOutlined />} onClick={onSave} disabled={isOwner || !isDirty || !can(SYSTEM_ACCESS_CONTROL_SAVE)} className={isDirty && !isOwner ? 'bg-emerald-600 hover:bg-emerald-700' : ''}>
-            {getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_SAVE, t('access_control_tree_save_button'), language)}
+          <Button type="primary" size="small" icon={<SaveOutlined />} onClick={onSave} disabled={isOwner || !isDirty || !can(savePermissionCode)} className={isDirty && !isOwner ? 'bg-emerald-600 hover:bg-emerald-700' : ''}>
+            {getFunctionTitleByCode(savePermissionCode, t('access_control_tree_save_button'), language)}
           </Button>
-          {can(SYSTEM_ACCESS_CONTROL_CREATE_TREE) && (
-            <Button size="small" icon={<PlusOutlined />} onClick={onAddRootNode} className="text-blue-600 border-blue-300">{getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CREATE_TREE, t('access_control_tree_add_module_button'), language)}</Button>
+          {can(SYSTEM_ACCESS_CONTROL_FUNCTION_CREATE) && (
+            <Button size="small" icon={<PlusOutlined />} onClick={onAddRootNode} className="text-blue-600 border-blue-300">{getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_FUNCTION_CREATE, t('access_control_tree_add_module_button'), language)}</Button>
           )}
-          {can(SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE) && (
-            <Button size="small" icon={<DownloadOutlined />} onClick={() => onExportTree?.()} className="text-blue-600 border-blue-300">{getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE, t('access_control_tree_export_button'), language)}</Button>
+          {can(SYSTEM_ACCESS_CONTROL_FUNCTION_EXPORT) && (
+            <Button size="small" icon={<DownloadOutlined />} onClick={() => onExportTree?.()} className="text-blue-600 border-blue-300">{getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_FUNCTION_EXPORT, t('access_control_tree_export_button'), language)}</Button>
           )}
-          {can(SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE) && (
-            <Button size="small" icon={<UploadOutlined />} onClick={() => importFileInputRef.current?.click()} className="text-blue-600 border-blue-300">{getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE, t('access_control_tree_import_button'), language)}</Button>
+          {can(SYSTEM_ACCESS_CONTROL_FUNCTION_IMPORT) && (
+            <Button size="small" icon={<UploadOutlined />} onClick={() => importFileInputRef.current?.click()} className="text-blue-600 border-blue-300">{getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_FUNCTION_IMPORT, t('access_control_tree_import_button'), language)}</Button>
           )}
-          {can(SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE) && (
+          {can(SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE_MANY) && (
             <Button
               size="small"
               danger={isDeleteMode}
@@ -618,14 +697,14 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
               onClick={toggleDeleteMode}
               className={isDeleteMode ? 'text-white bg-rose-600 border-rose-600' : 'text-rose-600 border-rose-300'}
             >
-              {getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE, t('access_control_tree_bulk_delete_button'), language)}
+              {getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE_MANY, t('access_control_tree_bulk_delete_button'), language)}
             </Button>
           )}
         </div>
       </div>
 
       {/* Thanh xóa nhiều: tick node trên cây rồi xóa, hoặc kéo node vào thùng rác */}
-      {isDeleteMode && can(SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE) && (
+      {isDeleteMode && can(SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE_MANY) && (
         <div className="mb-3 p-2 bg-rose-50 border border-rose-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs text-rose-900">
           <span>{t('access_control_tree_delete_selected_count', { count: deleteCheckedKeys.length })}</span>
           <Space size={4}>
@@ -692,7 +771,7 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
             />
           )}
         </Spin>
-        {isDeleteMode && can(SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE) && (
+        {isDeleteMode && can(SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE_MANY) && (
           <div
             onDragOver={e => {
               e.preventDefault();
@@ -715,11 +794,11 @@ export const FunctionTreePanel: React.FC<FunctionTreePanelProps> = props => {
             if (!file) return;
             try {
               await onImportFile?.(file);
-              
+
               importFileInputRef.current!.value = '';
             } catch (err: any) {
               message.error(err?.message || 'Nhập file thất bại.');
-              
+
               importFileInputRef.current!.value = '';
             }
           }}

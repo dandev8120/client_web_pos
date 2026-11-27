@@ -1,3 +1,4 @@
+import { SmartTable } from '../SmartTable';
 import type { ModalProps } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -10,7 +11,6 @@ import {
   Tag,
   Modal,
   Drawer,
-  Table,
   App,
 } from 'antd';
 import {
@@ -27,7 +27,7 @@ import {
   EmailTemplateVariableDto,
   EmailPreviewResultDto,
 } from '../../dtos/EmailDto';
-import { SmartTable, SmartTableColumn } from '../SmartTable';
+import type { SmartTableColumn } from '../SmartTable';
 import DataSectionSkeleton from '../DataSectionSkeleton';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { message } from '../../services/toastMessage';
@@ -385,6 +385,8 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
         <DataSectionSkeleton rows={4} />
       ) : (
         <SmartTable
+              responsiveExpanded={false}
+              allowBatchExport={false}
           dataSource={rows}
           columns={columns}
           rowKey="id"
@@ -462,10 +464,12 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
                 {t('eml_add_variable')}
               </Button>
             </div>
-            <Table
+            <SmartTable
+              responsiveExpanded={false}
+              allowBatchExport={false}
               size="small"
               rowKey={(_, index) => String(index)}
-              dataSource={variables}
+              dataSource={variables.map((item, index) => ({ ...item, key: String(index) }))}
               columns={varColumns as any}
               pagination={false}
               locale={{ emptyText: t('eml_no_variable') }}

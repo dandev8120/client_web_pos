@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Row, Col, Card, Tooltip } from 'antd';
 import { motion } from 'motion/react';
 import { 
@@ -13,7 +13,8 @@ import {
   PercentageOutlined,
   DatabaseOutlined
 } from '@ant-design/icons';
-import { OrderStats } from './orderTypes';
+import type { DataType } from './orderTypes';
+import { calculateOrderStats } from './orderStats';
 import { useTranslation } from 'react-i18next';
 import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
 import {
@@ -28,7 +29,7 @@ import {
 } from '../../constants/accessControl';
 
 interface OrderStatsOverviewProps {
-  stats: OrderStats;
+  orders: readonly DataType[];
   /**
    * functionCodes bị cấm hiện (WIDGET không được cấp) — do cha (Orders page)
    * resolve quyền và truyền xuống để component giữ "thuần UI", không tự đọc
@@ -221,7 +222,8 @@ const SparkleRaysBackground: React.FC<{ isHovered: boolean }> = ({ isHovered }) 
 // MAIN COMPONENT WITH REAL DATA VISUALIZATIONS
 // ==========================================
 
-export const OrderStatsOverview = React.memo<OrderStatsOverviewProps>(({ stats, hiddenCards }) => {
+export const OrderStatsOverview = React.memo<OrderStatsOverviewProps>(({ orders, hiddenCards }) => {
+  const stats = useMemo(() => calculateOrderStats(orders), [orders]);
   const [hoveredCard, setHoveredCard] = useState<number | null>(null);
   const { t, i18n } = useTranslation();
   const lang = i18n?.language;

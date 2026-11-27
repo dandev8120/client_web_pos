@@ -230,7 +230,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [collapsed]);
-  
+
   React.useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
     window.addEventListener('resize', handleResize);
@@ -307,22 +307,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       setActiveUser(user);
       setAclRevision(prev => prev + 1);
     };
-    // Dữ liệu đổi từ nơi khác (tab khác ghi localStorage, đổi tài khoản) ->
-    // memory stale -> invalidate để đọc lại từ disk/BE.
-    const syncExternal = () => {
-      setActiveUser(user);
-      accessControlService.invalidateFunctionTreeCache();
-      setAclRevision(prev => prev + 1);
-    };
-
-    window.addEventListener('storage', syncExternal);
+    const unsubscribeStorage = accessControlService.subscribeAuthorizationStorage();
     window.addEventListener('access-control-update', syncUser);
-    window.addEventListener('authChange', syncExternal);
+    window.addEventListener('authChange', syncUser);
 
     return () => {
-      window.removeEventListener('storage', syncExternal);
+      unsubscribeStorage();
       window.removeEventListener('access-control-update', syncUser);
-      window.removeEventListener('authChange', syncExternal);
+      window.removeEventListener('authChange', syncUser);
     };
   }, [user]);
 
@@ -372,8 +364,16 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   ], [displayUser, i18n.language]);
 
   const filteredMenuItems = useMemo(() => {
-    const navTree = accessControlService.getVisibleNavTree(userRoles);
-    return buildMenuItemsFromNavTree(navTree, i18n.language || 'vi');
+    const navTree = accessControlService.getVisibleNavTree(userRoles).filter(node => node.url !== '/library');
+    const items = buildMenuItemsFromNavTree(navTree, i18n.language || 'vi');
+    if (import.meta.env.DEV) items.push({
+      key: '/library', label: t('library', 'Kho mẫu'), icon: <BookOutlined />,
+      children: [
+        { key: '/library/forms', label: <Link to="/library/forms">{t('forms')}</Link>, icon: <LayoutOutlined /> },
+        { key: '/library/icons', label: <Link to="/library/icons">{t('icons')}</Link>, icon: <AppstoreOutlined /> },
+      ],
+    });
+    return items;
   }, [userRoles, i18n.language, aclRevision]);
 
   /**
@@ -385,6 +385,10 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
    *   allowed    -> granted (or the URL is not ACL-managed).
    */
   const routeAccess = useMemo(() => {
+    if (location.pathname === '/library' || location.pathname.startsWith('/library/')
+      || location.pathname === '/system/forms' || location.pathname === '/system/icons') {
+      return import.meta.env.DEV ? 'allowed' : 'notFound';
+    }
     return accessControlService.resolveRouteAccess(location.pathname, userRoles);
   }, [location.pathname, userRoles, aclRevision]);
 
@@ -406,13 +410,17 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         }
       });
     };
-    walk(accessControlService.getVisibleNavTree(userRoles));
+    walk(accessControlService.getVisibleNavTree(userRoles).filter(node => node.url !== '/library'));
+    if (import.meta.env.DEV) modules.push(
+      { key: '/library/forms', value: '/library/forms', label: t('forms'), path: '/library/forms' },
+      { key: '/library/icons', value: '/library/icons', label: t('icons'), path: '/library/icons' },
+    );
     return modules;
   }, [userRoles, aclRevision, i18n.language]);
 
   const breadcrumbs = useMemo(() => {
     const pathSnippets = location.pathname.split('/').filter(Boolean);
-    
+
     const pathMap: Record<string, string> = {
       'home': t('home'),
       'dashboard': t('dashboard'),
@@ -430,7 +438,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     };
 
     const homeItem = { title: <Link to="/">{t('home')}</Link> };
-    
+
     if (location.pathname === '/' || location.pathname === '') {
       return [homeItem];
     }
@@ -439,7 +447,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       const url = `/${pathSnippets.slice(0, index + 1).join('/')}`;
       const snippet = pathSnippets[index];
       const label = pathMap[snippet] || snippet.charAt(0).toUpperCase() + snippet.slice(1);
-      
+
       const isLast = index === pathSnippets.length - 1;
       return {
         title: isLast ? label : <Link to={url}>{label}</Link>,
@@ -449,7 +457,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     return [homeItem, ...breadcrumbItems];
   }, [location.pathname, t]);
 
-  
+
 
   const markAllAsRead = () => {
     setNotifications(notifications.map(n => ({ ...n, read: true })));
@@ -479,6 +487,44 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     { key: 'en', label: <Space><img src="https://flagcdn.com/w20/us.png" alt="US" style={{ width: 18 }} /> English</Space>, onClick: () => changeLanguage('en') },
   ];
 
+  const notificationBackground = (category: string) => {
+    if (category === 'order') {
+      return token.colorInfoBg;
+    }
+    if (category === 'payment') {
+      return token.colorSuccessBg;
+    }
+    return token.colorWarningBg;
+  };
+
+  const renderNotificationIcon = (category: string) => {
+    if (category === 'order') {
+      return (
+        <ShoppingCartOutlined
+          style={{
+            color: token.colorInfo
+          }}
+        />
+      );
+    }
+    if (category === 'payment') {
+      return (
+        <CheckOutlined
+          style={{
+            color: token.colorSuccess
+          }}
+        />
+      );
+    }
+    return (
+      <BellOutlined
+        style={{
+          color: token.colorWarning
+        }}
+      />
+    );
+  };
+
   const notificationContent = (
     <div style={{ width: 320 }}>
       <div style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
@@ -506,13 +552,13 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   width: 32, 
                   height: 32, 
                   borderRadius: '50%', 
-                  background: item.category === 'order' ? token.colorInfoBg : (item.category === 'payment' ? token.colorSuccessBg : token.colorWarningBg),
+                  background: notificationBackground(item.category),
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexShrink: 0
                 }}>
-                  {item.category === 'order' ? <ShoppingCartOutlined style={{ color: token.colorInfo }} /> : (item.category === 'payment' ? <CheckOutlined style={{ color: token.colorSuccess }} /> : <BellOutlined style={{ color: token.colorWarning }} />)}
+                  {renderNotificationIcon(item.category)}
                 </div>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -812,6 +858,341 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     );
   };
 
+  const renderMenuToggleIcon = () => {
+    if (isTablet) {
+      if (mobileMenuVisible) {
+        return <MenuFoldOutlined />;
+      }
+      return <MenuUnfoldOutlined />;
+    }
+    if (collapsed) {
+      return <MenuUnfoldOutlined />;
+    }
+    return <MenuFoldOutlined />;
+  };
+
+  const renderHeaderNavigation = () => {
+    if (layout === 'sidebar') {
+      return (
+        <Button
+          type="text"
+          icon={renderMenuToggleIcon()}
+          onClick={() => (isTablet ? setMobileMenuVisible((prev) => !prev) : setCollapsed((prev) => !prev))}
+          style={{
+            fontSize: '18px',
+            width: 40,
+            height: 40,
+            flexShrink: 0
+          }}
+        />
+      );
+    }
+    if (isTablet) {
+      return (
+        <Button
+          type="text"
+          icon={mobileMenuVisible ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
+          onClick={() => setMobileMenuVisible((prev) => !prev)}
+          style={{
+            fontSize: '18px',
+            width: 40,
+            height: 40,
+            flexShrink: 0
+          }}
+        />
+      );
+    }
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          minWidth: 0,
+          flex: 1
+        }}
+      >
+        {logoSection(false, false)}
+        <div
+          style={{
+            minWidth: 0,
+            flex: 1
+          }}
+        >
+          {mainMenu('horizontal')}
+        </div>
+      </div>
+    );
+  };
+
+  const renderHeader = () => (
+    <Header
+      style={{
+        padding: isMobile ? '0 12px' : '0 24px',
+        background: token.colorBgContainer,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        borderBottom: `1px solid ${token.colorBorderSecondary}`,
+        position: 'sticky',
+        top: 0,
+        zIndex: 99,
+        width: '100%',
+        boxShadow: '0 1px 4px rgba(0,21,41,.08)'
+      }}
+    >
+      <div
+        style={{
+          flex: 1,
+          display: 'flex',
+          alignItems: 'center',
+          minWidth: 0,
+          gap: isMobile ? 8 : 16
+        }}
+      >
+        {renderHeaderNavigation()}
+
+        {/* Breadcrumbs moved into Header */}
+        <div
+          style={{
+            minWidth: 0,
+            overflow: 'hidden',
+            whiteSpace: 'nowrap',
+            textOverflow: 'ellipsis',
+            flexShrink: 1
+          }}
+        >
+          <Breadcrumb
+            separator=">"
+            items={breadcrumbs}
+            style={{
+              fontSize: isMobile ? 12 : 13
+            }}
+          />
+        </div>
+      </div>
+      <Space
+        size={isMobile ? 'small' : 'middle'}
+        style={{
+          marginLeft: 12,
+          display: 'flex',
+          alignItems: 'center'
+        }}
+        align="center"
+      >
+        {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_THEME, userRoles) && (
+          <Dropdown
+            menu={{
+              items: themeMenuItems
+            }}
+            placement="bottomRight"
+            trigger={['click']}
+          >
+            <Tooltip title={getFunctionTitleByCode(LAYOUT_THEME, t(appearanceLabelKey(themeMode)), currentLang)}>
+              <Button
+                type="text"
+                icon={<AppearanceIcon mode={themeMode} />}
+                style={{
+                  color: themeMode === 'dark' ? '#faad14' : 'inherit',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  height: 32,
+                  width: 32
+                }}
+              />
+            </Tooltip>
+          </Dropdown>
+        )}
+
+        {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_SETTING, userRoles) && (
+          <Tooltip title={getFunctionTitleByCode(LAYOUT_SETTING, 'Cài đặt cá nhân', currentLang)}>
+            <Button
+              type="text"
+              icon={<SettingOutlined />}
+              onClick={() => setSettingsVisible(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: 32,
+                width: 32
+              }}
+            />
+          </Tooltip>
+        )}
+
+        <Dropdown
+          menu={{
+            items: langMenuItems
+          }}
+          placement="bottomRight"
+          trigger={['click']}
+        >
+          <Button
+            type="text"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: isMobile ? '0 4px' : '4px 12px',
+              height: 32
+            }}
+          >
+            <img
+              src={flagImages[currentLang]}
+              alt={currentLang}
+              style={{
+                width: 18,
+                height: 'auto',
+                borderRadius: 2
+              }}
+            />
+            {!isMobile && (
+              <span
+                style={{
+                  fontSize: 13,
+                  fontWeight: 500,
+                  lineHeight: 1
+                }}
+              >
+                {currentLang === 'vi' ? 'Tiếng Việt' : 'English'}
+              </span>
+            )}
+          </Button>
+        </Dropdown>
+
+        {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_MESSAGE, userRoles) && (
+          <Popover
+            content={messageContent}
+            title={getFunctionTitleByCode(LAYOUT_MESSAGE, 'Tin nhắn', currentLang)}
+            trigger="click"
+            placement="bottomRight"
+          >
+            <Badge count={messages.length} size="small" offset={[-2, 4]}>
+              <Button
+                type="text"
+                icon={
+                  <MessageOutlined
+                    style={{
+                      fontSize: 18
+                    }}
+                  />
+                }
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  height: 32,
+                  width: 32
+                }}
+              />
+            </Badge>
+          </Popover>
+        )}
+
+        {accessControlService.hasGrantedFunctionCode(LAYOUT_NOTIFICATION, userRoles) && (
+          <Popover
+            content={notificationContent}
+            title={getFunctionTitleByCode(LAYOUT_NOTIFICATION, 'Thông báo', currentLang)}
+            trigger="click"
+            placement="bottomRight"
+          >
+            <Badge count={unreadCount} dot={unreadCount > 0} color="red" offset={[-2, 4]}>
+              <Button
+                type="text"
+                icon={
+                  <BellOutlined
+                    style={{
+                      fontSize: 18
+                    }}
+                  />
+                }
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  height: 32,
+                  width: 32
+                }}
+              />
+            </Badge>
+          </Popover>
+        )}
+
+        {accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
+          <Dropdown
+            menu={{
+              items: userMenuItems,
+              onClick: handleUserMenuClick
+            }}
+            placement="bottomRight"
+            trigger={['click']}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                cursor: 'pointer',
+                height: 32,
+                padding: '0 4px'
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  lineHeight: 1.2
+                }}
+              >
+                <Typography.Text
+                  strong
+                  style={{
+                    fontSize: 13,
+                    lineHeight: '16px',
+                    display: 'block'
+                  }}
+                >
+                  {displayUser.name}
+                </Typography.Text>
+                {!isMobile && (
+                  <Typography.Text
+                    type="secondary"
+                    style={{
+                      fontSize: 11,
+                      fontFamily: 'monospace',
+                      lineHeight: '14px',
+                      display: 'block'
+                    }}
+                  >
+                    {displayUserMeta}
+                  </Typography.Text>
+                )}
+              </div>
+            </div>
+          </Dropdown>
+        )}
+        {/* Fallback: role không có LAYOUT_USER vẫn phải đăng xuất được (Dropdown user chứa logout). */}
+        {!accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
+          <Tooltip title={t('logout')}>
+            <Button
+              type="text"
+              icon={<LogoutOutlined />}
+              onClick={handleLogout}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: 32,
+                width: 32
+              }}
+            />
+          </Tooltip>
+        )}
+      </Space>
+    </Header>
+  );
+
   return (
     <Layout style={{ minHeight: '100vh' }}>
       {layout === 'sidebar' && !isTablet && (
@@ -856,116 +1237,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
       </Drawer>
       <Layout>
-        <Header style={{ 
-          padding: isMobile ? '0 12px' : '0 24px', 
-          background: token.colorBgContainer, 
-          display: 'flex', 
-          alignItems: 'center', 
-          justifyContent: 'space-between',
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
-          position: 'sticky',
-          top: 0,
-          zIndex: 99,
-          width: '100%',
-          boxShadow: '0 1px 4px rgba(0,21,41,.08)'
-        }}>
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', minWidth: 0, gap: isMobile ? 8 : 16 }}>
-            {layout === 'sidebar' ? (
-              <Button
-                type="text"
-                icon={isTablet ? (mobileMenuVisible ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />) : (collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />)}
-                onClick={() => isTablet ? setMobileMenuVisible(prev => !prev) : setCollapsed(prev => !prev)}
-                style={{ fontSize: '18px', width: 40, height: 40, flexShrink: 0 }}
-              />
-            ) : (
-              isTablet ? (
-                <Button
-                  type="text"
-                  icon={mobileMenuVisible ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
-                  onClick={() => setMobileMenuVisible(prev => !prev)}
-                  style={{ fontSize: '18px', width: 40, height: 40, flexShrink: 0 }}
-                />
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', minWidth: 0, flex: 1 }}>
-                  {logoSection(false, false)}
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    {mainMenu('horizontal')}
-                  </div>
-                </div>
-              )
-            )}
-
-            {/* Breadcrumbs moved into Header */}
-            <div style={{ minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', flexShrink: 1 }}>
-              <Breadcrumb 
-                separator=">" 
-                items={breadcrumbs} 
-                style={{ fontSize: isMobile ? 12 : 13 }} 
-              />
-            </div>
-          </div>
-          <Space size={isMobile ? "small" : "middle"} style={{ marginLeft: 12, display: 'flex', alignItems: 'center' }} align="center">
-            {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_THEME, userRoles) && (
-              <Dropdown menu={{ items: themeMenuItems }} placement="bottomRight" trigger={['click']}>
-                <Tooltip title={getFunctionTitleByCode(LAYOUT_THEME, t(appearanceLabelKey(themeMode)), currentLang)}>
-                  <Button
-                    type="text"
-                    icon={<AppearanceIcon mode={themeMode} />}
-                    style={{ color: themeMode === 'dark' ? '#faad14' : 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 32, width: 32 }}
-                  />
-                </Tooltip>
-              </Dropdown>
-            )}
-
-            {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_SETTING, userRoles) && (
-              <Tooltip title={getFunctionTitleByCode(LAYOUT_SETTING, 'Cài đặt cá nhân', currentLang)}>
-                <Button type="text" icon={<SettingOutlined />} onClick={() => setSettingsVisible(true)} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 32, width: 32 }} />
-              </Tooltip>
-            )}
-
-            <Dropdown menu={{ items: langMenuItems }} placement="bottomRight" trigger={['click']}>
-              <Button type="text" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: isMobile ? '0 4px' : '4px 12px', height: 32 }}>
-                <img src={flagImages[currentLang]} alt={currentLang} style={{ width: 18, height: 'auto', borderRadius: 2 }} />
-                {!isMobile && <span style={{ fontSize: 13, fontWeight: 500, lineHeight: 1 }}>{currentLang === 'vi' ? 'Tiếng Việt' : 'English'}</span>}
-              </Button>
-            </Dropdown>
-            
-            {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_MESSAGE, userRoles) && (
-              <Popover content={messageContent} title={getFunctionTitleByCode(LAYOUT_MESSAGE, 'Tin nhắn', currentLang)} trigger="click" placement="bottomRight">
-                <Badge count={messages.length} size="small" offset={[-2, 4]}>
-                  <Button type="text" icon={<MessageOutlined style={{ fontSize: 18 }} />} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 32, width: 32 }} />
-                </Badge>
-              </Popover>
-            )}
-
-            {accessControlService.hasGrantedFunctionCode(LAYOUT_NOTIFICATION, userRoles) && (
-            <Popover content={notificationContent} title={getFunctionTitleByCode(LAYOUT_NOTIFICATION, 'Thông báo', currentLang)} trigger="click" placement="bottomRight">
-              <Badge count={unreadCount} dot={unreadCount > 0} color="red" offset={[-2, 4]}>
-                <Button type="text" icon={<BellOutlined style={{ fontSize: 18 }} />} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 32, width: 32 }} />
-              </Badge>
-            </Popover>
-            )}
-
-            {accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
-            <Dropdown menu={{ items: userMenuItems, onClick: handleUserMenuClick }} placement="bottomRight" trigger={['click']}>
-              <div style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', height: 32, padding: '0 4px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', lineHeight: 1.2 }}>
-                  <Typography.Text strong style={{ fontSize: 13, lineHeight: '16px', display: 'block' }}>{displayUser.name}</Typography.Text>
-                  {!isMobile && (
-                    <Typography.Text type="secondary" style={{ fontSize: 11, fontFamily: 'monospace', lineHeight: '14px', display: 'block' }}>{displayUserMeta}</Typography.Text>
-                  )}
-                </div>
-              </div>
-            </Dropdown>
-            )}
-            {/* Fallback: role không có LAYOUT_USER vẫn phải đăng xuất được (Dropdown user chứa logout). */}
-            {!accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
-              <Tooltip title={t('logout')}>
-                <Button type="text" icon={<LogoutOutlined />} onClick={handleLogout} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 32, width: 32 }} />
-              </Tooltip>
-            )}
-          </Space>
-        </Header>
+        {renderHeader()}
         <TopLoadingBar />
         <Content style={{ margin: isMobile ? '12px 12px 0' : '16px 20px 0', overflow: 'initial' }}>
           <div key={location.pathname} style={{ minHeight: 'calc(100vh - 160px)' }}>

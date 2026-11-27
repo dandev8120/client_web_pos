@@ -9,5 +9,5 @@ export function safeJsonParse<T = any>(value: string | null): T | null {
 }
 
 export function cloneJson<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value ?? null)) as T;
+  return structuredClone(value ?? null) as T;
 }

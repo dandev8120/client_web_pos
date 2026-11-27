@@ -3,7 +3,7 @@ import axios, { AxiosError, AxiosRequestConfig, InternalAxiosRequestConfig } fro
 import { APP_VERSION } from '../generated/version';
 import type { AppConfigDto } from '../dtos/AppConfigDto';
 import { STORAGE_KEYS } from '../constants/storageKeys';
-import { TOKEN_STORAGE_KEY } from '../services/authStorage';
+import { TOKEN_STORAGE_KEY, getAccessTokenSid } from '../services/authStorage';
 import { API_CONFIG } from './config';
 import { ApiResponse } from './response';
 
@@ -18,7 +18,8 @@ function getIssuedDeviceId() {
   if (typeof window === 'undefined') return '';
   try {
     const config = JSON.parse(localStorage.getItem(STORAGE_KEYS.APP_CONFIG) || 'null') as AppConfigDto | null;
-    return typeof config?.deviceId === 'string' ? config.deviceId.trim() : '';
+    const sid = getAccessTokenSid(getStoredToken());
+    return sid && config?.deviceId === sid ? sid : '';
   } catch { return ''; }
 }
 
@@ -41,6 +42,7 @@ export function getDefaultHeaders() {
     'Content-Type': 'application/json',
     'X-Requested-With': 'XMLHttpRequest',
     'X-Client-App': CLIENT_APP_NAME,
+    'X-Client-Platform': 'web',
     'X-Client-Version': APP_VERSION.display,
   };
 
@@ -91,9 +93,11 @@ export function createHttpClient(config: AxiosRequestConfig = {}) {
         traceId: (response.config as any).__auditTraceId,
         startedAt: (response.config as any).__auditStartedAt,
         method: response.config.method || 'get',
-        url: response.config.url || '',
+        url: client.getUri(response.config),
         baseURL: response.config.baseURL,
         requestBody: response.config.data,
+        requestHeaders: response.config.headers,
+        responseHeaders: response.headers,
         status: response.status,
         body: response.data,
       } }));
@@ -106,9 +110,11 @@ export function createHttpClient(config: AxiosRequestConfig = {}) {
           traceId: requestConfig.__auditTraceId,
           startedAt: requestConfig.__auditStartedAt,
           method: requestConfig.method || 'get',
-          url: requestConfig.url || '',
+          url: client.getUri(requestConfig),
           baseURL: requestConfig.baseURL,
           requestBody: requestConfig.data,
+          requestHeaders: requestConfig.headers,
+          responseHeaders: error.response?.headers,
           status: error.response?.status || 0,
           body: error.response?.data,
           error: error.message || 'Network Failure',

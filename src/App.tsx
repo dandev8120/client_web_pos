@@ -1,4 +1,4 @@
-import type { ForbiddenRecovery } from './pages/error/ErrorPages';
+import { beginSessionCache, resetSessionCaches, getAccessTokenSid, TOKEN_STORAGE_KEY } from './services/authStorage';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ConfigProvider, theme, App as AntdApp, Spin, Result, Button } from 'antd';
@@ -10,11 +10,10 @@ import { oidcConfig, extractOidcUser } from './services/oidcConfig';
 import i18n from './i18n';
 import { purgeOidcLoginState, claimBusyReload } from './services/oidcRecovery';
 import { Error401, Error403, Error404, Error500, Error503, Maintenance, Upgrading, ComingSoon, errorPath } from './pages/error/ErrorPages';
-import type { ErrorCode } from './pages/error/ErrorPages';
+import type { ErrorCode, ForbiddenRecovery } from './pages/error/ErrorPages';
 import DashboardLayout from './layouts/DashboardLayout';
 import { initAuditLogger } from './utils/auditLogger';
 import { auditWorker } from './workers/auditWorkerClient';
-import { TOKEN_STORAGE_KEY } from './services/authStorage';
 import { siteService } from './services/siteService';
 import { GooeyToaster, goeyToasterConfig, message } from './services/toastMessage';
 import { AppUpdateNotifier } from './components/AppUpdateNotifier';
@@ -47,8 +46,8 @@ const Products = withSkeleton(React.lazy(() => import('./pages/Products')), Prod
 const Dashboard = ComingSoon;
 const Customers = ComingSoon;
 const Promotions = ComingSoon;
-const Forms = withSkeleton(React.lazy(() => import('./pages/Forms')), FormsSkeleton);
-const Icons = withSkeleton(React.lazy(() => import('./pages/Icons')), IconsSkeleton);
+const Forms = import.meta.env.DEV ? withSkeleton(React.lazy(() => import('./pages/Forms')), FormsSkeleton) : Error404;
+const Icons = import.meta.env.DEV ? withSkeleton(React.lazy(() => import('./pages/Icons')), IconsSkeleton) : Error404;
 const AccessControlManagement = withSkeleton(React.lazy(() => import('./pages/AccessControlManagement')), AccessControlSkeleton);
 const AuditLogs = withSkeleton(React.lazy(() => import('./pages/AuditLogs')), AuditLogsSkeleton);
 const Login = React.lazy(() => import('./pages/Login'));
@@ -200,13 +199,20 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
     return buildUserSession(extractOidcUser(auth.user));
   }, [auth.isAuthenticated, auth.user]);
 
+  const sessionKey = user ? `${user.sub}||${getAccessTokenSid(auth.user?.access_token) || auth.user?.session_state || auth.user?.access_token || ''}` : null;
+
   useEffect(() => {
     if (!auth.isAuthenticated || !user?.sub) {
       if (!auth.isLoading && !auth.activeNavigator) appConfigService.clear();
       setUpdateRequired(false);
       return;
     }
-    appConfigService.setIdentity(user.sub ?? null);
+    if (auth.user?.access_token) localStorage.setItem(TOKEN_STORAGE_KEY, auth.user.access_token);
+    if (sessionKey && beginSessionCache(sessionKey)) {
+      accessControlService.clearPermissionList();
+      accessControlService.clearConfigCache();
+    }
+    appConfigService.setIdentity(user.sub ?? null, sessionKey);
     let active = true;
     const cached = appConfigService.getCached();
     if (cached) {
@@ -222,7 +228,7 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
       }
     }).catch(error => console.warn('AppContent: Không tải được cấu hình giao diện.', error));
     return () => { active = false; };
-  }, [auth.isAuthenticated, user?.sub]);
+  }, [auth.isAuthenticated, user?.sub, sessionKey]);
 
   useEffect(() => appConfigService.subscribe(config => {
     if (config) applyPreferences({ themeMode: config.themeMode, layout: config.layout, language: config.defaultLanguage });
@@ -231,8 +237,8 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
 
   // Gate chống race login: chỉ vẽ layout khi fetchMe của đúng identity hiện
   // tại đã xong (FUNCTIONS + USER_PERMISSION_LIST đã có). Renew token cùng
-  // user không gate lại (key giữ nguyên), đổi tài khoản thì gate lại.
-  const authzKey = user ? `${user.sub}||${(user.roles || []).join(',')}` : null;
+  // sid không gate lại (key giữ nguyên), phiên/tài khoản mới thì gate lại.
+  const authzKey = user ? `${sessionKey}||${(user.roles || []).join(',')}` : null;
   const [authzReadyFor, setAuthzReadyFor] = useState<string | null>(null);
   const [forbiddenRecovery, setForbiddenRecovery] = useState<ForbiddenRecovery>();
 
@@ -283,6 +289,7 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
     } else {
       // Another tab may still be restoring the same OIDC user from shared storage.
       if (accessControlService.getMyIdentity()?.sub) return;
+      resetSessionCaches();
       localStorage.removeItem(TOKEN_STORAGE_KEY);
       accessControlService.clearPermissionList();
       accessControlService.clearConfigCache();
@@ -297,9 +304,7 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
     setForbiddenRecovery(undefined);
     let active = true;
 
-    // Refresh App Config first so X-Device-Id is populated from the validated JWT sid
-    // before authorization and page API requests are sent.
-    appConfigService.setIdentity(user.sub ?? null);
+    // Session setup above clears caches and installs the current token before this load.
     appConfigService.load().then(() => active ? Promise.all([
       accessControlService.fetchMeAuthorization(),
       accessControlService.ensureFunctionTreeLoaded(),
@@ -309,14 +314,15 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
       setAuthzReadyFor(key);
       window.dispatchEvent(new Event('access-control-update'));
       // Prefetch independent filter catalogs in parallel after permissions load.
-      // Screens render from cache immediately; empty-cache requests start at app boot.
-      const warmups: Promise<unknown>[] = [];
-      if (!siteService.getTenantBranches().length) warmups.push(siteService.refreshTenantBranches());
-      if (!stockMetaService.getStockMaKho().length) warmups.push(stockMetaService.refreshStockMaKho());
-      if (!stockMetaService.getStockMaHHBC().length) warmups.push(stockMetaService.refreshStockMaHHBC(false));
-      if (!valuesService.getValuesVuViecs().length) warmups.push(valuesService.refreshValuesVuViecs());
-      if (!valuesService.getValuesLHKDs().length) warmups.push(valuesService.refreshValuesLHKDs());
-      if (!valuesService.getValuesNhanViens().length) warmups.push(valuesService.refreshValuesNhanViens());
+      // New sessions always reload catalogs, even when the previous account populated them.
+      const warmups = [
+        siteService.refreshTenantBranches(),
+        stockMetaService.refreshStockMaKho(),
+        stockMetaService.refreshStockMaHHBC(true),
+        valuesService.refreshValuesVuViecs(),
+        valuesService.refreshValuesLHKDs(),
+        valuesService.refreshValuesNhanViens(),
+      ];
       void Promise.allSettled(warmups);
     }).catch((err) => {
       if (!active) return;
@@ -327,6 +333,9 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
   }, [auth.isAuthenticated, authzKey]);
 
   const handleLogout = async () => {
+    resetSessionCaches();
+    accessControlService.clearPermissionList();
+    accessControlService.clearConfigCache();
     appConfigService.clear();
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     sessionStorage.removeItem(REDIRECT_LOCK_KEY);
@@ -449,13 +458,14 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
               <Route path="vat-config" element={<VatConfig />} />
               <Route path="audit-logs" element={<AuditLogs />} />
               <Route path="email" element={<EmailConfig />} />
-              <Route path="forms" element={<Navigate to="/library/forms" replace />} />
-              <Route path="icons" element={<Navigate to="/library/icons" replace />} />
+              {import.meta.env.DEV && <Route path="forms" element={<Navigate to="/library/forms" replace />} />}
+              {import.meta.env.DEV && <Route path="icons" element={<Navigate to="/library/icons" replace />} />}
             </Route>
-            <Route path="library">
+            {import.meta.env.DEV && <Route path="library">
+              <Route index element={<Navigate to="forms" replace />} />
               <Route path="forms" element={<Forms />} />
               <Route path="icons" element={<Icons />} />
-            </Route>
+            </Route>}
             {/* Trang lỗi nằm trong layout để giữ sidebar + header. */}
             <Route path="error">
               <Route path="401" element={<Error401 />} />
@@ -572,6 +582,10 @@ export default function App() {
   // Trang public /vat chạy entry riêng (vat.html + src/vat-invoice-portal/main.tsx),
   // không đi qua cây App này nữa.
   const onSigninCallback = () => {
+    resetSessionCaches();
+    appConfigService.clear();
+    accessControlService.clearPermissionList();
+    accessControlService.clearConfigCache();
     const returnPath = normalizeReturnPath(sessionStorage.getItem(AUTH_RETURN_URL_KEY));
     sessionStorage.removeItem(REDIRECT_LOCK_KEY);
     sessionStorage.removeItem(AUTH_RETURN_URL_KEY);
@@ -579,6 +593,9 @@ export default function App() {
   };
 
   const onSignoutCallback = () => {
+    resetSessionCaches();
+    appConfigService.clear();
+    accessControlService.clearConfigCache();
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     accessControlService.clearPermissionList();
     sessionStorage.removeItem(REDIRECT_LOCK_KEY);

@@ -1,10 +1,10 @@
 export const APP_VERSION = {
   "version": "0.0.0",
-  "buildNumber": "10",
-  "buildStamp": "20261111.1304",
-  "commit": "c472913",
-  "generatedAt": "2026-11-11T13:04:14.229Z",
-  "display": "v0.0.0.10",
-  "buildDisplay": "build 20261111.1304",
-  "fullDisplay": "v0.0.0.10 (build 20261111.1304)"
+  "buildNumber": "11",
+  "buildStamp": "20261127.0303",
+  "commit": "eb59932",
+  "generatedAt": "2026-11-27T03:03:06.908Z",
+  "display": "v0.0.0.11",
+  "buildDisplay": "build 20261127.0303",
+  "fullDisplay": "v0.0.0.11 (build 20261127.0303)"
 } as const;

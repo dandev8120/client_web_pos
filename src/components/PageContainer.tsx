@@ -1,4 +1,4 @@
-import { FilterOutlined, UpOutlined } from '@ant-design/icons';
+import { DownOutlined, UpOutlined } from '@ant-design/icons';
 import { Button, Card, Space, Tabs, Typography } from 'antd';
 import { AnimatePresence, motion } from 'motion/react';
 import React, { useState } from 'react';
@@ -44,7 +44,7 @@ function PageHeader({ title, subtitle, extra, searchForm, isMobile, searchOpen, 
       <Space wrap={isMobile} style={{ width: isMobile ? '100%' : 'auto', justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
         {searchForm && (
           <Button
-            icon={searchOpen ? <UpOutlined /> : <FilterOutlined />}
+            icon={searchOpen ? <UpOutlined /> : <DownOutlined />}
             onClick={onToggleSearch}
             type={searchOpen ? 'primary' : 'default'}
             size={isMobile ? 'small' : 'middle'}

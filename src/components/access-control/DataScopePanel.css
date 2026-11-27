@@ -1,0 +1,22 @@
+.scope-editor { display: flex; flex-direction: column; gap: 24px; }
+.scope-editor .ant-form-item { margin-bottom: 0; }
+.scope-editor .ant-alert { margin-bottom: 0; }
+.scope-inherit-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px; border: 1px solid var(--scope-border); border-radius: 12px; }
+.scope-inherit-row .ant-typography { margin-bottom: 0; }
+.scope-rule { margin-top: 0; border: 1px solid var(--scope-border); border-radius: 12px; overflow: hidden; }
+.scope-rule-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px; background: var(--scope-surface); border-bottom: 1px solid var(--scope-border); }
+.scope-rule-content { display: flex; flex-direction: column; gap: 24px; padding: 24px; }
+.scope-field-row { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 24px; }
+.scope-date-section, .scope-date-list { display: flex; flex-direction: column; gap: 12px; }
+.scope-date-row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; align-items: start; gap: 12px; }
+.scope-date-row .ant-picker { width: 100%; }
+.scope-add-rows { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 0; }
+.scope-date-list .scope-add-rows { margin-top: 4px; }
+.scope-add-controls { display: inline-flex; align-items: center; gap: 8px; }
+.scope-add-controls .ant-input-number { width: 84px; }
+@media (max-width: 767px) {
+  .scope-field-row { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .scope-rule-content { padding: 16px; gap: 20px; }
+  .scope-rule-header { padding: 10px 16px; }
+  .scope-add-rows > .ant-typography { flex-basis: 100%; }
+}

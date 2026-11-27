@@ -1,3 +1,4 @@
+import { CollapsibleSection } from '../components/CollapsibleSection';
 import {
 AppstoreOutlined,
 SafetyCertificateOutlined,
@@ -9,8 +10,7 @@ Col,
 Form,
 Row,
 Segmented,
-Space,
-Tooltip,
+Tabs,
 } from 'antd';
 import React,{ useCallback,useEffect,useMemo,useRef,useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,9 +22,11 @@ AccessControlStats,
 FunctionNodeFormData,
 RoleFormData,
 } from '../components/access-control/accessControlTypes';
+import { getFunctionTitleByCode } from '../utils/accessControlPresets';
 import { FunctionNodeModal } from '../components/access-control/FunctionNodeModal';
 import { FunctionTreePanel } from '../components/access-control/FunctionTreePanel';
 import { RoleFormModal } from '../components/access-control/RoleFormModal';
+import { DataScopePanel } from '../components/access-control/DataScopePanel';
 import { RoleTablePanel } from '../components/access-control/RoleTablePanel';
 import { UserSubjectPanel } from '../components/access-control/UserSubjectPanel';
 import PageContainer from '../components/PageContainer';
@@ -39,24 +41,36 @@ import { errorPath } from './error/ErrorPages';
 
 import { useFunctionAccessSet } from '../components/FunctionGate';
 import {
-SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE,
-SYSTEM_ACCESS_CONTROL_CREATE_ROLE,
-SYSTEM_ACCESS_CONTROL_CREATE_TREE,
-SYSTEM_ACCESS_CONTROL_DELETE_ROLE,
-SYSTEM_ACCESS_CONTROL_DELETE_TREE,
-SYSTEM_ACCESS_CONTROL_EDIT_ROLE,
-SYSTEM_ACCESS_CONTROL_EDIT_TREE,
-SYSTEM_ACCESS_CONTROL_EXPORT,
-SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE,
-SYSTEM_ACCESS_CONTROL_IMPORT,
-SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE,
+SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE_MANY,
+SYSTEM_ACCESS_CONTROL_ROLE_CREATE,
+SYSTEM_ACCESS_CONTROL_FUNCTION_CREATE,
+SYSTEM_ACCESS_CONTROL_ROLE_DELETE,
+SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE,
+SYSTEM_ACCESS_CONTROL_ROLE_EDIT,
+SYSTEM_ACCESS_CONTROL_FUNCTION_EDIT,
+SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT,
+SYSTEM_ACCESS_CONTROL_FUNCTION_EXPORT,
+SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT,
+SYSTEM_ACCESS_CONTROL_FUNCTION_IMPORT,
 SYSTEM_ACCESS_CONTROL_REFRESH,
-SYSTEM_ACCESS_CONTROL_RESET_FILTER,
-SYSTEM_ACCESS_CONTROL_SAVE,
+SYSTEM_ACCESS_CONTROL_FILTER_RESET,
+SYSTEM_ACCESS_CONTROL_ROLE_GRANTS_SAVE,
+SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE,
+SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE,
+SYSTEM_ACCESS_CONTROL_USER_GRANTS_SAVE,
 SYSTEM_ACCESS_CONTROL_SEARCH,
-SYSTEM_ACCESS_CONTROL_TOGGLE_TREE,
-SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER,
+SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE,
+SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER,
+SYSTEM_ACCESS_CONTROL_ROLE_OWNER_UPDATE,
 SYSTEM_ACCESS_CONTROL_VIEW,
+SYSTEM_ACCESS_CONTROL_ROLE_VIEW,
+SYSTEM_ACCESS_CONTROL_USER_VIEW,
+SYSTEM_ACCESS_CONTROL_FUNCTION_VIEW,
+SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_VIEW,
+SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_SAVE,
+SYSTEM_ACCESS_CONTROL_SCOPE_USER_VIEW,
+SYSTEM_ACCESS_CONTROL_SCOPE_USER_SAVE,
+
 } from '../constants/accessControl';
 
 type FunctionTreeNode = FunctionNodeDto;
@@ -131,38 +145,6 @@ function filterTreeForDisplay(nodes: FunctionTreeNode[], type: string, status: s
   return walk(nodes);
 }
 
-const CollapsibleSection: React.FC<{
-  title: string;
-  icon: React.ReactNode;
-  isOpen: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-  extra?: React.ReactNode;
-}> = ({ title, icon, isOpen, onToggle, children, extra }) => {
-  return (
-    <div className="bg-white rounded-xl border border-slate-100 shadow-sm mb-4 transition-all duration-200 hover:border-slate-200">
-      <button type="button"   
-        className="native-action flex justify-between items-center px-4 py-3 cursor-pointer bg-slate-50/50 select-none rounded-t-xl"
-        onClick={onToggle}
-      >
-        <Space size={10} className="flex-1">
-          <Tooltip title={title} placement="right">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm">
-              {icon}
-            </div>
-          </Tooltip>
-          <span className="font-bold text-slate-800 text-xs sm:text-sm">{title}</span>
-        </Space>
-        <div className="flex items-center gap-2">
-          {extra}
-          <span className="text-slate-400 text-xs">{isOpen ? '▲' : '▼'}</span>
-        </div>
-      </button>
-      {isOpen && <div className="p-4 sm:p-5">{children}</div>}
-    </div>
-  );
-};
-
 export const AccessControlManagement: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { modal } = App.useApp();
@@ -218,7 +200,7 @@ export const AccessControlManagement: React.FC = () => {
   const [isDirty, setIsDirty] = useState<boolean>(false);
 
   // UI Collapsed Sections
-  const [isStatsOpen, setIsStatsOpen] = useState(true);
+  const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(true);
   const [isFuncOpen, setIsFuncOpen] = useState(true);
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
@@ -238,36 +220,55 @@ export const AccessControlManagement: React.FC = () => {
   const acAccess = useFunctionAccessSet([
     '*',
     SYSTEM_ACCESS_CONTROL_VIEW,
-    SYSTEM_ACCESS_CONTROL_CREATE_ROLE,
-    SYSTEM_ACCESS_CONTROL_EDIT_ROLE,
-    SYSTEM_ACCESS_CONTROL_DELETE_ROLE,
-    SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER,
-    SYSTEM_ACCESS_CONTROL_SAVE,
-    SYSTEM_ACCESS_CONTROL_EDIT_TREE,
-    SYSTEM_ACCESS_CONTROL_CREATE_TREE,
-    SYSTEM_ACCESS_CONTROL_TOGGLE_TREE,
-    SYSTEM_ACCESS_CONTROL_DELETE_TREE,
-    SYSTEM_ACCESS_CONTROL_BULK_DELETE_TREE,
-    SYSTEM_ACCESS_CONTROL_EXPORT_FUNCTION_TREE,
-    SYSTEM_ACCESS_CONTROL_IMPORT_FUNCTION_TREE,
-    SYSTEM_ACCESS_CONTROL_IMPORT,
-    SYSTEM_ACCESS_CONTROL_EXPORT,
+    SYSTEM_ACCESS_CONTROL_ROLE_VIEW,
+    SYSTEM_ACCESS_CONTROL_USER_VIEW,
+    SYSTEM_ACCESS_CONTROL_FUNCTION_VIEW,
+    SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_VIEW,
+    SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_SAVE,
+    SYSTEM_ACCESS_CONTROL_SCOPE_USER_VIEW,
+    SYSTEM_ACCESS_CONTROL_SCOPE_USER_SAVE,
+
+    SYSTEM_ACCESS_CONTROL_ROLE_CREATE,
+    SYSTEM_ACCESS_CONTROL_ROLE_EDIT,
+    SYSTEM_ACCESS_CONTROL_ROLE_DELETE,
+    SYSTEM_ACCESS_CONTROL_ROLE_OWNER_UPDATE,
+    SYSTEM_ACCESS_CONTROL_ROLE_GRANTS_SAVE,
+    SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE,
+    SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE,
+    SYSTEM_ACCESS_CONTROL_USER_GRANTS_SAVE,
+    SYSTEM_ACCESS_CONTROL_FUNCTION_EDIT,
+    SYSTEM_ACCESS_CONTROL_FUNCTION_CREATE,
+    SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE,
+    SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER,
+    SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE,
+    SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE_MANY,
+    SYSTEM_ACCESS_CONTROL_FUNCTION_EXPORT,
+    SYSTEM_ACCESS_CONTROL_FUNCTION_IMPORT,
+    SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT,
+    SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT,
     SYSTEM_ACCESS_CONTROL_SEARCH,
     SYSTEM_ACCESS_CONTROL_REFRESH,
-    SYSTEM_ACCESS_CONTROL_RESET_FILTER,
+    SYSTEM_ACCESS_CONTROL_FILTER_RESET,
   ]);
+
+  const canReadFunctions = Boolean(acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_VIEW]);
+  const canReadRoles = Boolean(acAccess[SYSTEM_ACCESS_CONTROL_ROLE_VIEW]);
+  const canReadUsers = Boolean(acAccess[SYSTEM_ACCESS_CONTROL_USER_VIEW]);
+  const canReadScope = Boolean(acAccess[subjectKind === 'role' ? SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_VIEW : SYSTEM_ACCESS_CONTROL_SCOPE_USER_VIEW]);
 
   // Các nút toolbar trên AccessControlFilterBar bị khóa khi thiếu FN tương ứng.
   const acHiddenActions = useMemo(() => {
     const h: string[] = [];
     if (!acAccess[SYSTEM_ACCESS_CONTROL_SEARCH]) h.push(SYSTEM_ACCESS_CONTROL_SEARCH);
     if (!acAccess[SYSTEM_ACCESS_CONTROL_REFRESH]) h.push(SYSTEM_ACCESS_CONTROL_REFRESH);
-    if (!acAccess[SYSTEM_ACCESS_CONTROL_RESET_FILTER]) h.push(SYSTEM_ACCESS_CONTROL_RESET_FILTER);
+    if (!acAccess[SYSTEM_ACCESS_CONTROL_FILTER_RESET]) h.push(SYSTEM_ACCESS_CONTROL_FILTER_RESET);
     return h;
   }, [acAccess]);
 
-  // Gán grants riêng theo user dùng chung quyền sửa role.
-  const canEditUser = !!acAccess[SYSTEM_ACCESS_CONTROL_EDIT_ROLE];
+  // Quyền riêng cho thao tác trên phân quyền người dùng.
+  const canCreateUser = !!acAccess[SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE];
+  const canDeleteUser = !!acAccess[SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE];
+  const canSaveUser = !!acAccess[SYSTEM_ACCESS_CONTROL_USER_GRANTS_SAVE];
   // Username của chính mình (nút chọn nhanh trong tab Người dùng).
   const mySubject = useMemo(() => {
     const id = accessControlService.getMyIdentity();
@@ -298,6 +299,7 @@ export const AccessControlManagement: React.FC = () => {
 
   // Nạp trang roles hiện tại từ search BE (keyword/status/mã/grant + page).
   const loadRolesPage = useCallback(async () => {
+    if (!canReadRoles) { setRoles([]); setRolesTotal(0); setIsLoading(false); return []; }
     const requestId = ++roleSearchRequestRef.current;
     setIsLoading(true);
     try {
@@ -319,10 +321,11 @@ export const AccessControlManagement: React.FC = () => {
     } finally {
       if (requestId === roleSearchRequestRef.current) setIsLoading(false);
     }
-  }, [urlKeyword, urlRoleFilter, urlGrantStatus, urlRolePage, urlRolePageSize]);
+  }, [canReadRoles, urlKeyword, urlRoleFilter, urlGrantStatus, urlRolePage, urlRolePageSize]);
 
   // Nạp trang users hiện tại từ search BE (dòng đã kèm codes, không N+1).
   const loadUsersPage = useCallback(async () => {
+    if (!canReadUsers) { setUserRows([]); setUsersTotal(0); setIsLoading(false); return []; }
     setIsLoading(true);
     try {
       const page = await accessControlService.searchUsers({
@@ -338,7 +341,7 @@ export const AccessControlManagement: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [urlKeyword, urlUserFilter, urlGrantStatus, urlUserPage, urlUserPageSize]);
+  }, [canReadUsers, urlKeyword, urlUserFilter, urlGrantStatus, urlUserPage, urlUserPageSize]);
 
   // Form
   const [filterForm] = Form.useForm();
@@ -455,10 +458,11 @@ export const AccessControlManagement: React.FC = () => {
   }, []);
 
   // Function tree counts
-  const funcCounts = useMemo(() => countFunctionsByType(functionTree), [functionTree]);
 
   // Stats calculation
-  const stats = useMemo((): AccessControlStats => {
+  const stats = useMemo((): AccessControlStats | null => {
+    if (!isStatsOpen) return null;
+    const funcCounts = countFunctionsByType(functionTree);
     const activeRoles = roles.filter(r => r.status === 'active').length;
     const ownerRoles = roles.filter(isOwnerRole).length;
     const customRoles = roles.filter(r => !isOwnerRole(r)).length;
@@ -486,7 +490,7 @@ export const AccessControlManagement: React.FC = () => {
       syncMode: 'API',
       securityStatus: 'Least-Privilege',
     };
-  }, [roles, allTreeKeys, stagedCheckedKeys, funcCounts, selectedRoleCode, selectedRole]);
+  }, [isStatsOpen, roles, rolesTotal, allTreeKeys, stagedCheckedKeys, functionTree, selectedRoleCode, selectedRole]);
 
   // Handlers
   const updateSearchParams = useCallback(
@@ -587,12 +591,12 @@ export const AccessControlManagement: React.FC = () => {
   const handleAddSubject = useCallback(async (subject: string) => {
     const next = (subject || '').trim();
     if (!next) return;
-    if (!canEditUser) {
+    if (!canCreateUser) {
       message.error(t('access_control_user_no_permission'));
       return;
     }
     await runGuarded(async () => {
-      await accessControlService.setUserGrants(next, []);
+      await accessControlService.setUserGrants(next, [], SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE);
       await loadUsersPage();
       setSelectedSubject(next);
       setSubjectKind('user');
@@ -600,15 +604,15 @@ export const AccessControlManagement: React.FC = () => {
       setIsDirty(false);
       message.success(t('access_control_user_add_success', { user: next }));
     });
-  }, [canEditUser, loadUsersPage, runGuarded]);
+  }, [canCreateUser, loadUsersPage, runGuarded]);
 
   const handleDeleteSubject = useCallback(async (subject: string) => {
-    if (!canEditUser) {
+    if (!canDeleteUser) {
       message.error(t('access_control_user_no_permission'));
       return;
     }
     await runGuarded(async () => {
-      await accessControlService.setUserGrants(subject, []);
+      await accessControlService.setUserGrants(subject, [], SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE);
       if (selectedSubject === subject) {
         setStagedCheckedKeys([]);
         setIsDirty(false);
@@ -616,16 +620,16 @@ export const AccessControlManagement: React.FC = () => {
       await loadUsersPage();
       message.success(t('access_control_delete_user_grant_success', { user: subject }));
     });
-  }, [canEditUser, selectedSubject, loadUsersPage, runGuarded]);
+  }, [canDeleteUser, selectedSubject, loadUsersPage, runGuarded]);
 
   const handleBulkDeleteSubjects = useCallback(async (subjects: string[]) => {
-    if (!canEditUser) {
+    if (!canDeleteUser) {
       message.error(t('access_control_user_no_permission'));
       return;
     }
     await runGuarded(async () => {
       for (const subject of subjects) {
-        await accessControlService.setUserGrants(subject, []);
+        await accessControlService.setUserGrants(subject, [], SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE);
       }
       if (subjects.includes(selectedSubject)) {
         setStagedCheckedKeys([]);
@@ -634,7 +638,7 @@ export const AccessControlManagement: React.FC = () => {
       await loadUsersPage();
       message.success(t('access_control_user_bulk_delete_success', { count: subjects.length }));
     });
-  }, [canEditUser, selectedSubject, loadUsersPage, runGuarded]);
+  }, [canDeleteUser, selectedSubject, loadUsersPage, runGuarded]);
 
   const handleTabSwitch = useCallback(async (tab: '1' | '2') => {
     const nextKind = tab === '2' ? 'user' : 'role';
@@ -754,7 +758,7 @@ export const AccessControlManagement: React.FC = () => {
   const handleSavePermissions = useCallback(() => {
     // --- Nhánh user: lưu grants riêng (cộng thêm ngoài vai trò) ---
     if (subjectKind === 'user') {
-      if (!canEditUser) {
+      if (!canSaveUser) {
         message.error(t('access_control_user_no_permission'));
         return;
       }
@@ -792,7 +796,7 @@ export const AccessControlManagement: React.FC = () => {
       message.warning(t('access_control_owner_warning'));
       return;
     }
-    if (!acAccess[SYSTEM_ACCESS_CONTROL_SAVE]) {
+    if (!acAccess[SYSTEM_ACCESS_CONTROL_ROLE_GRANTS_SAVE]) {
       message.error(t('access_control_save_no_permission'));
       return;
     }
@@ -827,7 +831,7 @@ export const AccessControlManagement: React.FC = () => {
           });
         },
     });
-  }, [subjectKind, selectedSubject, selectedRole, stagedCheckedKeys, modal, acAccess, canEditUser, runGuarded, loadUsersPage, loadRolesPage]);
+  }, [subjectKind, selectedSubject, selectedRole, stagedCheckedKeys, modal, acAccess, canSaveUser, runGuarded, loadUsersPage, loadRolesPage]);
 
   // Undo changes back to saved state (role hoặc user tùy đối tượng đang chọn)
   const handleUndoPermissions = useCallback(() => {
@@ -869,7 +873,7 @@ export const AccessControlManagement: React.FC = () => {
   // Role CRUD Handlers
   const handleCreateRole = useCallback(
     async (data: RoleFormData) => {
-      if (!acAccess[SYSTEM_ACCESS_CONTROL_CREATE_ROLE]) {
+      if (!acAccess[SYSTEM_ACCESS_CONTROL_ROLE_CREATE]) {
         message.error(t('access_control_create_role_no_permission'));
         return;
       }
@@ -899,7 +903,7 @@ export const AccessControlManagement: React.FC = () => {
   const handleUpdateRole = useCallback(
     async (data: RoleFormData) => {
       if (!editingRole) return;
-      if (!acAccess[SYSTEM_ACCESS_CONTROL_EDIT_ROLE]) {
+      if (!acAccess[SYSTEM_ACCESS_CONTROL_ROLE_EDIT]) {
         message.error(t('access_control_edit_role_no_permission'));
         return;
       }
@@ -925,7 +929,7 @@ export const AccessControlManagement: React.FC = () => {
         message.error(t('access_control_delete_owner_role_warning'));
         return;
       }
-      if (!acAccess[SYSTEM_ACCESS_CONTROL_DELETE_ROLE]) {
+      if (!acAccess[SYSTEM_ACCESS_CONTROL_ROLE_DELETE]) {
         message.error(t('access_control_delete_role_no_permission'));
         return;
       }
@@ -941,7 +945,7 @@ export const AccessControlManagement: React.FC = () => {
 
   const handleBulkDeleteRoles = useCallback(
     async (roleCodes: string[]) => {
-      if (!acAccess[SYSTEM_ACCESS_CONTROL_DELETE_ROLE]) {
+      if (!acAccess[SYSTEM_ACCESS_CONTROL_ROLE_DELETE]) {
         message.error(t('access_control_delete_role_no_permission'));
         return;
       }
@@ -959,7 +963,7 @@ export const AccessControlManagement: React.FC = () => {
 
   const handleChangeRolesOwner = useCallback(
     async (promoteRoleCodes: string[], demoteRoleCodes: string[]) => {
-      if (!acAccess[SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER]) {
+      if (!acAccess[SYSTEM_ACCESS_CONTROL_ROLE_OWNER_UPDATE]) {
         message.error(t('access_control_role_promote_owner_error'));
         return;
       }
@@ -983,7 +987,7 @@ export const AccessControlManagement: React.FC = () => {
   // Function Node CRUD Handlers
   const handleCreateFunctionNode = useCallback(
     async (data: FunctionNodeFormData) => {
-      if (!acAccess[SYSTEM_ACCESS_CONTROL_CREATE_TREE]) {
+      if (!acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_CREATE]) {
         message.error(t('access_control_edit_tree_no_permission'));
         return;
       }
@@ -1016,7 +1020,7 @@ export const AccessControlManagement: React.FC = () => {
   const handleUpdateFunctionNode = useCallback(
     async (data: FunctionNodeFormData) => {
       if (!editingNode) return;
-      if (!acAccess[SYSTEM_ACCESS_CONTROL_EDIT_TREE]) {
+      if (!acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_EDIT]) {
         message.error(t('access_control_edit_tree_no_permission'));
         return;
       }
@@ -1028,8 +1032,8 @@ export const AccessControlManagement: React.FC = () => {
           parentId: data.parentId || null,
           url: data.url || undefined,
           icon: data.icon || undefined,
-          sortOrder: data.sortOrder,
-          status: data.status,
+          ...(data.sortOrder !== editingNode.sortOrder ? { sortOrder: data.sortOrder } : {}),
+          ...(data.status !== editingNode.status ? { status: data.status } : {}),
         });
         setFunctionTree(await accessControlService.fetchFunctionTree());
         setIsFuncModalOpen(false);
@@ -1041,7 +1045,7 @@ export const AccessControlManagement: React.FC = () => {
   );
 
   const handleDeleteFunctionNode = useCallback(async (functionCode: string) => {
-    if (!acAccess[SYSTEM_ACCESS_CONTROL_DELETE_TREE]) {
+    if (!acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE]) {
       message.error(t('access_control_delete_tree_no_permission'));
       return;
     }
@@ -1087,7 +1091,7 @@ export const AccessControlManagement: React.FC = () => {
 
   const handleToggleNodeStatus = useCallback(async (node: FunctionNodeDto) => {
     const willBeActive = node.status !== 1;
-    if (!acAccess[SYSTEM_ACCESS_CONTROL_TOGGLE_TREE]) {
+    if (!acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE]) {
       message.error(t('access_control_edit_tree_no_permission'));
       return;
     }
@@ -1114,7 +1118,7 @@ export const AccessControlManagement: React.FC = () => {
   }, [acAccess, runGuarded]);
 
   const handleReorderFunctionNodes = useCallback(async (sourceCode: string, targetCode: string) => {
-    if (!acAccess[SYSTEM_ACCESS_CONTROL_EDIT_TREE]) {
+    if (!acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER]) {
       message.error(t('access_control_edit_tree_no_permission'));
       return;
     }
@@ -1173,7 +1177,7 @@ export const AccessControlManagement: React.FC = () => {
 
   // Export roles to Excel via Backend API
   const handleExportRoles = useCallback(async () => {
-    if (!acAccess[SYSTEM_ACCESS_CONTROL_EXPORT]) {
+    if (!acAccess[SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT]) {
       message.error(t('access_control_export_no_permission'));
       return;
     }
@@ -1193,7 +1197,7 @@ export const AccessControlManagement: React.FC = () => {
 
   // Export users to CSV (tải hết các dòng theo filter hiện tại, page lớn 1 lần).
   const handleExportUsers = useCallback(async () => {
-    if (!acAccess[SYSTEM_ACCESS_CONTROL_EXPORT]) {
+    if (!acAccess[SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT]) {
       message.error(t('access_control_export_no_permission'));
       return;
     }
@@ -1223,7 +1227,7 @@ export const AccessControlManagement: React.FC = () => {
 
   // Import users from CSV (simple: file input → parse → set grants)
   const handleImportUsers = useCallback(() => {
-    if (!acAccess[SYSTEM_ACCESS_CONTROL_IMPORT]) {
+    if (!acAccess[SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT]) {
       message.error(t('access_control_import_no_permission'));
       return;
     }
@@ -1269,7 +1273,7 @@ export const AccessControlManagement: React.FC = () => {
           isOpen={isStatsOpen}
           onToggle={() => setIsStatsOpen(!isStatsOpen)}
         >
-          <AccessControlStatsOverview stats={stats} />
+          {stats && <AccessControlStatsOverview stats={stats} />}
         </CollapsibleSection>
 
         {/* 2. Search / Filter Bar (gộp chung cho cả Vai trò và User) */}
@@ -1318,8 +1322,8 @@ export const AccessControlManagement: React.FC = () => {
                     value={subjectKind === 'user' ? '2' : '1'}
                     onChange={value => handleTabSwitch(value as '1' | '2')}
                     options={[
-                      { value: '1', label: t('access_control_tab_role') },
-                      { value: '2', label: t('access_control_tab_user') },
+                      { value: '1', label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_ROLE_VIEW, t('access_control_tab_role'), language), disabled: !canReadRoles },
+                      { value: '2', label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_USER_VIEW, t('access_control_tab_user'), language), disabled: !canReadUsers },
                     ]}
                   />
                 </div>
@@ -1333,7 +1337,7 @@ export const AccessControlManagement: React.FC = () => {
                     onSearchKeyword={handlePanelKeywordSearch}
                     selectedSubject={selectedSubject}
                     mySubject={mySubject}
-                    canManage={canEditUser}
+                    canCreate={canCreateUser} canDelete={canDeleteUser}
                     loading={isLoading}
                     grantsCountMap={userGrantsCountMap}
                     currentPage={safeUserPage}
@@ -1405,7 +1409,10 @@ export const AccessControlManagement: React.FC = () => {
                 )}
                 {/* Permissions LUÔN load (cây FUNCTIONS chung), click dòng table
                     mới map functionCodes vào checks. */}
-                <FunctionTreePanel
+                <Tabs activeKey={searchParams.get('permissionTab') === '2' ? '2' : '1'}
+                  onChange={key => updateSearchParams({ permissionTab: key })}
+                  items={[
+                    { key: '1', label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_FUNCTION_VIEW, t('scope_functions_tab'), language), disabled: !canReadFunctions, children: canReadFunctions && (<FunctionTreePanel
                     selectedRole={subjectKind === 'role' ? selectedRole : undefined}
                     selectedSubject={subjectKind === 'user' ? selectedSubject : undefined}
                     subjectKind={subjectKind}
@@ -1414,7 +1421,8 @@ export const AccessControlManagement: React.FC = () => {
                     isDirty={isDirty}
                     isOwner={subjectKind === 'role' && isOwnerRole(selectedRole)}
                     language={language}
-                    acAccess={subjectKind === 'user' ? { ...acAccess, [SYSTEM_ACCESS_CONTROL_SAVE]: canEditUser } : acAccess}
+                    acAccess={acAccess}
+                    savePermissionCode={subjectKind === 'user' ? SYSTEM_ACCESS_CONTROL_USER_GRANTS_SAVE : SYSTEM_ACCESS_CONTROL_ROLE_GRANTS_SAVE}
                     onCheckChange={handleTreeCheckChange}
                     onSave={handleSavePermissions}
                     onUndo={handleUndoPermissions}
@@ -1441,7 +1449,16 @@ export const AccessControlManagement: React.FC = () => {
                     onExportTree={handleExportFunctionTree}
                     onImportFile={handleImportFunctionTree}
                     isLoading={isTreeLoading}
-                  />
+                  />) },
+                    { key: '2', label: t('scope_title'), disabled: !canReadScope, children: canReadScope && ((subjectKind === 'role' ? selectedRoleCode : selectedSubject) && <DataScopePanel
+                  key={`${subjectKind}:${subjectKind === 'role' ? selectedRoleCode : selectedSubject}`}
+                  kind={subjectKind}
+                  subject={subjectKind === 'role' ? selectedRoleCode : selectedSubject}
+                  isOwner={subjectKind === 'role' && isOwnerRole(selectedRole)}
+                  canSave={Boolean(acAccess[subjectKind === 'role' ? SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_SAVE : SYSTEM_ACCESS_CONTROL_SCOPE_USER_SAVE])}
+                />) },
+                  ]}
+                />
               </div>
             </Col>
           </Row>
@@ -1470,6 +1487,8 @@ export const AccessControlManagement: React.FC = () => {
 
       <FunctionNodeModal
         open={isFuncModalOpen}
+        canReorder={Boolean(acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER])}
+        canToggle={Boolean(acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE])}
         editingNode={editingNode}
         parentNode={parentNode}
         functionTree={functionTree as unknown as FunctionNodeDto[]}

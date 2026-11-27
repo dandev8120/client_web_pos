@@ -1,14 +1,19 @@
+import { DATA_SCOPE_UPDATED_EVENT, STORAGE_KEYS } from '../constants/storageKeys';
+import { SESSION_CACHE_RESET_EVENT, getSessionCacheEpoch } from './authStorage';
 import { openDB, type IDBPDatabase } from 'idb';
-import { STORAGE_KEYS } from '../constants/storageKeys';
 import { stockEndpoints } from '../api/endpoints';
 import { accessControlService } from './accessControlService';
 import { SALES_PRODUCTS_LIST } from '../constants/accessControl';
+
+let scopeRevision = 0;
+const getReferenceEpoch = () => `${getSessionCacheEpoch()}:${scopeRevision}`;
 
 export const STOCK_MAHHBC_STORAGE_KEY = STORAGE_KEYS.STOCK_MAHH_BC;
 export const STOCK_MAKHO_STORAGE_KEY = STORAGE_KEYS.STOCK_MAKHO;
 export const STOCK_MAHHBC_UPDATED_EVENT = 'stock-mahhbc-updated';
 export const STOCK_MAKHO_UPDATED_EVENT = 'stock-makho-updated';
 
+let catalogReset: Promise<void> = Promise.resolve();
 let catalogMemory: StockMaHHBC[] | null = null;
 let maHHBCRefresh: Promise<StockMaHHBC[]> | null = null;
 let maKhoRefresh: Promise<string[]> | null = null;
@@ -130,6 +135,7 @@ export function getStockMaHHBC(): StockMaHHBC[] {
 }
 
 async function loadCatalog(): Promise<StockMaHHBC[] | null> {
+  const epoch = getReferenceEpoch();
   const db = await getCatalogDatabase();
   let stored: unknown = await db.get(CATALOG_STORE, STOCK_MAHHBC_STORAGE_KEY);
   if (!Array.isArray(stored)) {
@@ -144,7 +150,7 @@ async function loadCatalog(): Promise<StockMaHHBC[] | null> {
     if (Array.isArray(stored)) await tx.store.delete(LEGACY_CATALOG_KEY);
     await tx.done;
   }
-  if (Array.isArray(stored)) {
+  if (Array.isArray(stored) && epoch === getReferenceEpoch()) {
     migrateCatalogMarker();
   }
   return Array.isArray(stored) ? normalizeMaHHBCList(stored) : null;
@@ -162,13 +168,16 @@ function migrateCatalogMarker() {
 }
 
 export async function saveStockMaHHBC(list: StockMaHHBC[]): Promise<void> {
+  const epoch = getReferenceEpoch();
   publishCatalog(list);
   try {
     const db = await getCatalogDatabase();
+    if (epoch !== getReferenceEpoch()) return;
     const tx = db.transaction(CATALOG_STORE, 'readwrite');
     await tx.store.put(list, STOCK_MAHHBC_STORAGE_KEY);
     await tx.store.delete(LEGACY_CATALOG_KEY);
     await tx.done;
+    if (epoch !== getReferenceEpoch()) return;
     // Không serialize danh mục/base64 vào localStorage.
     localStorage.setItem(STOCK_MAHHBC_STORAGE_KEY, JSON.stringify({ storage: 'indexedDB', revision: crypto.randomUUID() }));
     localStorage.removeItem(LEGACY_CATALOG_KEY);
@@ -177,30 +186,43 @@ export async function saveStockMaHHBC(list: StockMaHHBC[]): Promise<void> {
   }
 }
 
+async function readCachedCatalog(epoch: string): Promise<StockMaHHBC[] | null> {
+  try {
+    const cached = await loadCatalog();
+    if (epoch !== getReferenceEpoch()) return [];
+    if (cached) {
+      publishCatalog(cached);
+      return cached;
+    }
+    // Chuyển cache JSON cũ một lần; cache nén cũ được tải lại từ API.
+    const legacy: unknown = JSON.parse(
+      localStorage.getItem(STOCK_MAHHBC_STORAGE_KEY) || localStorage.getItem(LEGACY_CATALOG_KEY) || 'null'
+    );
+    if (Array.isArray(legacy)) {
+      const list = normalizeMaHHBCList(legacy);
+      await saveStockMaHHBC(list);
+      return list;
+    }
+  } catch (error) {
+    console.warn('refreshStockMaHHBC: Không đọc được IndexedDB; sẽ tải danh mục từ API.', error);
+  }
+  return null;
+}
+
 export async function refreshStockMaHHBC(force = true) {
+  const epoch = getReferenceEpoch();
   if (maHHBCRefresh) return maHHBCRefresh;
   maHHBCRefresh = (async () => {
+    await catalogReset;
+    if (epoch !== getReferenceEpoch()) return [];
     if (!force) {
       if (catalogMemory) return catalogMemory;
-      try {
-        const cached = await loadCatalog();
-        if (cached) {
-          publishCatalog(cached);
-          return cached;
-        }
-        // Chuyển cache JSON cũ một lần; cache nén cũ được tải lại từ API.
-        const legacy: unknown = JSON.parse(localStorage.getItem(STOCK_MAHHBC_STORAGE_KEY) || localStorage.getItem(LEGACY_CATALOG_KEY) || 'null');
-        if (Array.isArray(legacy)) {
-          const list = normalizeMaHHBCList(legacy);
-          await saveStockMaHHBC(list);
-          return list;
-        }
-      } catch (error) {
-        console.warn('refreshStockMaHHBC: Không đọc được IndexedDB; sẽ tải danh mục từ API.', error);
-      }
+      const cached = await readCachedCatalog(epoch);
+      if (epoch !== getReferenceEpoch()) return [];
+      if (cached) return cached;
     }
-    accessControlService.requireAccess(SALES_PRODUCTS_LIST);
     const response = await stockEndpoints.getMaHHBC();
+    if (epoch !== getReferenceEpoch()) return [];
     if (!response.success) throw new Error(response.message || 'Không thể tải danh sách mã hàng');
     const raw = response.data;
     if (!Array.isArray(raw) && !(isRecord(raw) && Array.isArray(raw.data)))
@@ -209,7 +231,7 @@ export async function refreshStockMaHHBC(force = true) {
     await saveStockMaHHBC(list);
     return list;
   })();
-  try { return await maHHBCRefresh; } finally { maHHBCRefresh = null; }
+  try { return await maHHBCRefresh; } finally { if (epoch === getReferenceEpoch()) maHHBCRefresh = null; }
 }
 
 if (typeof window !== 'undefined') {
@@ -217,8 +239,10 @@ if (typeof window !== 'undefined') {
     if (event.storageArea && event.storageArea !== localStorage) return;
     if (event.key !== null && event.key !== STOCK_MAHHBC_STORAGE_KEY) return;
     catalogMemory = null;
+    if (!localStorage.getItem(STOCK_MAHHBC_STORAGE_KEY)) { publishCatalog([]); return; }
+    const epoch = getReferenceEpoch();
     // Đọc bản đã ghi, không gọi API và không phát lại tín hiệu gây vòng lặp giữa các tab.
-    void loadCatalog().then(list => publishCatalog(list ?? [])).catch(error => {
+    void loadCatalog().then(list => { if (epoch === getReferenceEpoch()) publishCatalog(list ?? []); }).catch(error => {
       console.warn('storage: Không đồng bộ được danh mục từ IndexedDB.', error);
     });
   });
@@ -233,10 +257,12 @@ export function saveStockMaKho(list: string[]) {
 }
 
 export async function refreshStockMaKho() {
+  const epoch = getReferenceEpoch();
   if (maKhoRefresh) return maKhoRefresh;
   maKhoRefresh = (async () => {
     accessControlService.requireAccess(SALES_PRODUCTS_LIST);
     const response = await stockEndpoints.getMaKho();
+    if (epoch !== getReferenceEpoch()) return [];
     if (!response.success) {
       throw new Error(response.message || 'Không thể tải danh sách kho');
     }
@@ -244,7 +270,7 @@ export async function refreshStockMaKho() {
     saveStockMaKho(list);
     return list;
   })();
-  try { return await maKhoRefresh; } finally { maKhoRefresh = null; }
+  try { return await maKhoRefresh; } finally { if (epoch === getReferenceEpoch()) maKhoRefresh = null; }
 }
 
 export const stockMetaService = {
@@ -255,3 +281,26 @@ export const stockMetaService = {
   saveStockMaKho,
   refreshStockMaKho,
 };
+
+if (typeof window !== 'undefined') {
+  const resetReferences = () => {
+    maHHBCRefresh = null;
+    maKhoRefresh = null;
+
+    publishCatalog([]);
+    catalogReset = catalogReset.catch(() => {}).then(async () => {
+      const db = await getCatalogDatabase();
+      const tx = db.transaction(CATALOG_STORE, 'readwrite');
+      await tx.store.delete(STOCK_MAHHBC_STORAGE_KEY);
+      await tx.store.delete(LEGACY_CATALOG_KEY);
+      await tx.done;
+    }).catch(error => console.warn('resetSessionCache: Không xóa được cache danh mục.', error));
+  };
+  window.addEventListener(SESSION_CACHE_RESET_EVENT, resetReferences);
+  window.addEventListener(DATA_SCOPE_UPDATED_EVENT, () => {
+    scopeRevision++;
+    try { localStorage.removeItem(STOCK_MAHHBC_STORAGE_KEY); localStorage.removeItem(STOCK_MAKHO_STORAGE_KEY); } catch { /* Storage may be unavailable. */ }
+    resetReferences();
+    window.dispatchEvent(new CustomEvent(STOCK_MAKHO_UPDATED_EVENT, { detail: [] }));
+  });
+}

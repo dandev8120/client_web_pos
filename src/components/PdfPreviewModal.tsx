@@ -42,11 +42,14 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
     setPageCount(0);
 
     let currentRenderTask: any = null;
+    let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
 
     void (async () => {
       try {
         const buffer = await blob.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data: buffer.slice(0) }).promise;
+        if (cancelled) return;
+        loadingTask = pdfjsLib.getDocument({ data: buffer.slice(0) });
+        const pdf = await loadingTask.promise;
         if (cancelled) return;
         setPageCount(pdf.numPages);
         const container = containerRef.current;
@@ -88,6 +91,8 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
           currentRenderTask.cancel();
         } catch { /* ignore cancel error */ }
       }
+      // destroy also releases the loaded document/transport and its worker.
+      void loadingTask?.destroy().catch(() => { /* Teardown must not update an unmounted preview. */ });
     };
   }, [open, blob]);
 

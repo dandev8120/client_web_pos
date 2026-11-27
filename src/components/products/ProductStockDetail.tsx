@@ -6,6 +6,7 @@ import dayjs from 'dayjs';
 import type { StockItemDto } from '../../dtos/ProductDto';
 import { ProductImageGallery } from './ProductImageGallery';
 import './ProductStockDetail.css';
+import { useStockImages } from '../../hooks/useStockImages';
 
 interface ProductStockDetailProps {
   stock: StockItemDto;
@@ -16,6 +17,7 @@ interface ProductStockDetailProps {
 export const ProductStockDetail: React.FC<ProductStockDetailProps> = ({ stock: d, formatMoney, formatQuantity }) => {
   const { t } = useTranslation();
   const { token } = theme.useToken();
+  const gallery = useStockImages(d.images);
   const promo = Boolean(d.chietKhauHangCham?.trim());
   const quantity = `${formatQuantity(d.luongSap ?? 0)} ${d.tenDVT}`;
   const row = (label: string, value: React.ReactNode, className = '') => (
@@ -34,7 +36,7 @@ export const ProductStockDetail: React.FC<ProductStockDetailProps> = ({ stock: d
       '--stock-sap': token.colorInfoText,
     } as React.CSSProperties}>
       <header className="product-stock-detail__header">
-        <Avatar shape="square" size={56} src={d.images[0]} icon={<BoxPlotOutlined />} />
+        <Avatar shape="square" size={56} src={gallery.images[0]} icon={<BoxPlotOutlined />} />
         <div className="product-stock-detail__intro">
           <h2>{d.tenHH || '—'}</h2>
           <div className="product-stock-detail__tags">
@@ -45,7 +47,7 @@ export const ProductStockDetail: React.FC<ProductStockDetailProps> = ({ stock: d
       </header>
 
       <div className="product-stock-detail__top">
-        <ProductImageGallery key={d.key} images={d.images} productName={d.tenHH || d.maHH} />
+        <ProductImageGallery key={d.key} {...gallery} productName={d.tenHH || d.maHH} />
       </div>
 
       <div className="product-stock-detail__sections">

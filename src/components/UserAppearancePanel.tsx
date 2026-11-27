@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { AppPreferencesDto, UserAppearanceDto, UserAppearanceRequest } from '../dtos/AppConfigDto';
 import { appConfigService } from '../services/appConfigService';
 
-export default function UserAppearancePanel({ canEdit, defaults }: Readonly<{ canEdit: boolean; defaults: AppPreferencesDto }>) {
+export default function UserAppearancePanel({ canCreate, canEdit, canDelete, defaults }: Readonly<{ canCreate: boolean; canEdit: boolean; canDelete: boolean; defaults: AppPreferencesDto }>) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [form] = Form.useForm<UserAppearanceRequest>();
@@ -33,12 +33,14 @@ export default function UserAppearancePanel({ canEdit, defaults }: Readonly<{ ca
   useEffect(() => { void load(); return () => { request.current++; }; }, [load]);
 
   const show = (row: UserAppearanceDto | null) => {
+    if (row ? !canEdit : !canCreate) return;
     setEditing(row);
     form.resetFields();
     form.setFieldsValue(row ?? { appearance: defaults });
     setOpen(true);
   };
   const save = async (value: UserAppearanceRequest) => {
+    if (editing ? !canEdit : !canCreate) return;
     setSaving(true);
     try {
       await appConfigService.saveUserAppearance(value);
@@ -49,6 +51,7 @@ export default function UserAppearancePanel({ canEdit, defaults }: Readonly<{ ca
     finally { setSaving(false); }
   };
   const remove = async (row: UserAppearanceDto) => {
+    if (!canDelete) return;
     try {
       await appConfigService.deleteUserAppearance(row);
       message.success(t('appearance_deleted'));
@@ -62,7 +65,7 @@ export default function UserAppearancePanel({ canEdit, defaults }: Readonly<{ ca
       <Input.Search allowClear placeholder={t('appearance_search')} onSearch={value => { setKeyword(value); setPage(1); }} style={{ maxWidth: 420 }} />
       <Space>
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>{t('refresh')}</Button>
-        {canEdit && <Button type="primary" icon={<PlusOutlined />} onClick={() => show(null)}>{t('appearance_add')}</Button>}
+        {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => show(null)}>{t('appearance_add')}</Button>}
       </Space>
     </div>
     <SmartTable<UserAppearanceDto> rowKey="key" dataSource={rows} loading={loading} scroll={{ x: 1100 }}
@@ -74,15 +77,15 @@ export default function UserAppearancePanel({ canEdit, defaults }: Readonly<{ ca
         { title: t('appearance_layout'), key: 'layout', render: (_, row) => t(`appearance_layout_${row.appearance.layout}`) },
         { title: t('appearance_language'), key: 'language', render: (_, row) => row.appearance.language === 'vi' ? 'Tiếng Việt' : 'English' },
         { title: t('appearance_modified'), key: 'modified', render: (_, row) => <>{new Date(row.modifiedAt).toLocaleString()}<br /><Typography.Text type="secondary">{row.modifiedBy}</Typography.Text></> },
-        { title: t('actions'), key: 'actions', fixed: 'right', width: 120, render: (_, row) => canEdit && <Space>
-          <Button type="text" icon={<EditOutlined />} aria-label={t('appearance_edit')} disabled={!row.userId} onClick={() => show(row)} />
-          <Popconfirm title={t('appearance_delete_confirm')} description={t('appearance_delete_help')} onConfirm={() => remove(row)}>
+        { title: t('actions'), key: 'actions', fixed: 'right', width: 120, render: (_, row) => (canEdit || canDelete) && <Space>
+          {canEdit && <Button type="text" icon={<EditOutlined />} aria-label={t('appearance_edit')} disabled={!row.userId} onClick={() => show(row)} />}
+          {canDelete && <Popconfirm title={t('appearance_delete_confirm')} description={t('appearance_delete_help')} onConfirm={() => remove(row)}>
             <Button type="text" danger icon={<DeleteOutlined />} aria-label={t('delete')} />
-          </Popconfirm>
+          </Popconfirm>}
         </Space> },
       ]} />
     <Modal open={open} title={t(editing ? 'appearance_edit' : 'appearance_add')} onCancel={() => { if (!saving) setOpen(false); }}
-      onOk={() => form.submit()} confirmLoading={saving} forceRender width={660}>
+      onOk={() => form.submit()} confirmLoading={saving} okButtonProps={{ disabled: editing ? !canEdit : !canCreate }} forceRender width={660}>
       <Form form={form} layout="vertical" onFinish={save} disabled={saving}>
         <Form.Item name="userId" label={t('appearance_user_id')} extra={t('appearance_user_id_help')} rules={required}>
           <Input maxLength={200} disabled={Boolean(editing)} />

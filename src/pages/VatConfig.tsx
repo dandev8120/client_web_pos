@@ -1,5 +1,7 @@
+import { SmartTable } from '../components/SmartTable';
+import { keyedEntries } from '../utils/text';
 import { ArrowDownOutlined,ArrowUpOutlined,BuildOutlined,CodeOutlined,CopyOutlined,DeleteOutlined,DownOutlined,EyeOutlined,FileTextOutlined,GlobalOutlined,HomeOutlined,InfoCircleOutlined,PlusOutlined,ReloadOutlined,SaveOutlined,SettingOutlined,ShopOutlined,UpOutlined,UserOutlined } from '@ant-design/icons';
-import { Alert,App,Badge,Button,Card,Checkbox,Col,Divider,Dropdown,Form,Input,Modal,Row,Select,Space,Switch,Table,Tabs,Tooltip,Typography } from 'antd';
+import { Alert,App,Badge,Button,Card,Checkbox,Col,Divider,Dropdown,Form,Input,Modal,Row,Select,Space,Switch,Tabs,Tooltip,Typography } from 'antd';
 import { useEffect,useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate,useSearchParams } from 'react-router-dom';
@@ -11,8 +13,6 @@ SYSTEM_VAT_CONFIG_DELETE,
 SYSTEM_VAT_CONFIG_EDIT,
 SYSTEM_VAT_CONFIG_PREVIEW,
 SYSTEM_VAT_CONFIG_SAVE,
-SYSTEM_VAT_CONFIG_TAB_ENTERPRISE,
-SYSTEM_VAT_CONFIG_TAB_PERSONAL,
 SYSTEM_VAT_CONFIG_VIEW,
 } from '../constants/accessControl';
 import { VatFormConfigDto,VatFormFieldDto,VatTypeConfigDto } from '../dtos/VatDto';
@@ -118,31 +118,19 @@ export default function VatConfig() {
     SYSTEM_VAT_CONFIG_CREATE,
     SYSTEM_VAT_CONFIG_EDIT,
     SYSTEM_VAT_CONFIG_DELETE,
-    SYSTEM_VAT_CONFIG_TAB_ENTERPRISE,
-    SYSTEM_VAT_CONFIG_TAB_PERSONAL,
     SYSTEM_VAT_CONFIG_PREVIEW,
   ]);
   const canSave = vatAccess[SYSTEM_VAT_CONFIG_SAVE];
   const canAddField = vatAccess[SYSTEM_VAT_CONFIG_CREATE];
   const canEditField = vatAccess[SYSTEM_VAT_CONFIG_EDIT];
   const canDeleteField = vatAccess[SYSTEM_VAT_CONFIG_DELETE];
-  const canTabEnterprise = vatAccess[SYSTEM_VAT_CONFIG_TAB_ENTERPRISE];
-  const canTabPersonal = vatAccess[SYSTEM_VAT_CONFIG_TAB_PERSONAL];
   const canPreview = vatAccess[SYSTEM_VAT_CONFIG_PREVIEW];
   const canView = vatAccess[SYSTEM_VAT_CONFIG_VIEW];
-
-  // Quyền xem từng tab: 2 loại legacy giữ gate cũ; loại mới chỉ cần quyền VIEW trang.
-  const canViewType = (typeKey: string) =>
-    {
-                        if (typeKey === 'enterprise') return canTabEnterprise;
-                        if (typeKey === 'individual') return canTabPersonal;
-                        return canView;
-                      };
 
   const getType = (typeKey: string): VatTypeConfigDto | undefined =>
     (config.types || []).find(t => t.type === typeKey);
   const typeDisplayName = (t?: VatTypeConfigDto) => t?.title?.trim() || t?.type || '?';
-  const viewableTypes = (config.types || []).filter(t => canViewType(t.type));
+  const viewableTypes = canView ? (config.types || []) : [];
   const enabledTypes = (config.types || []).filter(t => t.enabled);
 
   // Load configuration on mount
@@ -214,7 +202,7 @@ export default function VatConfig() {
           <div className="max-h-[40vh] overflow-auto">
             <p className="text-xs text-slate-500">{t('vat_config_modal_incomplete_bilingual_desc')}</p>
             <ul className="text-xs text-slate-700 list-disc pl-5 space-y-1">
-              {issues.map((msg, i) => <li key={i}>{msg}</li>)}
+              {keyedEntries(issues, String).map(({ item: msg, key }) => <li key={key}>{msg}</li>)}
             </ul>
           </div>
         ),
@@ -294,6 +282,7 @@ export default function VatConfig() {
 
   // Thêm loại đối tượng mới (VD: household — Hộ kinh doanh)
   const handleAddTypeSubmit = (values: any) => {
+    if (!canAddField) return;
     const key = normalizeTypeKey(values.key);
     if (!TYPE_KEY_RE.test(key)) {
       message.error(t('vat_config_type_key_invalid'));
@@ -332,6 +321,7 @@ export default function VatConfig() {
 
   // Thêm N dòng trống cuối bảng (ô trống = 1 dòng, tối đa 10) — không toast, chỉ báo khi Lưu.
   const handleAddFields = (typeKey: string) => {
+    if (!canAddField) return;
     const n = Math.min(10, Math.max(1, Number.parseInt(addCount, 10) || 1));
     const blanks: FieldConfig[] = Array.from({ length: n }, () => ({
       key: '',
@@ -389,7 +379,7 @@ export default function VatConfig() {
       title: t('vat_config_col_key'),
       dataIndex: 'key',
       key: 'key',
-      width: '11%',
+      width: 190,
       render: (text: string, _r: FieldConfig, index: number) => (
         <Input
           value={text || ''}
@@ -406,7 +396,7 @@ export default function VatConfig() {
       title: t('vat_config_col_label'),
       dataIndex: 'label',
       key: 'label',
-      width: '13%',
+      width: 230,
       render: (text: string, record: FieldConfig, index: number) => (
         <Input
           value={text}
@@ -421,7 +411,7 @@ export default function VatConfig() {
       title: t('vat_config_col_label_en'),
       dataIndex: 'labelEn',
       key: 'labelEn',
-      width: '13%',
+      width: 230,
       render: (text: string, record: FieldConfig, index: number) => (
         <Input
           value={text || ''}
@@ -437,7 +427,7 @@ export default function VatConfig() {
       title: t('vat_config_col_type'),
       dataIndex: 'type',
       key: 'type',
-      width: '11%',
+      width: 190,
       render: (text: string, record: FieldConfig, index: number) => (
         <Select
           value={text}
@@ -459,7 +449,7 @@ export default function VatConfig() {
       title: t('vat_config_col_enabled'),
       dataIndex: 'enabled',
       key: 'enabled',
-      width: '8%',
+      width: 120,
       align: 'center' as const,
       render: (checked: boolean, _r: FieldConfig, index: number) => (
         <Checkbox
@@ -473,7 +463,7 @@ export default function VatConfig() {
       title: t('vat_config_col_required'),
       dataIndex: 'required',
       key: 'required',
-      width: '8%',
+      width: 120,
       align: 'center' as const,
       render: (checked: boolean, record: FieldConfig, index: number) => (
         <Checkbox
@@ -487,7 +477,7 @@ export default function VatConfig() {
       title: t('vat_config_col_placeholder'),
       dataIndex: 'placeholder',
       key: 'placeholder',
-      width: '12%',
+      width: 230,
       render: (text: string, record: FieldConfig, index: number) => (
         <Input
           value={text}
@@ -503,7 +493,7 @@ export default function VatConfig() {
       title: t('vat_config_col_placeholder_en'),
       dataIndex: 'placeholderEn',
       key: 'placeholderEn',
-      width: '12%',
+      width: 230,
       render: (text: string, record: FieldConfig, index: number) => (
         <Input
           value={text || ''}
@@ -519,7 +509,7 @@ export default function VatConfig() {
       title: t('vat_config_col_regex'),
       dataIndex: 'validation',
       key: 'validation',
-      width: '11%',
+      width: 190,
       render: (text: string, record: FieldConfig, index: number) => (
         <Input
           value={text || ''}
@@ -534,7 +524,7 @@ export default function VatConfig() {
     {
       title: t('vat_config_col_actions'),
       key: 'actions',
-      width: '9%',
+      width: 140,
       align: 'center' as const,
       render: (_: any, record: FieldConfig, index: number) => {
         const fields = getType(typeKey)?.fields || [];
@@ -576,7 +566,7 @@ export default function VatConfig() {
   const renderTypePanel = (typeKey: string) => {
     const typeConfig = getType(typeKey);
     if (!typeConfig) return <Alert type="warning" showIcon title={t('vat_config_type_not_found')} />;
-    if (!canViewType(typeKey)) {
+    if (!canView) {
       return <Alert type="info" showIcon title={t('vat_config_no_permission_view_type', { typeKey })} className="rounded-lg text-xs" />;
     }
     const typeIndex = (config.types || []).findIndex(x => x.type === typeKey);
@@ -632,9 +622,12 @@ export default function VatConfig() {
                 <Text strong className="text-sm text-slate-800">{t('vat_config_field_list_title', { name: activeLabel })}</Text>
                 <Badge count={t('vat_config_field_count', { count: (typeConfig.fields || []).filter(f => f.enabled).length })} color="blue" />
               </div>
-              <Table
+              <SmartTable
+              responsiveExpanded={false}
+              allowBatchExport={false}
                 dataSource={typeConfig.fields}
                 columns={tableColumns(typeKey)}
+                scroll={{ x: 1900 }}
                 pagination={false}
                 loading={false}
                 rowKey={(r: FieldConfig) => `${typeKey}-${r.key}`}
@@ -657,9 +650,9 @@ export default function VatConfig() {
                       value={addCount}
                       onChange={e => setAddCount(e.target.value.replace(/[^\d]/g, '').slice(0, 2))}
                       placeholder={t('vat_config_placeholder_add_count')}
-                      disabled={!canEditField}
+                      disabled={!canAddField}
                     />
-                    <Button size="small" type="primary" shape="circle" icon={<PlusOutlined />} onClick={() => handleAddFields(typeKey)} disabled={!canEditField} />
+                    <Button size="small" type="primary" shape="circle" icon={<PlusOutlined />} onClick={() => handleAddFields(typeKey)} disabled={!canAddField} />
                   </Space>
                 </div>
               )}
@@ -678,6 +671,278 @@ export default function VatConfig() {
   const activeType = getType(activeTab);
   const previewTypes = enabledTypes;
 
+  const renderVatJsonPreview = () => (
+    <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="flex justify-between items-center bg-slate-900 select-none">
+        <button
+          type="button"
+          className="native-action flex flex-1 items-center gap-2.5 px-4 py-3"
+          aria-expanded={isJsonbOpen}
+          onClick={() => setIsJsonbOpen((v) => !v)}
+        >
+          <div className="flex items-center gap-1.5 mr-1">
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+          </div>
+          <CodeOutlined className="text-emerald-400 text-base" />
+          <span className="font-bold text-slate-100 text-xs uppercase tracking-wider font-mono">
+            {t('vat_config_jsonb_data')}
+          </span>
+        </button>
+        <div className="flex items-center gap-2 py-3 pr-4">
+          <Button
+            size="small"
+            type="text"
+            icon={<CopyOutlined className="text-slate-300 text-xs" />}
+            onClick={(e) => {
+              e.stopPropagation();
+              void copyToClipboard(JSON.stringify(config, null, 2), t('vat_config_jsonb_copied'));
+            }}
+            className="text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-mono border border-slate-700/80 rounded px-2"
+          >
+            {t('vat_config_copy')}
+          </Button>
+          <Button
+            type="text"
+            size="small"
+            icon={isJsonbOpen ? <UpOutlined className="text-slate-300" /> : <DownOutlined className="text-slate-300" />}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsJsonbOpen((v) => !v);
+            }}
+          />
+        </div>
+      </div>
+      {isJsonbOpen && (
+        <div className="bg-[#0D1117] p-4">
+          <div className="relative group">
+            <pre className="p-4 bg-slate-950 text-emerald-400 font-mono text-xs rounded-2xl overflow-auto max-h-[500px] shadow-inner leading-relaxed border border-slate-800 whitespace-pre">
+              {JSON.stringify(config, null, 2)}
+            </pre>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+  const renderVatFormPreview = () => (
+    <>
+      <div className="bg-slate-50 p-3 rounded-lg text-xs text-slate-500 mb-6 flex gap-2 items-start border border-slate-100">
+        <InfoCircleOutlined className="text-blue-500 mt-0.5" />
+        <span>{previewLang === 'en' ? t('vat_config_preview_desc_en') : t('vat_config_preview_desc_vi')}</span>
+      </div>
+
+      {/* Simulated Client Interface Mock */}
+      <div className="border border-slate-200 rounded-2xl bg-white p-4 shadow-sm relative">
+        <div className="absolute top-0 right-0 left-0 h-1.5 bg-blue-600 rounded-t-2xl"></div>
+
+        {/* Simulated Header */}
+        <div className="text-center mt-3 mb-5">
+          <h4 className="text-sm font-bold text-slate-800 m-0">
+            {formatPreviewTitle(activeType?.title, activeType?.titleEn)}
+          </h4>
+        </div>
+
+        {/* Tab select preview if multiple enabled */}
+        {previewTypes.length > 1 && (
+          <div className="flex bg-slate-100 p-0.5 rounded-lg mb-4 text-xs">
+            {previewTypes.map((t) => (
+              <button
+                key={t.type}
+                className={`flex-1 py-1 rounded-md text-center transition-all font-medium ${activeTab === t.type ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}
+                onClick={() => selectTab(t.type)}
+              >
+                {pvLabel(t.title, t.titleEn)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Render Fields Preview */}
+        <div className="space-y-3">
+          {!activeType?.enabled ? (
+            <Alert
+              type="warning"
+              title={t('vat_config_preview_disabled')}
+              description={
+                previewLang === 'en' ? t('vat_config_preview_disabled_desc_en') : t('vat_config_preview_disabled_desc_vi')
+              }
+              className="rounded-lg text-xs"
+            />
+          ) : (
+            (activeType?.fields || [])
+              .filter((f) => f.enabled)
+              .map((field) => (
+                <div key={field.key} className="flex flex-col gap-1">
+                  {field.type !== 'checkbox' && (
+                    <div className="flex justify-between">
+                      <label className="text-[11px] font-semibold text-slate-600">
+                        {pvLabel(field.label, field.labelEn)}
+                      </label>
+                      {field.required && (
+                        <span className="text-rose-500 text-[10px]">
+                          * {previewLang === 'en' ? t('vat_config_required_en') : t('vat_config_required')}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {<VatPreviewInput field={field} previewLang={previewLang} />}
+                </div>
+              ))
+          )}
+
+          {activeType?.enabled && (
+            <button className="w-full bg-blue-600 text-white rounded-lg h-9 font-medium text-xs mt-3 opacity-90 cursor-not-allowed flex items-center justify-center gap-1">
+              <SaveOutlined /> {previewLang === 'en' ? t('vat_config_submit_en') : t('vat_config_submit_vi')}
+            </button>
+          )}
+        </div>
+      </div>
+    </>
+  );
+
+  const renderVatPreviewPanel = () => (
+    <Col xs={24} lg={9}>
+      <div className="sticky top-6">
+        {canPreview ? (
+          <Card
+            title={
+              <div className="flex items-center gap-2 py-1">
+                <EyeOutlined className="text-emerald-600" />
+                <span>{t('vat_config_preview_title')}</span>
+              </div>
+            }
+            variant="borderless"
+            className="shadow-md rounded-xl border border-slate-100 overflow-hidden"
+            extra={
+              <div className="flex items-center gap-2">
+                <Button
+                  size="small"
+                  icon={<GlobalOutlined />}
+                  onClick={async () => {
+                    try {
+                      const url = await vatRegistrationService.buildRegistrationUrl({
+                        site: '1198',
+                        receipt: '0001K7PX1230926',
+                        amount: '100000'
+                      });
+                      // Chỉ mở link nội bộ do BE cấp (chặn javascript:/URL lạ).
+                      if (typeof url !== 'string' || !url.startsWith('/')) {
+                        throw new Error(t('vat_config_link_invalid'));
+                      }
+                      window.open(url, '_blank', 'noopener');
+                    } catch (err: any) {
+                      message.error(err instanceof Error ? err.message : t('vat_config_link_error'));
+                    }
+                  }}
+                >
+                  {t('vat_config_public_page')}
+                </Button>
+                <Button
+                  size="small"
+                  icon={<CopyOutlined />}
+                  onClick={async () => {
+                    try {
+                      const url = await vatRegistrationService.buildRegistrationUrl({
+                        site: '1101',
+                        receipt: '0001K7PX1230926',
+                        amount: '100000'
+                      });
+                      await navigator.clipboard.writeText(window.location.origin + url);
+                      message.success(t('vat_config_link_copied'));
+                    } catch (err: any) {
+                      message.error(err instanceof Error ? err.message : t('vat_config_link_error'));
+                    }
+                  }}
+                >
+                  {t('vat_config_copy_link')}
+                </Button>
+                <Dropdown
+                  menu={{
+                    items: [
+                      {
+                        key: 'vi',
+                        label: (
+                          <Space>
+                            <img
+                              src="https://flagcdn.com/w20/vn.png"
+                              alt="VN"
+                              style={{
+                                width: 18
+                              }}
+                            />{' '}
+                            {t('vat_config_lang_vi')}
+                          </Space>
+                        ),
+                        onClick: () => setPreviewLang('vi')
+                      },
+                      {
+                        key: 'en',
+                        label: (
+                          <Space>
+                            <img
+                              src="https://flagcdn.com/w20/us.png"
+                              alt="US"
+                              style={{
+                                width: 18
+                              }}
+                            />{' '}
+                            {t('vat_config_lang_en')}
+                          </Space>
+                        ),
+                        onClick: () => setPreviewLang('en')
+                      }
+                    ]
+                  }}
+                  placement="bottomRight"
+                  trigger={['click']}
+                >
+                  <Button
+                    size="small"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6
+                    }}
+                  >
+                    <img
+                      src={previewLang === 'vi' ? 'https://flagcdn.com/w20/vn.png' : 'https://flagcdn.com/w20/us.png'}
+                      alt={previewLang}
+                      style={{
+                        width: 18,
+                        height: 'auto',
+                        borderRadius: 2
+                      }}
+                    />
+                    {previewLang === 'vi' ? 'VI' : 'EN'}
+                  </Button>
+                </Dropdown>
+                <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold">
+                  <button
+                    onClick={() => setPreviewMode('ui')}
+                    className={`px-3 py-1 rounded-md transition-all ${previewMode === 'ui' ? 'bg-white shadow-sm text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-800'}`}
+                  >
+                    {t('vat_config_preview_ui')}
+                  </button>
+                  <button
+                    onClick={() => setPreviewMode('json')}
+                    className={`px-3 py-1 rounded-md transition-all ${previewMode === 'json' ? 'bg-white shadow-sm text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-800'}`}
+                  >
+                    {t('vat_config_preview_jsonb')}
+                  </button>
+                </div>
+              </div>
+            }
+          >
+            {previewMode === 'json' ? renderVatJsonPreview() : renderVatFormPreview()}
+          </Card>
+        ) : (
+          <Alert type="info" showIcon title={t('vat_config_no_permission_preview')} className="sticky top-6 rounded-xl" />
+        )}
+      </div>
+    </Col>
+  );
+
   return (
     <PageContainer noCard={true}>
       <Row gutter={[24, 24]}>
@@ -694,7 +959,7 @@ export default function VatConfig() {
             className="shadow-sm rounded-xl overflow-hidden"
             extra={
               <Space>
-                <Button icon={<ReloadOutlined />} onClick={loadConfig} loading={loading} disabled={!canSave}>
+                <Button icon={<ReloadOutlined />} onClick={loadConfig} loading={loading} disabled={!canView}>
                   {t('vat_config_refresh')}
                 </Button>
                 <Button type="primary" icon={<SaveOutlined />} onClick={saveConfig} loading={saving} className="bg-blue-600" disabled={!canSave}>
@@ -738,222 +1003,7 @@ export default function VatConfig() {
         </Col>
 
         {/* Real-time Dynamic UI Preview Column */}
-        <Col xs={24} lg={9}>
-          <div className="sticky top-6">
-            {canPreview ? (
-            <Card
-              title={
-                <div className="flex items-center gap-2 py-1">
-                  <EyeOutlined className="text-emerald-600" />
-                  <span>{t('vat_config_preview_title')}</span>
-                </div>
-              }
-              variant="borderless"
-              className="shadow-md rounded-xl border border-slate-100 overflow-hidden"
-              extra={
-                <div className="flex items-center gap-2">
-                <Button
-                  size="small"
-                  icon={<GlobalOutlined />}
-                  onClick={async () => {
-                    try {
-                      const url = await vatRegistrationService.buildRegistrationUrl({
-                        site: '1198',
-                        receipt: '0001K7PX1230926',
-                        amount: '100000',
-                      });
-                      // Chỉ mở link nội bộ do BE cấp (chặn javascript:/URL lạ).
-                      if (typeof url !== 'string' || !url.startsWith('/')) {
-                        throw new Error(t('vat_config_link_invalid'));
-                      }
-                      window.open(url, '_blank', 'noopener');
-                    } catch (err: any) {
-                      message.error(err instanceof Error ? err.message : t('vat_config_link_error'));
-                    }
-                  }}
-                >
-                  {t('vat_config_public_page')}
-                </Button>
-                <Button
-                  size="small"
-                  icon={<CopyOutlined />}
-                  onClick={async () => {
-                    try {
-                      const url = await vatRegistrationService.buildRegistrationUrl({
-                        site: '1101',
-                        receipt: '0001K7PX1230926',
-                        amount: '100000',
-                      });
-                      await navigator.clipboard.writeText(window.location.origin + url);
-                      message.success(t('vat_config_link_copied'));
-                    } catch (err: any) {
-                      message.error(err instanceof Error ? err.message : t('vat_config_link_error'));
-                    }
-                  }}
-                >
-                  {t('vat_config_copy_link')}
-                </Button>
-                <Dropdown
-                  menu={{
-                    items: [
-                      { key: 'vi', label: <Space><img src="https://flagcdn.com/w20/vn.png" alt="VN" style={{ width: 18 }} /> {t('vat_config_lang_vi')}</Space>, onClick: () => setPreviewLang('vi') },
-                      { key: 'en', label: <Space><img src="https://flagcdn.com/w20/us.png" alt="US" style={{ width: 18 }} /> {t('vat_config_lang_en')}</Space>, onClick: () => setPreviewLang('en') },
-                    ],
-                  }}
-                  placement="bottomRight"
-                  trigger={['click']}
-                >
-                  <Button size="small" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <img
-                      src={previewLang === 'vi' ? 'https://flagcdn.com/w20/vn.png' : 'https://flagcdn.com/w20/us.png'}
-                      alt={previewLang}
-                      style={{ width: 18, height: 'auto', borderRadius: 2 }}
-                    />
-                    {previewLang === 'vi' ? 'VI' : 'EN'}
-                  </Button>
-                </Dropdown>
-                <div className="flex bg-slate-100 p-1 rounded-lg text-xs font-semibold">
-                  <button
-                    onClick={() => setPreviewMode('ui')}
-                    className={`px-3 py-1 rounded-md transition-all ${previewMode === 'ui' ? 'bg-white shadow-sm text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-800'}`}
-                  >
-                    {t('vat_config_preview_ui')}
-                  </button>
-                  <button
-                    onClick={() => setPreviewMode('json')}
-                    className={`px-3 py-1 rounded-md transition-all ${previewMode === 'json' ? 'bg-white shadow-sm text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-800'}`}
-                  >
-                    {t('vat_config_preview_jsonb')}
-                  </button>
-                </div>
-                </div>
-              }
-            >
-              {previewMode === 'json' ? (
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                  <div
-                    className="flex justify-between items-center bg-slate-900 select-none"
-                  >
-                    <button type="button" className="native-action flex flex-1 items-center gap-2.5 px-4 py-3"
-                      aria-expanded={isJsonbOpen} onClick={() => setIsJsonbOpen(v => !v)}>
-                      <div className="flex items-center gap-1.5 mr-1">
-                        <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
-                      </div>
-                      <CodeOutlined className="text-emerald-400 text-base" />
-                      <span className="font-bold text-slate-100 text-xs uppercase tracking-wider font-mono">{t('vat_config_jsonb_data')}</span>
-                    </button>
-                    <div className="flex items-center gap-2 py-3 pr-4">
-                      <Button
-                        size="small"
-                        type="text"
-                        icon={<CopyOutlined className="text-slate-300 text-xs" />}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void copyToClipboard(JSON.stringify(config, null, 2), t('vat_config_jsonb_copied'));
-                        }}
-                        className="text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-mono border border-slate-700/80 rounded px-2"
-                      >
-                        {t('vat_config_copy')}
-                      </Button>
-                      <Button
-                        type="text"
-                        size="small"
-                        icon={isJsonbOpen ? <UpOutlined className="text-slate-300" /> : <DownOutlined className="text-slate-300" />}
-                        onClick={(e) => { e.stopPropagation(); setIsJsonbOpen(v => !v); }}
-                      />
-                    </div>
-                  </div>
-                  {isJsonbOpen && (
-                  <div className="bg-[#0D1117] p-4">
-                    <div className="relative group">
-                      <pre className="p-4 bg-slate-950 text-emerald-400 font-mono text-xs rounded-2xl overflow-auto max-h-[500px] shadow-inner leading-relaxed border border-slate-800 whitespace-pre">
-                        {JSON.stringify(config, null, 2)}
-                      </pre>
-                    </div>
-                  </div>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <div className="bg-slate-50 p-3 rounded-lg text-xs text-slate-500 mb-6 flex gap-2 items-start border border-slate-100">
-                    <InfoCircleOutlined className="text-blue-500 mt-0.5" />
-                    <span>
-                      {previewLang === 'en'
-                        ? t('vat_config_preview_desc_en')
-                        : t('vat_config_preview_desc_vi')}
-                    </span>
-                  </div>
-
-                  {/* Simulated Client Interface Mock */}
-                  <div className="border border-slate-200 rounded-2xl bg-white p-4 shadow-sm relative">
-                    <div className="absolute top-0 right-0 left-0 h-1.5 bg-blue-600 rounded-t-2xl"></div>
-
-                    {/* Simulated Header */}
-                    <div className="text-center mt-3 mb-5">
-                      <h4 className="text-sm font-bold text-slate-800 m-0">
-                        {formatPreviewTitle(activeType?.title, activeType?.titleEn)}
-                      </h4>
-                    </div>
-
-                    {/* Tab select preview if multiple enabled */}
-                    {previewTypes.length > 1 && (
-                      <div className="flex bg-slate-100 p-0.5 rounded-lg mb-4 text-xs">
-                        {previewTypes.map(t => (
-                          <button
-                            key={t.type}
-                            className={`flex-1 py-1 rounded-md text-center transition-all font-medium ${activeTab === t.type ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}
-                            onClick={() => selectTab(t.type)}
-                          >
-                            {pvLabel(t.title, t.titleEn)}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Render Fields Preview */}
-                    <div className="space-y-3">
-                      {(!activeType?.enabled) ? (
-                        <Alert
-                          type="warning"
-                          title={t('vat_config_preview_disabled')}
-                          description={previewLang === 'en' ? t('vat_config_preview_disabled_desc_en') : t('vat_config_preview_disabled_desc_vi')}
-                          className="rounded-lg text-xs"
-                        />
-                      ) : (
-                        (activeType?.fields || [])
-                          .filter(f => f.enabled)
-                          .map(field => (
-                            <div key={field.key} className="flex flex-col gap-1">
-                              {field.type !== 'checkbox' && (
-                                <div className="flex justify-between">
-                                  <label className="text-[11px] font-semibold text-slate-600">
-                                    {pvLabel(field.label, field.labelEn)}
-                                  </label>
-                                  {field.required && <span className="text-rose-500 text-[10px]">* {previewLang === 'en' ? t('vat_config_required_en') : t('vat_config_required')}</span>}
-                                </div>
-                              )}
-                              {<VatPreviewInput field={field} previewLang={previewLang} />}
-                            </div>
-                          ))
-                      )}
-
-                      {activeType?.enabled && (
-                        <button className="w-full bg-blue-600 text-white rounded-lg h-9 font-medium text-xs mt-3 opacity-90 cursor-not-allowed flex items-center justify-center gap-1">
-                          <SaveOutlined /> {previewLang === 'en' ? t('vat_config_submit_en') : t('vat_config_submit_vi')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </>
-              )}
-            </Card>
-            ) : (
-              <Alert type="info" showIcon title={t('vat_config_no_permission_preview')} className="sticky top-6 rounded-xl" />
-            )}
-          </div>
-        </Col>
+        {renderVatPreviewPanel()}
       </Row>
 
       {/* Modal: Thêm loại đối tượng mới (VD: Hộ kinh doanh) */}

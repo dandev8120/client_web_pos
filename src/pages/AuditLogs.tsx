@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { ApplicationLogPanel } from '../components/audit/ApplicationLogPanel';
 import { copyToClipboard } from '../utils/clipboard';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, Collapse, DatePicker, Empty, Input, Modal, Select, Space, Spin, Tabs, Tag, Tooltip, Typography } from 'antd';
@@ -64,17 +66,26 @@ const jsonBlock = (value: any) => (
   </pre>
 );
 
+function auditStatusColor(log: AuditLog): string {
+  if (isErrorLog(log)) return 'red';
+  if (!isApiLog(log)) return 'blue';
+  const status = logStatus(log);
+  return status && status < 400 ? 'green' : 'red';
+}
+
 const AuditLogs: React.FC = () => {
   const { modal } = App.useApp();
+  const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const searchString = searchParams.toString();
   const lastSyncedSearch = useRef(searchString);
   const skipUrlWrite = useRef(false);
-  const activeTab = searchParams.get('tab') === '2' ? '2' : '1';
+  const activeTab = ['2', '3'].includes(searchParams.get('tab') || '') ? searchParams.get('tab')! : '1';
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [outbox, setOutbox] = useState<{ total: number; pending: number }>({ total: 0, pending: 0 });
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
   const [searchText, setSearchText] = useState(() => searchParams.get('keyword') || '');
+  const [eventNameFilter, setEventNameFilter] = useState(() => searchParams.get('eventName') || '');
   const [pathFilter, setPathFilter] = useState(() => searchParams.get('path') || '');
   const [userIdFilter, setUserIdFilter] = useState(() => searchParams.get('userId') || '');
   const [traceFilter, setTraceFilter] = useState(() => searchParams.get('traceId') || '');
@@ -91,6 +102,7 @@ const AuditLogs: React.FC = () => {
   });
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [exportingText, setExportingText] = useState(false);
   const [pageIndex, setPageIndex] = useState(() => Math.max(1, Number(searchParams.get('page')) || 1));
   const [pageSize, setPageSize] = useState(() => Math.max(1, Number(searchParams.get('pageSize')) || 50));
   const [totalItems, setTotalItems] = useState(0);
@@ -114,6 +126,7 @@ const AuditLogs: React.FC = () => {
     skipUrlWrite.current = true;
     const params = new URLSearchParams(searchString);
     setSearchText(params.get('keyword') || '');
+    setEventNameFilter(params.get('eventName') || '');
     setPathFilter(params.get('path') || '');
     setUserIdFilter(params.get('userId') || '');
     setTraceFilter(params.get('traceId') || '');
@@ -138,6 +151,7 @@ const AuditLogs: React.FC = () => {
     if (next.get('tab') !== '1' && next.get('tab') !== '2') next.set('tab', '1');
     const values: Record<string, string | undefined> = {
       keyword: searchText.trim() || undefined,
+      eventName: eventNameFilter.trim() || undefined,
       path: pathFilter.trim() || undefined,
       userId: userIdFilter.trim() || undefined,
       traceId: traceFilter.trim() || undefined,
@@ -157,12 +171,13 @@ const AuditLogs: React.FC = () => {
       lastSyncedSearch.current = next.toString();
       setSearchParams(next, { replace: true });
     }
-  }, [actionFilter, pageIndex, pageSize, pathFilter, range, searchParams, searchString, searchText, setSearchParams, statusFilter, traceFilter, typeFilter, userIdFilter]);
+  }, [eventNameFilter, actionFilter, pageIndex, pageSize, pathFilter, range, searchParams, searchString, searchText, setSearchParams, statusFilter, traceFilter, typeFilter, userIdFilter]);
 
   const buildSearchParams = () => ({
     pageIndex,
     pageSize,
     keyword: searchText.trim() || undefined,
+    eventName: eventNameFilter.trim() || undefined,
     path: pathFilter.trim() || undefined,
     userId: userIdFilter.trim() || undefined,
     traceId: traceFilter.trim() || undefined,
@@ -194,9 +209,10 @@ const AuditLogs: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [actionFilter, pageIndex, pageSize, pathFilter, range, searchText, statusFilter, traceFilter, typeFilter, userIdFilter]);
+  }, [eventNameFilter, actionFilter, pageIndex, pageSize, pathFilter, range, searchText, statusFilter, traceFilter, typeFilter, userIdFilter]);
 
   useEffect(() => {
+    if (activeTab !== '1') return;
     const timeout = window.setTimeout(() => void refreshLogs(), searchText ? 350 : 0);
     return () => window.clearTimeout(timeout);
   }, [refreshLogs]);
@@ -229,7 +245,7 @@ const AuditLogs: React.FC = () => {
   const handleDeleteBackend = (keys: React.Key[] = selectedIds) => {
     if (!canDelete) return message.warning('Bạn chưa có quyền xóa audit log.');
     const params = buildSearchParams();
-    if (!keys.length && !params.fromUtc && !params.toUtc && !params.keyword && !params.action && !params.type && !params.path && !params.userId && !params.traceId && !params.statusCode) {
+    if (!keys.length && !params.fromUtc && !params.toUtc && !params.keyword && !params.eventName && !params.action && !params.type && !params.path && !params.userId && !params.traceId && !params.statusCode) {
       return message.warning('Hãy chọn khoảng thời gian hoặc điều kiện tìm kiếm trước khi xóa.');
     }
     modal.confirm({
@@ -285,7 +301,7 @@ const AuditLogs: React.FC = () => {
       return;
     }
 
-    void auditEndpoints.exportAuditLogs(buildSearchParams(), keys.length ? keys.map(String) : undefined).then(result => {
+    return auditEndpoints.exportAuditLogs(buildSearchParams(), keys.length ? keys.map(String) : undefined).then(result => {
       const file = result.data?.data;
       if (!result.success || !file?.content) throw new Error(result.message || 'Xuất Excel thất bại.');
       const binary = atob(file.content);
@@ -299,6 +315,27 @@ const AuditLogs: React.FC = () => {
       URL.revokeObjectURL(url);
       message.success('Đã xuất Excel theo bộ lọc hiện tại.');
     }).catch(error => message.warning(error.message || 'Xuất Excel thất bại.'));
+  };
+
+  const handleExportText = async () => {
+    if (!canExport || !range || exportingText) return;
+    setExportingText(true);
+    try {
+      const result = await auditEndpoints.exportTextLogs({ eventName: eventNameFilter.trim() || undefined, fromUtc: range[0].toISOString(), toUtc: range[1].add(1, 'millisecond').toISOString() });
+      if (!result.success || !(result.data instanceof Blob)) throw new Error(result.message || 'Không thể xuất log ứng dụng.');
+      if (result.data.type.includes('json')) {
+        const error = JSON.parse(await result.data.text());
+        throw new Error(error.message || 'Không thể xuất log ứng dụng.');
+      }
+      const url = URL.createObjectURL(result.data);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `posv2-logs-${range[0].format('YYYYMMDD-HHmmss')}-${range[1].format('YYYYMMDD-HHmmss')}.txt`;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      message.success('Đã xuất log ứng dụng theo khoảng thời gian đã chọn.');
+    } catch (error) { message.error(error instanceof Error ? error.message : 'Không thể xuất log ứng dụng.'); }
+    finally { setExportingText(false); }
   };
 
   const columns: SmartTableColumn<AuditLog>[] = [
@@ -316,26 +353,27 @@ const AuditLogs: React.FC = () => {
     },
     {
       title: 'Người dùng',
-      dataIndex: ['user', 'userName'],
+      dataIndex: ['user', 'preferred_username'],
       searchable: true,
-      searchFields: [['user', 'userEmail'], ['user', 'userId']],
+      searchFields: [['user', 'sub']],
       width: 190,
       render: (_, log) => (
         <div className="min-w-0">
-          <div className="truncate font-semibold text-slate-800">{log.user.userName || log.user.userEmail || 'Ẩn danh'}</div>
-          <div className="truncate text-xs text-slate-500" title={log.user.sessionId ? `Session: ${log.user.sessionId}` : undefined}>
-            {log.user.userEmail || log.user.userId || 'Chưa có định danh'}
+          <div className="truncate font-semibold text-slate-800">{log.source === 'Worker' ? 'Worker' : log.user.preferred_username || 'Ẩn danh'}</div>
+          <div className="truncate text-xs text-slate-500">
+            {log.user.sub || 'Chưa có định danh'}
           </div>
         </div>
       ),
     },
     {
-      title: 'Hành động',
-      dataIndex: 'action',
+      title: t('audit_event_name'),
+      dataIndex: 'eventName',
       searchable: true,
       width: 170,
       render: (_, log) => (
         <Space orientation="vertical" size={2}>
+          <Text>{log.eventName || log.text || log.element || log.action}</Text>
           <Tag color={isApiLog(log) ? 'purple' : 'blue'}>{log.action}</Tag>
           <Text type="secondary" className="text-xs">{log.element}</Text>
         </Space>
@@ -363,7 +401,7 @@ const AuditLogs: React.FC = () => {
       render: (_, log) => (
         <div>
           {log.text || log.value ? <div className="line-clamp-1 text-sm text-slate-800">{log.text || log.value}</div> : null}
-          {log.request && <div className="line-clamp-1 text-xs text-slate-500">{log.request.method} {log.request.path}</div>}
+          {log.request && <div className="line-clamp-1 text-xs text-slate-500">{log.request.method} {log.request.url}</div>}
           {!log.text && !log.value && !log.request && '-'}
         </div>
       ),
@@ -391,9 +429,11 @@ const AuditLogs: React.FC = () => {
       width: 210,
       render: (_, log) => {
         const status = logStatus(log);
-        return (
+
+
+  return (
           <Space orientation="vertical" size={4}>
-            <Tag color={!isApiLog(log) ? 'blue' : status && status < 400 ? 'green' : 'red'}>
+            <Tag color={auditStatusColor(log)}>
               {!isApiLog(log) ? 'UI' : status || 'ERROR'}
             </Tag>
             <Paragraph className="!mb-0 max-w-44 font-mono text-xs" copyable={{ text: log.meta.traceId || '' }} ellipsis>
@@ -445,6 +485,7 @@ const AuditLogs: React.FC = () => {
               onChange={event => { setPageIndex(1); setSearchText(event.target.value); }}
               className="w-full"
             />
+            <Input allowClear placeholder={t('audit_event_name')} value={eventNameFilter} onChange={event => { setPageIndex(1); setEventNameFilter(event.target.value); }} />
             <Input allowClear placeholder="Path" value={pathFilter} onChange={e => { setPageIndex(1); setPathFilter(e.target.value); }} className="w-full" />
             <Input allowClear placeholder="User ID" value={userIdFilter} onChange={e => { setPageIndex(1); setUserIdFilter(e.target.value); }} className="w-full" />
             <Input allowClear placeholder="TraceId" value={traceFilter} onChange={e => { setPageIndex(1); setTraceFilter(e.target.value); }} className="w-full" />
@@ -456,6 +497,7 @@ const AuditLogs: React.FC = () => {
                 { label: 'Tất cả', value: 'all' },
                 { label: 'UI', value: 'ui' },
                 { label: 'API', value: 'api' },
+                { label: 'Worker', value: 'worker' },
                 { label: 'Lỗi', value: 'error' },
               ]}
               className="w-full"
@@ -481,6 +523,9 @@ const AuditLogs: React.FC = () => {
                 <Button icon={<CloudSyncOutlined />} loading={syncing} onClick={() => void handleSync()}>{getFunctionTitleByCode(SYSTEM_AUDIT_LOGS_SYNC, 'Yêu cầu đồng bộ mọi thiết bị')}</Button>
               </Tooltip>}
             <Button icon={<DownloadOutlined />} type="primary" onClick={() => handleExport()} disabled={!canExport || !totalItems}>{getFunctionTitleByCode(SYSTEM_AUDIT_LOGS_EXPORT, 'Xuất Excel')}</Button>
+            <Tooltip title="Xuất tệp PosV2Logs của API hiện tại theo khoảng thời gian đã chọn; không áp dụng các bộ lọc audit khác.">
+              <Button icon={<DownloadOutlined />} onClick={() => void handleExportText()} loading={exportingText} disabled={!canExport || !range}>Xuất log TEXT</Button>
+            </Tooltip>
             <Button icon={<DeleteOutlined />} danger onClick={() => handleDeleteBackend()} disabled={!canDelete}>{getFunctionTitleByCode(SYSTEM_AUDIT_LOGS_DELETE, 'Xóa log đã lọc')}</Button>
             <Button icon={<DeleteOutlined />} danger onClick={handleDeleteAll} disabled={!canDeleteAll}>{getFunctionTitleByCode(SYSTEM_AUDIT_LOGS_DELETE_ALL, 'Xóa tất cả')}</Button>
             </Space>
@@ -505,14 +550,17 @@ const AuditLogs: React.FC = () => {
             loading={loading}
             selectedRowKeys={selectedIds}
             rowSelection={{ selectedRowKeys: selectedIds, onChange: keys => setSelectedIds(keys) }}
-            onBatchDelete={keys => handleDeleteBackend(keys)}
-            onBatchExport={(keys, format) => format === 'excel' ? handleExport(keys) : message.info('Audit logs chỉ hỗ trợ xuất Excel từ backend.')}
+            onBatchDelete={canDelete ? keys => handleDeleteBackend(keys) : undefined}
+            allowBatchExport={canExport}
+            batchExportFormats={['excel']}
+            onBatchExport={keys => handleExport(keys)}
             locale={{
               emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có audit log khớp bộ lọc." />,
             }}
           />
         </div>
         </div> },
+        { key: '3', label: t('application_logs'), children: <ApplicationLogPanel active={activeTab === '3'} canExport={canExport} /> },
         { key: '2', label: 'System monitoring', children: <React.Suspense fallback={<div className="flex min-h-64 items-center justify-center"><Spin /></div>}><AuditMonitoring active={activeTab === '2'} /></React.Suspense> },
       ]} animated={{ inkBar: true, tabPane: false }} />
 

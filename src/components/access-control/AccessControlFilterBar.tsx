@@ -12,7 +12,7 @@ import {
 } from '@ant-design/icons';
 import {
   SYSTEM_ACCESS_CONTROL_SEARCH,
-  SYSTEM_ACCESS_CONTROL_RESET_FILTER,
+  SYSTEM_ACCESS_CONTROL_FILTER_RESET,
 } from '../../constants/accessControl';
 import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
 
@@ -184,14 +184,14 @@ export const AccessControlFilterBar: React.FC<AccessControlFilterBarProps> = ({
           </Button>
 
           <div className="flex flex-wrap items-center gap-2 ml-auto">
-            {!isActionHidden(SYSTEM_ACCESS_CONTROL_RESET_FILTER) && (
+            {!isActionHidden(SYSTEM_ACCESS_CONTROL_FILTER_RESET) && (
               <Tooltip title={t('access_control_filter_reset_tooltip')}>
                 <Button
                   icon={<ReloadOutlined className="text-slate-600" />}
                   onClick={onReset}
                   className="hover:border-slate-400 whitespace-nowrap"
                 >
-                  {getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_RESET_FILTER, t('access_control_filter_reset_button'), lang)}
+                  {getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_FILTER_RESET, t('access_control_filter_reset_button'), lang)}
                 </Button>
               </Tooltip>
             )}

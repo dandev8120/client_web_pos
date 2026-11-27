@@ -1,4 +1,5 @@
-﻿/**
+import type { DataScopesDto, DataScopeCatalogDto } from '../dtos/DataScopeDto';
+/**
  * POS CENTER - Biti's API Endpoints
  *
  * Mỗi group endpoint gọi đúng ApiClient của module (host tương ứng).
@@ -28,10 +29,10 @@ import {
   SearchPage,
   UserGrantRowDto,
 } from '../dtos/AccessControlDto';
-import type { AuditLogExportResponseDto, AuditLogResponseDto } from '../dtos/AuditLogDto';
+import type { ApplicationLogEntryDto, AuditLogExportResponseDto, AuditLogResponseDto } from '../dtos/AuditLogDto';
 import { InvoiceRepresentationRequestDto } from '../dtos/InvoiceDto';
 import { VatFormConfigDto } from '../dtos/VatDto';
-import type { AppConfigAdminDto, AppConfigDto, AppConfigRequestDto, AppPreferencesDto, UserAppearanceDto, UserAppearanceRequest } from '../dtos/AppConfigDto';
+import type { RuntimeSettingsAdminDto, RuntimeSettingsRequestDto, AppConfigAdminDto, AppConfigDto, AppConfigRequestDto, AppPreferencesDto, UserAppearanceDto, UserAppearanceRequest } from '../dtos/AppConfigDto';
 import { StockDetailPayload, StockSearchPayload } from '../dtos/ProductDto';
 import {
   EmailServerDto,
@@ -48,6 +49,9 @@ import {
 // Receipts Center (POS host / proxy)
 // ---------------------------------------------------------------------------
 export const appConfigEndpoints = {
+  getRuntime: (): Promise<ApiResponse<RuntimeSettingsAdminDto>> => apiPos.get<RuntimeSettingsAdminDto>('/api/v1/app-config/admin/runtime'),
+  saveRuntime: (value: RuntimeSettingsRequestDto): Promise<ApiResponse<RuntimeSettingsAdminDto>> =>
+    apiPos.put<RuntimeSettingsAdminDto, RuntimeSettingsRequestDto>('/api/v1/app-config/admin/runtime', value),
   get: (): Promise<ApiResponse<AppConfigDto>> => apiPos.get<AppConfigDto>('/api/v1/app-config', {
     platform: 'web',
   }),
@@ -129,6 +133,8 @@ export const vatConfigEndpoints = {
 //   POST /api/stock-center/stock  : chi tiết 1 dòng (MaSite/MaKho/MaHH/MaBC)
 // ---------------------------------------------------------------------------
 export const stockEndpoints = {
+  getImage: (imageId: string, signal?: AbortSignal): Promise<ApiResponse<Blob>> =>
+    apiPos.get<Blob>(`/api/stock-center/images/${imageId}`, undefined, { responseType: 'blob', signal }),
   search: (payload: StockSearchPayload): Promise<ApiResponse<any>> => {
     return apiPos.post<any, StockSearchPayload>('/api/stock-center/search', payload);
   },
@@ -177,6 +183,11 @@ function accessTokenParam(): Record<string, string> {
 }
 
 export const accessControlEndpoints = {
+  getDataScopeCatalog: () => apiPos.get<DataScopeCatalogDto>('/api/v1/authorization/data-scopes/catalog'),
+  getRoleDataScopes: (code: string) => apiPos.get<DataScopesDto>(`/api/v1/authorization/roles/${encodeURIComponent(code)}/data-scopes`),
+  saveRoleDataScopes: (code: string, payload: DataScopesDto) => apiPos.put<DataScopesDto, DataScopesDto>(`/api/v1/authorization/roles/${encodeURIComponent(code)}/data-scopes`, payload),
+  getUserDataScopes: (username: string) => apiPos.get<DataScopesDto>(`/api/v1/authorization/users/${encodeURIComponent(username)}/data-scopes`),
+  saveUserDataScopes: (username: string, payload: DataScopesDto) => apiPos.put<DataScopesDto, DataScopesDto>(`/api/v1/authorization/users/${encodeURIComponent(username)}/data-scopes`, payload),
   // API gọn mới: chỉ USER_PERMISSION_LIST (BE dedup+sort, admin ["*"]).
   // Không _ts/_access_token query (giống siteService: header Bearer + cookie
   // qua proxy là đủ) để không lộ token vào log và cho phép cache.
@@ -292,6 +303,16 @@ export const accessControlEndpoints = {
 //   GET  /api/v1/audit-logs       : đọc danh sách (page dùng)
 // Response của BE hiện tại chưa có -> ApiResponse<any> để không gãy type.
 // ---------------------------------------------------------------------------
+function auditLogPage<T>(response: ApiResponse<any>): ApiResponse<T[]> {
+    const page = response.data?.data ? response.data : null;
+    return new ApiResponse<T[]>(response.success, (page?.data ?? response.data ?? []) as T[], response.message, response.code, page ? {
+      pageIndex: Number(page.pageIndex) || 1,
+      pageSize: Number(page.pageSize) || 50,
+      totalPages: Number(page.totalPages) || 0,
+      totalItems: Number(page.totalItems) || 0,
+    } : undefined);
+}
+
 export const auditEndpoints = {
   /** Đẩy batch log lên BE. Payload là mảng JSON của AuditLog. */
   pushAuditLogs: async (batch: Record<string, unknown>[]): Promise<ApiResponse<number>> => {
@@ -300,17 +321,13 @@ export const auditEndpoints = {
     const accepted = typeof payload === 'number' ? payload : Number(payload?.accepted);
     return new ApiResponse(response.success, Number.isFinite(accepted) ? accepted : 0, response.message, response.code);
   },
-  getAuditLogs: async (params?: Record<string, any>): Promise<ApiResponse<AuditLogResponseDto[]>> => {
-    const response = await apiPos.get<any>('/api/v1/audit-logs', params);
-    const page = response.data?.data ? response.data : null;
-    return new ApiResponse<AuditLogResponseDto[]>(response.success, (page?.data ?? response.data ?? []) as AuditLogResponseDto[], response.message, response.code, page ? {
-      pageIndex: Number(page.pageIndex) || 1,
-      pageSize: Number(page.pageSize) || 50,
-      totalPages: Number(page.totalPages) || 0,
-      totalItems: Number(page.totalItems) || 0,
-    } : undefined);
-  },
+  getAuditLogs: async (params?: Record<string, any>): Promise<ApiResponse<AuditLogResponseDto[]>> =>
+    auditLogPage<AuditLogResponseDto>(await apiPos.get<any>('/api/v1/audit-logs', params)),
+  getApplicationLogs: async (params?: Record<string, unknown>): Promise<ApiResponse<ApplicationLogEntryDto[]>> =>
+    auditLogPage<ApplicationLogEntryDto>(await apiPos.get<any>('/api/v1/audit-logs/application', params)),
   exportAuditLogs: (params?: Record<string, any>, eventIds?: string[]): Promise<ApiResponse<AuditLogExportResponseDto>> => apiPos.get<AuditLogExportResponseDto>('/api/v1/audit-logs/export', { ...params, eventIds }),
+  exportTextLogs: (params: { fromUtc: string; toUtc: string; eventName?: string; keyword?: string }): Promise<ApiResponse<Blob>> =>
+    apiPos.get<Blob>('/api/v1/audit-logs/export-text', params, { responseType: 'blob' }),
   deleteAuditLogs: async (params: Record<string, any>, eventIds?: string[]): Promise<ApiResponse<number>> => {
     const response = await apiPos.delete<any>('/api/v1/audit-logs', {
       params: { ...params, eventIds },
@@ -337,14 +354,6 @@ export const auditEndpoints = {
     const value = typeof response.data === 'number' ? response.data : Number(response.data?.data);
     return new ApiResponse(response.success, Number.isFinite(value) ? value : 0, response.message, response.code);
   },
-  /**
-   * sendBeacon (pagehide): POST raw, không gắn được Bearer header; BE xử lý theo contract audit.
-   * Beacon không có phản hồi để ack outbox; HTTP lần sau gửi lại theo event ID.
-   */
-  BEACON_URL: '/api/v1/audit-logs/batch',
-  BEACON_ID: (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
-    ? crypto.randomUUID()
-    : `beacon-${Date.now()}`,
 };
 
 export const healthEndpoints = {

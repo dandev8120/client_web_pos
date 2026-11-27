@@ -62,3 +62,17 @@ export interface AppConfigAdminDto {
   deviceId: string;
   config: AppConfigRequestDto;
 }
+
+export interface RuntimeSettingsDto {
+  emailMail: { pollIntervalSeconds: number; batchSize: number; maxAttachmentBytes: number; maxAttempts: number; retryMaxDelayMinutes: number };
+  receiptSync: { externalPollingEnabled: boolean; pollIntervalSeconds: number; initialLookbackHours: number; overlapSeconds: number; settlingDelaySeconds: number; refreshBatchSize: number };
+  vatRegistration: { signingSecret: string; keyId: string; linkExpireHours: number };
+}
+export interface RuntimeSettingsAdminDto {
+  version: number;
+  settings: RuntimeSettingsDto;
+  hasSigningSecret: boolean;
+  modifiedAt: string | null;
+  modifiedBy: string | null;
+}
+export interface RuntimeSettingsRequestDto { version: number; settings: RuntimeSettingsDto }

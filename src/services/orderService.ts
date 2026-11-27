@@ -3,7 +3,6 @@ import { OrderRequestDto, OrderResponseDto, OrderMapper, OrderSearchPayloadReque
 import { DataType } from '../components/orders/orderTypes';
 import { OrderMapper as OrderHelperMapper, cleanSiteCode } from '../components/orders/orderHelpers';
 import { cleanPayload } from '../utils/cleanPayload';
-import seedOrderDetailsJson from '../seed/seedOrderDetails.json';
 import { InvoiceRepresentationRequestDto } from '../dtos/InvoiceDto';
 import { extractErrorMessage, toApiResponseError } from '../api/response';
 import { receiptEndpoints, invoiceEndpoints } from '../api/endpoints';
@@ -11,7 +10,9 @@ import { accessControlService } from './accessControlService';
 import {
   SALES_ORDERS_LIST,
   SALES_ORDERS_DETAIL,
-  SALES_ORDERS_TABLE_DOWNLOAD_VAT,
+  SALES_ORDERS_TABLE_VAT_DOWNLOAD,
+  SALES_ORDERS_TABLE_RECEIPT_SYNC,
+  SALES_ORDERS_TABLE_SAP_SYNC,
 } from '../constants/accessControl';
 
 export interface ReceiptSearchResponse {
@@ -21,6 +22,26 @@ export interface ReceiptSearchResponse {
 }
 
 export class OrderService {
+  public async refreshReceiptSummary(record: DataType, payload: OrderSearchPayloadDto,
+    permission: typeof SALES_ORDERS_TABLE_RECEIPT_SYNC | typeof SALES_ORDERS_TABLE_SAP_SYNC): Promise<DataType | null> {
+    accessControlService.requireAccess(permission);
+    const site = cleanSiteCode(record.storeId);
+    const receipt = String(record.id ?? '').trim();
+    if (site === 'null' || !receipt) throw new Error('Missing receipt identity.');
+    const result = await receiptEndpoints.getDetail(site, receipt, true);
+    const envelope = result.data;
+    if (!result.success || envelope?.success === false || envelope?.isSuccess === false)
+      throw toApiResponseError({ ...result, success: false,
+        message: extractErrorMessage(envelope) ?? result.message ?? 'Unable to refresh receipt.' });
+    if (!this.extractReceiptDetailPayload(envelope, receipt)) throw new Error('Unable to read refreshed receipt detail.');
+    const refreshed = await this.searchReceipts({ ...payload, maSites: [site], soCTus: [receipt],
+      pageIndex: 1, pageSize: 1, forceRefresh: true });
+    if (!refreshed.items.length) return null;
+    const row = refreshed.items.find(item => cleanSiteCode(String(item.storeId)) === site && String(item.id) === receipt);
+    if (!row) throw new Error('The refreshed receipt does not match the requested row.');
+    return { ...row, key: record.key };
+  }
+
   /**
    * Flow 1: POST /api/receipts-center/summary-search
    */
@@ -120,25 +141,13 @@ export class OrderService {
       const json: any = result.data ?? null;
       const httpError: string | null = result.success ? null : result.message;
 
-      const rawDetail = this.extractReceiptDetailPayload(json, normalizedReceipt);
-      if (rawDetail) {
-        return OrderHelperMapper.fromBackendJsonb(rawDetail, `detail-${cleanReceipt}`);
-      }
-
-      // Development/reference fallback keeps the same nested schema as /api/receipts-center/detail.
-      const rawSeedDetails: any[] = Array.isArray(seedOrderDetailsJson?.data) ? seedOrderDetailsJson.data : [];
-      const seedMatch = rawSeedDetails.find((item: any) => {
-        const rNo = item.receiptInfo?.receiptNumber || item.receiptNumber;
-        const rUuid = item.receiptInfo?.uuid || item.uuid;
-        return (rNo && rNo === normalizedReceipt) || (rUuid && rUuid === normalizedReceipt);
-      });
-
-      if (seedMatch) {
-        return OrderHelperMapper.fromBackendJsonb(seedMatch, `detail-${cleanReceipt}`);
-      }
-
       const errReason = json?.message || json?.error || json?.code || httpError || `Không tìm thấy biên nhận ${normalizedReceipt}`;
-      throw new Error(String(errReason));
+      if (!result.success || json?.success === false || json?.isSuccess === false) {
+        throw new Error(String(errReason));
+      }
+      const rawDetail = this.extractReceiptDetailPayload(json, normalizedReceipt);
+      if (!rawDetail) throw new Error(String(errReason));
+      return OrderHelperMapper.fromBackendJsonb(rawDetail, `detail-${cleanReceipt}`);
     })();
 
     const trackedPromise = promise.finally(() => {
@@ -177,7 +186,7 @@ export class OrderService {
    * Response: File (PDF binary) with Content-Disposition header
    */
   public async downLoadVAT(siteNo: string, receiptNo: string): Promise<{ blob: Blob; fileName: string }> {
-    accessControlService.requireAccess(SALES_ORDERS_TABLE_DOWNLOAD_VAT);
+    accessControlService.requireAccess(SALES_ORDERS_TABLE_VAT_DOWNLOAD);
     const payload: InvoiceRepresentationRequestDto = { siteNo, receiptNo };
     try {
       const result = await invoiceEndpoints.getRepresentationFile(payload);

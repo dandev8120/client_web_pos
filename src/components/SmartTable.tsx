@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { Table, Button, Dropdown, Popover, Checkbox, Space, Input, Typography, Badge, Divider, Empty } from 'antd';
+import { Table, Button, Dropdown, Popover, Checkbox, Space, Input, Typography, Badge, Divider, Empty, Grid } from 'antd';
 import type { TableProps, MenuProps } from 'antd';
 import type { ColumnType } from 'antd/es/table';
+import type { FilterDropdownProps } from 'antd/es/table/interface';
 import { 
   SettingOutlined, 
   SearchOutlined, 
@@ -9,7 +10,6 @@ import {
   DownloadOutlined
 } from '@ant-design/icons';
 import { motion, AnimatePresence } from 'motion/react';
-import { Resizable } from 'react-resizable';
 import { 
   DndContext, 
   DragEndEvent, 
@@ -29,82 +29,36 @@ import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { useTranslation } from 'react-i18next';
 import { message } from '../services/toastMessage';
 import './SmartTable.css';
-import { cacheCellRender, sameRecordValues } from './smartTablePerformance';
+import { cacheCellRendering, sameRecordValues } from './smartTablePerformance';
+import { SmartHeaderCell, type SmartHeaderCellProps } from './SmartTableHeader';
+import { autoFitColumnWidth, columnWidth, measuredColumnWidths } from './smartTableSizing';
+import { downloadTableData, tableText, tableViewRows, type TableViewState } from '../utils/tableExport';
 
-interface SmartHeaderCellProps extends React.HTMLAttributes<any> {
-    onResize: (e: React.SyntheticEvent, { size }: { size: { width: number } }) => void;
-    width: number;
-    id: string;
-    resizable?: boolean;
+export type SmartTableExportFormat = 'csv' | 'excel' | 'pdf';
+
+function ColumnSearchDropdown({ title, setSelectedKeys, selectedKeys, confirm, clearFilters, close }: Readonly<FilterDropdownProps & { title: string }>) {
+  const { t } = useTranslation();
+  return <div style={{ padding: 8 }}>
+    <Input placeholder={t('search_col', { title })} value={selectedKeys[0]}
+      onChange={event => setSelectedKeys(event.target.value ? [event.target.value] : [])}
+      onKeyDown={event => event.stopPropagation()} onPressEnter={() => confirm()}
+      style={{ marginBottom: 8, display: 'block' }} />
+    <Space>
+      <Button type="primary" onClick={() => confirm()} icon={<SearchOutlined />} size="small" style={{ width: 90 }}>{t('search')}</Button>
+      <Button onClick={() => clearFilters?.()} size="small" style={{ width: 90 }}>{t('reset')}</Button>
+      <Button type="link" size="small" onClick={() => confirm({ closeDropdown: false })}>{t('filter')}</Button>
+      <Button type="link" size="small" onClick={() => close()}>{t('close')}</Button>
+    </Space>
+  </div>;
 }
-  
-const InnerSortableHeaderCell = (props: SmartHeaderCellProps) => {
-  const { onResize, width, id, resizable = true, children, ...restProps } = props;
 
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id });
+function renderColumnFilterDropdown(title: string, props: FilterDropdownProps) {
+  return <ColumnSearchDropdown {...props} title={title} />;
+}
 
-  const style: React.CSSProperties = {
-    ...restProps.style,
-    transform: CSS.Translate.toString(transform),
-    transition: isDragging ? 'none' : transition,
-    ...(isDragging ? { position: 'relative', zIndex: 1000 } : {}),
-  };
-
-  if (!width || !resizable) {
-    return (
-      <th 
-        {...restProps} 
-        ref={setNodeRef} 
-        style={style}
-      >
-        <div {...attributes} {...listeners} className="inline-block max-w-full cursor-grab active:cursor-grabbing">
-          {children}
-        </div>
-      </th>
-    );
-  }
-
-  return (
-    <Resizable
-      width={width}
-      height={0}
-      onResize={onResize}
-      draggableOpts={{ enableUserSelectHack: false }}
-      minConstraints={[50, 0]}
-      maxConstraints={[1500, 0]}
-      axis="x"
-      resizeHandles={['e']}
-      handleSize={[16, 16]}
-      lockAspectRatio={false}
-      transformScale={1}
-    >
-      <th
-        {...restProps}
-        ref={setNodeRef}
-        style={style}
-      >
-        <div {...attributes} {...listeners} className="inline-block max-w-full select-none cursor-grab active:cursor-grabbing">
-          {children}
-        </div>
-      </th>
-    </Resizable>
-  );
-};
-
-const SmartHeaderCell = (props: SmartHeaderCellProps) => {
-  if (!props.id) {
-    const { onResize, width, id, resizable, ...rest } = props;
-    return <th {...rest} />;
-  }
-  return <InnerSortableHeaderCell {...props} />;
-};
+function columnFilterIcon(filtered: boolean) {
+  return <SearchOutlined style={{ color: filtered ? '#1677ff' : undefined }} />;
+}
 
 interface SortableRowProps extends React.HTMLAttributes<HTMLTableRowElement> {
   'data-row-key': string;
@@ -138,6 +92,9 @@ const SortableRow = ({ children, ...props }: SortableRowProps) => {
 };
 
 export type SmartTableColumn<T> = ColumnType<T> & {
+  indexSensitive?: boolean;
+  exportable?: boolean;
+  exportValue?: (record: T, index: number) => unknown;
   searchable?: boolean;
   resizable?: boolean;
   searchFields?: ColumnType<T>['dataIndex'][];
@@ -187,8 +144,32 @@ export interface SmartTableProps<T> extends TableProps<T> {
   responsiveExpanded?: boolean;
   onRowDragEnd?: (activeId: string, overId: string) => void;
   selectedRowKeys?: React.Key[];
-  onBatchDelete?: (keys: React.Key[]) => void;
-  onBatchExport?: (keys: React.Key[], format: 'csv' | 'excel' | 'pdf') => void;
+  onBatchDelete?: (keys: React.Key[], rows: T[]) => unknown;
+  onBatchExport?: (keys: React.Key[], format: SmartTableExportFormat, rows: T[], columns: SmartTableColumn<T>[]) => unknown;
+  allowBatchExport?: boolean;
+  batchExportFormats?: SmartTableExportFormat[];
+  batchActions?: Array<{ key: string; label: React.ReactNode; icon?: React.ReactNode; danger?: boolean;
+    disabled?: boolean; onClick: (keys: React.Key[], rows: T[]) => unknown }>;
+}
+
+function getRecordValue<T>(record: T, dataIndex: ColumnType<T>['dataIndex']) {
+    if (dataIndex === undefined || dataIndex === null) return undefined;
+
+    const path = Array.isArray(dataIndex) ? dataIndex : [dataIndex];
+    return path.reduce<any>((current, key) => {
+      if (current === undefined || current === null) return undefined;
+      return current[key as keyof typeof current];
+    }, record);
+}
+
+
+function tableDimensions<T>(columns: SmartTableColumn<T>[], scroll: TableProps<T>['scroll'], selection: TableProps<T>['rowSelection'], expandable: boolean, userSized: boolean) {
+  const totalWidth = columns.reduce((sum, column) => sum + (typeof column.width === 'number' ? column.width : 150), 0)
+    + (selection ? Number(selection.columnWidth) || 48 : 0) + (expandable ? 44 : 0);
+  if (!columns.length || !columns.every(column => typeof column.width === 'number')) return { totalWidth, scroll };
+  const minimumWidth = typeof scroll?.x === 'number' ? scroll.x : 0;
+  const width = userSized ? totalWidth : Math.max(totalWidth, minimumWidth);
+  return { totalWidth, scroll: { ...scroll, x: width } };
 }
 
 function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Readonly<SmartTableProps<T>>) {
@@ -199,13 +180,23 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
     immutableRows = false, 
     responsiveExpanded,
     onRowDragEnd,
-    selectedRowKeys = [],
+    selectedRowKeys: providedSelection,
     onBatchDelete,
     onBatchExport,
+    allowBatchExport = true,
+    batchExportFormats = ['excel', 'csv'],
+    batchActions = [],
     ...restProps 
   } = props;
   
   const { t, i18n } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const [localSelection, setLocalSelection] = useState<React.Key[]>([]);
+  const selectedRowKeys = providedSelection ?? restProps.rowSelection?.selectedRowKeys ?? localSelection;
+  const [batchBusy, setBatchBusy] = useState<string | null>(null);
+  const batchRunning = React.useRef(false);
+  const viewState = React.useRef<TableViewState<T> | undefined>(undefined);
+  const tableRoot = React.useRef<HTMLDivElement>(null);
   const rowKey = restProps.rowKey ?? 'key';
   const getRecordKey = React.useCallback((record: T) => typeof rowKey === 'function'
     ? rowKey(record) : record[rowKey as keyof T] as React.Key | undefined, [rowKey]);
@@ -221,15 +212,20 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
     const source = key == null ? undefined : sourceRecordsRef.current.get(key);
     return source && sameRecordValues(source, record) ? source : record;
   }, [getRecordKey]);
-  const sourceColumns = useMemo(() => initialColumns.map((col, index) => ({
-    ...col,
-    key: col.key || col.dataIndex?.toString() || `col-${index}`,
-    render: immutableRows && col.render ? cacheCellRender<T>(col.render, resolveRecord) : col.render,
-  })), [initialColumns, immutableRows, i18n.language, resolveRecord]);
+  const sourceColumns = useMemo(() => initialColumns.map((col, index) => {
+    const cached = immutableRows && col.render ? cacheCellRendering<T>(col.render, resolveRecord) : undefined;
+    return {
+      ...col,
+      align: 'center' as const,
+      key: col.key || col.dataIndex?.toString() || `col-${index}`,
+      render: cached?.render ?? col.render,
+      shouldCellUpdate: col.shouldCellUpdate ?? (col.dataIndex != null && !col.indexSensitive ? cached?.shouldCellUpdate : undefined),
+    };
+  }), [initialColumns, immutableRows, i18n.language, resolveRecord]);
 
   // Chỉ lưu tùy chọn bố cục; luôn lấy renderer/quyền hiện tại từ props.
-  const [columnLayout, setColumnLayout] = useState(() => sourceColumns.map(col => ({
-    key: col.key, visible: true, width: col.width || 150,
+  const [columnLayout, setColumnLayout] = useState<Array<{ key: React.Key; visible: boolean; width?: ColumnType<T>['width'] }>>(() => sourceColumns.map(col => ({
+    key: col.key, visible: true,
   })));
   const columnKeys = JSON.stringify(sourceColumns.map(col => col.key));
   React.useEffect(() => {
@@ -238,7 +234,7 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
       const next = previous.filter(col => keys.has(col.key));
       for (const column of sourceColumns) {
         if (!next.some(col => col.key === column.key))
-          next.push({ key: column.key, visible: true, width: column.width || 150 });
+          next.push({ key: column.key, visible: true });
       }
       return next.length === previous.length && next.every((col, index) => col === previous[index]) ? previous : next;
     });
@@ -250,34 +246,55 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
       const definition = definitions.get(layout.key);
       if (!definition) return [];
       definitions.delete(layout.key);
-      return [{ ...definition, ...layout }];
+      return [{ ...definition, ...layout, width: layout.width ?? (definition.width || 150) }];
     });
     return [...ordered, ...[...definitions.values()].map(col => ({ ...col, visible: true, width: col.width || 150 }))];
   }, [columnLayout, sourceColumns]);
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    if (onBatchExport) {
-      onBatchExport(selectedRowKeys, format);
-    } else {
-      message.success(t('batch_export_msg', { count: selectedRowKeys.length, format: format.toUpperCase() }));
-    }
+  const runBatch = async (key: string, action: (keys: React.Key[], rows: T[]) => unknown) => {
+    if (batchRunning.current) return;
+    const wanted = new Set(selectedRowKeys);
+    const records = (restProps.dataSource ?? []).filter(row => wanted.has(getRecordKey(row)!));
+    if (!records.length) return;
+    batchRunning.current = true;
+    setBatchBusy(key);
+    try { await action(records.map(row => getRecordKey(row)!), records); }
+    catch (error) { message.error(error instanceof Error ? error.message : t('table_action_failed')); }
+    finally { batchRunning.current = false; setBatchBusy(null); }
   };
 
-  const handleDelete = () => {
-    if (onBatchDelete) {
-      onBatchDelete(selectedRowKeys);
-    } else {
-      message.success(t('batch_delete_msg', { count: selectedRowKeys.length }));
-    }
-  };
+  const handleExport = (format: SmartTableExportFormat) => runBatch('export', async (_keys, rows) => {
+    const visible = columnData.filter(column => column.visible && column.hidden !== true && column.exportable !== false
+      && (!column.responsive || column.responsive.some(breakpoint => screens[breakpoint]))
+      && (column.dataIndex != null || column.exportValue));
+    const selected = new Map(rows.map(row => [getRecordKey(row), row]));
+    const currentView = tableViewRows(restProps.dataSource ?? [], mergedColumns, viewState.current);
+    const indices = new Map(currentView.map((row, index) => [getRecordKey(row), index]));
+    const ordered = currentView.flatMap(row => {
+      const current = selected.get(getRecordKey(row));
+      return current ? [current] : [];
+    });
+    if (onBatchExport) { await onBatchExport(ordered.map(row => getRecordKey(row)!), format, ordered, visible); return; }
+    if (!ordered.length || !visible.length) return;
+    await downloadTableData([
+      visible.map(column => tableText(column.title) || String(column.dataIndex ?? column.key)),
+      ...ordered.map(row => visible.map(column => {
+        const index = indices.get(getRecordKey(row))!;
+        if (column.exportValue) return column.exportValue(row, index);
+        const value = getRecordValue(row, column.dataIndex);
+        return tableText(column.render?.(value, row, index)) || tableText(value);
+      })),
+    ], `Table_${new Date().toISOString().replaceAll(':', '-')}`, format === 'excel' ? 'excel' : 'csv');
+  });
 
+  const exportFormats: SmartTableExportFormat[] = onBatchExport ? batchExportFormats : ['excel', 'csv'];
   const exportMenuItems: MenuProps['items'] = [
     { key: 'csv', label: t('export_csv'), onClick: () => handleExport('csv') },
     { key: 'excel', label: t('export_excel'), onClick: () => handleExport('excel') },
     { key: 'pdf', label: t('export_pdf'), onClick: () => handleExport('pdf') },
-  ];
+  ].filter(item => exportFormats.includes(item.key as SmartTableExportFormat));
 
-  const batchActions = (
+  const batchToolbar = (
     <AnimatePresence>
       {selectedRowKeys.length > 0 && (
         <motion.div
@@ -291,16 +308,24 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
             <Typography.Text type="secondary" style={{ fontSize: 13 }}>{t('items_selected')}</Typography.Text>
           </Space>
           <Divider orientation="vertical" />
-          <Button 
+          {onBatchDelete && <Button
             danger 
             icon={<DeleteOutlined />} 
-            onClick={handleDelete}
+            disabled={batchBusy !== null}
+            loading={batchBusy === 'delete'}
+            onClick={() => void runBatch('delete', onBatchDelete)}
           >
             {t('delete')}
-          </Button>
-          <Dropdown menu={{ items: exportMenuItems }}>
-            <Button icon={<DownloadOutlined />}>{t('export')}</Button>
-          </Dropdown>
+          </Button>}
+          {allowBatchExport && exportFormats.length === 1 && <Button icon={<DownloadOutlined />}
+            disabled={batchBusy !== null} loading={batchBusy === 'export'}
+            onClick={() => handleExport(exportFormats[0])}>{t('export')}</Button>}
+          {allowBatchExport && exportFormats.length > 1 && <Dropdown menu={{ items: exportMenuItems }} disabled={batchBusy !== null}>
+            <Button icon={<DownloadOutlined />} loading={batchBusy === 'export'}>{t('export')}</Button>
+          </Dropdown>}
+          {batchActions.map(action => <Button key={action.key} icon={action.icon} danger={action.danger}
+            disabled={action.disabled || batchBusy !== null} loading={batchBusy === action.key}
+            onClick={() => void runBatch(action.key, action.onClick)}>{action.label}</Button>)}
         </motion.div>
       )}
     </AnimatePresence>
@@ -312,7 +337,7 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
         distance: 8,
         predicate: (event: any) => {
           const target = event.target as HTMLElement;
-          if (target.closest('.react-resizable-handle')) {
+          if (target.closest('.smart-table-resize-handle')) {
             return false;
           }
           if (target.closest('input, select, textarea, button, a, [role="button"], .ant-switch, .ant-checkbox, .ant-radio, .ant-select, .ant-dropdown-trigger, .ant-btn, .ant-dropdown-menu-item')) {
@@ -327,18 +352,12 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
     })
   );
 
-  const handleResize = (colKey: string) => (e: React.SyntheticEvent, { size }: { size: { width: number } }) => {
-    setColumnLayout((prev) => {
-      const idx = prev.findIndex((c) => c.key === colKey);
-      if (idx === -1) return prev;
-      const nextColumns = [...prev];
-      nextColumns[idx] = {
-        ...nextColumns[idx],
-        width: size.width,
-      };
-      return nextColumns;
-    });
-  };
+  const handleResize = React.useCallback((colKey: React.Key): NonNullable<SmartHeaderCellProps['onResize']> => (_event, { size, widths }) => {
+    setColumnLayout(previous => previous.map(column => {
+      const width = column.key === colKey ? columnWidth(size.width) : widths?.[String(column.key)];
+      return width == null ? column : { ...column, width };
+    }));
+  }, []);
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over) return;
@@ -360,62 +379,14 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
     }
   };
 
-  const getRecordValue = (record: T, dataIndex: ColumnType<T>['dataIndex']) => {
-    if (dataIndex === undefined || dataIndex === null) return undefined;
-
-    const path = Array.isArray(dataIndex) ? dataIndex : [dataIndex];
-    return path.reduce<any>((current, key) => {
-      if (current === undefined || current === null) return undefined;
-      return current[key as keyof typeof current];
-    }, record);
-  };
-
   const getColumnSearchProps = (column: SmartTableColumn<T>) => {
     const dataIndex = column.dataIndex;
     const title = toSearchableParts(column.title).join(' ');
     const searchCache = immutableRows ? new WeakMap<T, string>() : undefined;
 
     return {
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters, close }: any) => (
-        <div style={{ padding: 8 }} onKeyDown={(e) => e.stopPropagation()}>
-          <Input
-            placeholder={t('search_col', { title })}
-            value={selectedKeys[0]}
-            onChange={(e) => setSelectedKeys(e.target.value ? [e.target.value] : [])}
-            onPressEnter={() => confirm()}
-            style={{ marginBottom: 8, display: 'block' }}
-          />
-          <Space>
-            <Button
-              type="primary"
-              onClick={() => confirm()}
-              icon={<SearchOutlined />}
-              size="small"
-              style={{ width: 90 }}
-            >
-              {t('search')}
-            </Button>
-            <Button onClick={() => clearFilters?.()} size="small" style={{ width: 90 }}>
-              {t('reset')}
-            </Button>
-            <Button
-              type="link"
-              size="small"
-              onClick={() => {
-                confirm({ closeDropdown: false });
-              }}
-            >
-              {t('filter')}
-            </Button>
-            <Button type="link" size="small" onClick={() => close()}>
-              {t('close')}
-            </Button>
-          </Space>
-        </div>
-      ),
-      filterIcon: (filtered: boolean) => (
-        <SearchOutlined style={{ color: filtered ? '#1677ff' : undefined }} />
-      ),
+      filterDropdown: renderColumnFilterDropdown.bind(null, title),
+      filterIcon: columnFilterIcon,
       onFilter: (value: any, record: T) => {
         const searchValue = String(value ?? '').trim().toLowerCase();
         if (!searchValue) return true;
@@ -440,6 +411,17 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
     };
   };
 
+  const handleAutoFit = React.useCallback((column: SmartTableColumn<T>, key: React.Key) => {
+    const root = tableRoot.current;
+    if (!root) return;
+    const rows = tableViewRows(restProps.dataSource ?? [], columnData, viewState.current);
+    const values = rows.map((row, index) => {
+      const value = getRecordValue(row, column.dataIndex);
+      return column.render ? column.render(value, row, index) : value;
+    });
+    handleResize(key)(null, { size: { width: autoFitColumnWidth(root, String(key), column.title, values) }, widths: measuredColumnWidths(root) });
+  }, [restProps.dataSource, columnData, handleResize]);
+
   const mergedColumns = useMemo(() => {
     return columnData
       .filter(col => col.visible)
@@ -452,15 +434,18 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
 
         return {
           ...newCol,
+        onCell: (record: T, rowIndex?: number) => ({ ...col.onCell?.(record, rowIndex), 'data-smart-column-key': String(col.key) }),
         onHeaderCell: (column: any) => ({
+            ...col.onHeaderCell?.(column),
             width: column.width,
             onResize: handleResize(column.key),
-            id: column.key,
+            onAutoFit: handleAutoFit.bind(null, col, column.key),
+            id: String(column.key),
             resizable: column.resizable !== false,
           }),
         };
       });
-  }, [columnData, t, immutableRows]);
+  }, [columnData, t, immutableRows, restProps.dataSource, handleAutoFit, handleResize]);
 
   const renderInheritedExpandedCell = (col: ColumnType<T>, record: T, index: number) => {
     const value = getRecordValue(record, col.dataIndex);
@@ -500,10 +485,14 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
 
   const isVirtual = Boolean(restProps.virtual);
   const effectiveSticky = useMemo(() => {
-    if (isVirtual || !restProps.sticky) return false;
+    if (isVirtual || restProps.scroll?.y != null || !restProps.sticky) return false;
     return { offsetHeader: 64, ...(typeof restProps.sticky === 'object' ? restProps.sticky : {}) };
-  }, [isVirtual, restProps.sticky]);
+  }, [isVirtual, restProps.sticky, restProps.scroll?.y]);
   const effectiveExpandable = tableExpandable;
+  const visibleColumns = columnData.filter(column => column.visible && !column.hidden
+    && (!column.responsive || column.responsive.some(breakpoint => screens[breakpoint])));
+  const hasSizedColumns = columnLayout.some(column => typeof column.width === 'number');
+  const { totalWidth, scroll: effectiveScroll } = tableDimensions(visibleColumns, restProps.scroll, restProps.rowSelection, Boolean(effectiveExpandable), hasSizedColumns);
 
   const tableComponents = useMemo(() => ({
     header: {
@@ -544,10 +533,11 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
   );
 
   return (
-    <div className="smart-table w-full max-w-full overflow-visible">
+    <div ref={tableRoot} className={`smart-table w-full max-w-full overflow-visible${hasSizedColumns ? ' smart-table-user-sized' : ''}`}
+      style={hasSizedColumns ? { '--smart-table-width': `${totalWidth}px` } as React.CSSProperties : undefined}>
       <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center' }}>
-          {batchActions}
+          {batchToolbar}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {extraActions}
@@ -566,12 +556,27 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
         >
           <Table
             {...restProps}
+            tableLayout={restProps.tableLayout ?? 'fixed'}
+            scroll={effectiveScroll}
+            rowSelection={restProps.rowSelection ? {
+              ...restProps.rowSelection,
+              columnWidth: restProps.rowSelection.columnWidth ?? 48,
+              selectedRowKeys,
+              onChange: (keys, rows, info) => {
+                if (providedSelection == null && restProps.rowSelection?.selectedRowKeys == null) setLocalSelection(keys);
+                restProps.rowSelection?.onChange?.(keys, rows, info);
+              },
+            } : undefined}
+            onChange={(pagination, filters, sorter, extra) => {
+              viewState.current = { filters, sorter };
+              restProps.onChange?.(pagination, filters, sorter, extra);
+            }}
             sticky={effectiveSticky}
             expandable={effectiveExpandable}
             bordered
             locale={{
-              emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có dữ liệu" />,
               ...restProps.locale,
+              emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('no_data')} />,
             }}
             components={tableComponents}
             onRow={!isVirtual && rowDraggable ? (record: any) => ({

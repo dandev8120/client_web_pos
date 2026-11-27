@@ -75,8 +75,6 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import PageContainer from '../components/PageContainer';
-import { useFunctionAccess } from '../components/FunctionGate';
-import { LIBRARY_ICONS_VIEW } from '../constants/accessControl';
 import { errorPath } from './error/ErrorPages';
 import { Navigate } from 'react-router-dom';
 
@@ -481,8 +479,8 @@ const IconsPage: React.FC = () => {
   const [color, setColor] = useState('#2563eb');
   const [size, setSize] = useState(22);
   const [strokeWidth, setStrokeWidth] = useState(2);
-  // Gate phân quyền trang (SYSTEM_ICONS_VIEW).
-  const canView = useFunctionAccess(LIBRARY_ICONS_VIEW);
+  // Kho mẫu chỉ phục vụ phát triển, không thuộc cây phân quyền nghiệp vụ.
+  const canView = import.meta.env.DEV;
 
   const uniqueIconSpecs = useMemo(() => {
     const seen = new Set<string>();
@@ -531,7 +529,7 @@ const IconsPage: React.FC = () => {
   return (
     <PageContainer noCard>
       {!canView ? (
-        <Navigate to={errorPath(403)} replace />
+        <Navigate to={errorPath(404)} replace />
       ) : (
       <div className="space-y-4 sm:space-y-5">
         <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">

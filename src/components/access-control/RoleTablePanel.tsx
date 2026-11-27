@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Table, Button, Input, Dropdown, Badge, Space, Tag, Modal } from 'antd';
+import { App, Button, Input, Dropdown, Badge, Tag } from 'antd';
 import type { ColumnsType, TableProps } from 'antd/es/table';
+import { SmartTable } from '../SmartTable';
 import {
   TeamOutlined,
   SearchOutlined,
@@ -19,13 +20,13 @@ import {
 import { RoleResponseDto } from '../../dtos/AccessControlDto';
 import { getFunctionTitleByCode } from '../../utils/accessControlPresets';
 import {
-  SYSTEM_ACCESS_CONTROL_CREATE_ROLE,
-  SYSTEM_ACCESS_CONTROL_EDIT_ROLE,
-  SYSTEM_ACCESS_CONTROL_DELETE_ROLE,
+  SYSTEM_ACCESS_CONTROL_ROLE_CREATE,
+  SYSTEM_ACCESS_CONTROL_ROLE_EDIT,
+  SYSTEM_ACCESS_CONTROL_ROLE_DELETE,
   SYSTEM_ACCESS_CONTROL_REFRESH,
-  SYSTEM_ACCESS_CONTROL_IMPORT,
-  SYSTEM_ACCESS_CONTROL_EXPORT,
-  SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER,
+  SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT,
+  SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT,
+  SYSTEM_ACCESS_CONTROL_ROLE_OWNER_UPDATE,
 } from '../../constants/accessControl';
 
 function isFullAccessRole(role: RoleResponseDto): boolean {
@@ -79,6 +80,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
   onPaginationChange,
 }) => {
   const { t, i18n } = useTranslation();
+  const { modal } = App.useApp();
   const lang = i18n.language || 'vi';
   const [roleSearchKeyword, setRoleSearchKeyword] = useState<string>(keyword);
   const [bulkSelectedRoleKeys, setBulkSelectedRoleKeys] = useState<React.Key[]>([]);
@@ -111,7 +113,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
   };
 
   const handleConfirmDelete = (role: RoleResponseDto) => {
-    Modal.confirm({
+    modal.confirm({
       title: t('access_control_role_delete_confirm_title', { code: role.code }),
       content: t('access_control_role_delete_confirm_content'),
       okText: t('access_control_role_delete_confirm_ok'),
@@ -133,7 +135,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
       return;
     }
 
-    Modal.confirm({
+    modal.confirm({
       title: t('access_control_role_bulk_delete_confirm_title', { count: nonSystemKeys.length }),
       content: t('access_control_role_bulk_delete_confirm_content'),
       okText: t('access_control_role_bulk_delete_confirm_ok'),
@@ -152,7 +154,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
     if (promote.length === 0 && demote.length === 0) return;
     const count = promote.length + demote.length;
     const name = count === 1 ? selectedRoles[0].name || selectedRoles[0].code : t('access_control_role_bulk_selected_count', { count });
-    Modal.confirm({
+    modal.confirm({
       title: t('access_control_role_owner_change_title', { name }),
       content: <div className="space-y-1"><p>{promote.length > 0 && t('access_control_role_promote_owner_content_1')}</p><p>{demote.length > 0 && t('access_control_role_demote_owner_content')}</p></div>,
       okText: t('access_control_role_owner_change_ok'),
@@ -231,23 +233,23 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
             items: [
               {
                 key: 'edit',
-                label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_EDIT_ROLE, t('access_control_role_action_edit'), lang),
+                label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_ROLE_EDIT, t('access_control_role_action_edit'), lang),
                 icon: <EditOutlined />,
-                disabled: !can(SYSTEM_ACCESS_CONTROL_EDIT_ROLE),
+                disabled: !can(SYSTEM_ACCESS_CONTROL_ROLE_EDIT),
                 onClick: () => onEditRole(record),
               },
               {
                 key: 'clone',
-                label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CREATE_ROLE, t('access_control_role_action_clone'), lang),
+                label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_ROLE_CREATE, t('access_control_role_action_clone'), lang),
                 icon: <CopyOutlined />,
-                disabled: !can(SYSTEM_ACCESS_CONTROL_CREATE_ROLE),
+                disabled: !can(SYSTEM_ACCESS_CONTROL_ROLE_CREATE),
                 onClick: () => onCloneRole(record),
               },
               {
                 key: 'owner-change',
                 label: t(isFullAccessRole(record) ? 'access_control_role_action_demote_owner' : 'access_control_role_action_promote_owner'),
                 icon: <SafetyCertificateOutlined />,
-                disabled: !can(SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER),
+                disabled: !can(SYSTEM_ACCESS_CONTROL_ROLE_OWNER_UPDATE),
                 onClick: () => handleConfirmOwnerChange([record]),
               },
               {
@@ -255,10 +257,10 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
               },
               {
                 key: 'delete',
-                label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_DELETE_ROLE, t('access_control_role_action_delete'), lang),
+                label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_ROLE_DELETE, t('access_control_role_action_delete'), lang),
                 icon: <DeleteOutlined />,
                 danger: true,
-                disabled: isFullAccessRole(record) || !can(SYSTEM_ACCESS_CONTROL_DELETE_ROLE),
+                disabled: isFullAccessRole(record) || !can(SYSTEM_ACCESS_CONTROL_ROLE_DELETE),
                 onClick: () => handleConfirmDelete(record),
               },
             ],
@@ -297,7 +299,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {can(SYSTEM_ACCESS_CONTROL_CREATE_ROLE) && (
+          {can(SYSTEM_ACCESS_CONTROL_ROLE_CREATE) && (
             <Button
               type="primary"
               size="small"
@@ -305,7 +307,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
               onClick={onAddRole}
               className="bg-blue-600 hover:bg-blue-700 text-xs shadow-xs"
             >
-              {getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CREATE_ROLE, t('access_control_role_add_button'), lang)}
+              {getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_ROLE_CREATE, t('access_control_role_add_button'), lang)}
             </Button>
           )}
 
@@ -314,17 +316,17 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
               items: [
                 {
                   key: 'import',
-                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_IMPORT, t('access_control_common_import_excel'), lang),
+                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT, t('access_control_common_import_excel'), lang),
                   icon: <ImportOutlined />,
                   onClick: onImportRoles,
-                  disabled: !can(SYSTEM_ACCESS_CONTROL_IMPORT),
+                  disabled: !can(SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT),
                 },
                 {
                   key: 'export',
-                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_EXPORT, t('access_control_common_export_excel'), lang),
+                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT, t('access_control_common_export_excel'), lang),
                   icon: <ExportOutlined />,
                   onClick: onExportRoles,
-                  disabled: !can(SYSTEM_ACCESS_CONTROL_EXPORT),
+                  disabled: !can(SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT),
                 },
                 {
                   type: 'divider',
@@ -343,7 +345,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
                   key: 'owner-change-selected',
                   label: `${t('access_control_role_action_owner_change')}${bulkSelectedRoleKeys.length ? " (".concat(String(bulkSelectedRoleKeys.length), ")") : ''}`,
                   icon: <SafetyCertificateOutlined />,
-                  disabled: bulkSelectedRoleKeys.length === 0 || !can(SYSTEM_ACCESS_CONTROL_UPGRADE_ROLE_OWNER),
+                  disabled: bulkSelectedRoleKeys.length === 0 || !can(SYSTEM_ACCESS_CONTROL_ROLE_OWNER_UPDATE),
                   onClick: () => handleConfirmOwnerChange(roles.filter(role => bulkSelectedRoleKeys.includes(role.code))),
                 },
               ],
@@ -373,36 +375,17 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
         />
       </div>
 
-      {/* Bulk Action Bar */}
-      {can(SYSTEM_ACCESS_CONTROL_DELETE_ROLE) && bulkSelectedRoleKeys.length > 0 && (
-        <div className="mb-3 p-2 bg-blue-50 border border-blue-200 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
-          <span>
-            {t('access_control_role_bulk_selected_count', { count: bulkSelectedRoleKeys.length })}
-          </span>
-          <Space size={4}>
-            <Button size="small" type="text" onClick={() => setBulkSelectedRoleKeys([])}>
-              {t('access_control_common_deselect_all')}
-            </Button>
-            <Button
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-              onClick={handleConfirmBulkDelete}
-
-            >
-              {t('access_control_common_delete')}
-            </Button>
-          </Space>
-        </div>
-      )}
-
       {/* Roles Table */}
       <div className="flex-1 overflow-x-auto">
-        <Table<RoleResponseDto>
+        <SmartTable<RoleResponseDto>
           rowKey="code"
           columns={roleTableColumns}
           dataSource={roles}
           rowSelection={roleRowSelection}
+          selectedRowKeys={bulkSelectedRoleKeys}
+          onBatchDelete={can(SYSTEM_ACCESS_CONTROL_ROLE_DELETE) ? handleConfirmBulkDelete : undefined}
+          allowBatchExport={false}
+          responsiveExpanded={false}
           size="small"
           loading={isLoading}
           scroll={{ x: 'max-content' }}

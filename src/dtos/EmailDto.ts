@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 //  DTO cấu hình email — mirror với BE (Bitis.PosV2.Application.Models.EmailDtos).
 //  BE trả camelCase nên shape dưới đây khớp thẳng với JSON, chỉ cần ép kiểu
 //  cho an toàn khi BE trả null/rác.
@@ -239,3 +239,9 @@ export const EmailMapper = {
     return Array.isArray(raw) ? raw.map(EmailMapper.toMessage) : [];
   },
 };
+export interface EmailMessagePageDto {
+  items: EmailMessageDto[];
+  total: number;
+  pageIndex: number;
+  pageSize: number;
+}
