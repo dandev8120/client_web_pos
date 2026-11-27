@@ -1,6 +1,6 @@
 import { createClientId } from './clientId';
 import { auditPayload, auditHeaders } from './auditPayload';
-import { installDevToolsShortcutGuard } from './keyboard';
+import { installDevToolsDetection, installDevToolsShortcutGuard } from './keyboard';
 /**
  * auditLogger — collector (main thread).
  *
@@ -168,12 +168,15 @@ const inputLabel = (el: HTMLElement): string =>
 
 export const initAuditLogger = () => {
   const removeDevToolsGuard = installDevToolsShortcutGuard(import.meta.env.PROD, (shortcut, blocked) => {
-    logAction(shortcut === 'ContextMenu' ? 'UI_CONTEXT_MENU' : 'SECURITY_DEVTOOLS_SHORTCUT', {
+    logAction('DEVTOOLS', {
       element: shortcut === 'ContextMenu' ? 'ContextMenu' : 'DevTools',
       text: shortcut,
       value: blocked ? 'blocked' : 'allowed',
     });
   });
+  const removeDevToolsDetection = import.meta.env.PROD ? installDevToolsDetection(open => {
+    logAction('DEVTOOLS', { element: 'DevTools', text: open ? 'Opened' : 'Closed', value: open ? 'blocked' : 'closed' });
+  }) : () => {};
   window.addEventListener('pos:audit-http', captureAxiosEvent);
   // Nút bấm/links — "làm gì" ở tầng UI.
   const handleClick = (event: MouseEvent) => {
@@ -239,12 +242,12 @@ export const initAuditLogger = () => {
     if (isOpen !== isDevToolsOpen) {
       isDevToolsOpen = isOpen;
       if (isOpen) {
-        logAction('SECURITY_DEVTOOLS_OPEN', {
+        logAction('DEVTOOLS', {
           element: 'DevTools',
           text: 'User opened Developer Tools',
         });
       } else {
-        logAction('SECURITY_DEVTOOLS_CLOSE', {
+        logAction('DEVTOOLS', {
           element: 'DevTools',
           text: 'User closed Developer Tools',
         });
@@ -252,12 +255,13 @@ export const initAuditLogger = () => {
     }
   };
 
-  const devToolsTimer = window.setInterval(checkDevTools, 1500);
-  checkDevTools();
+  const devToolsTimer = import.meta.env.PROD ? undefined : window.setInterval(checkDevTools, 1500);
+  if (!import.meta.env.PROD) checkDevTools();
 
   return () => {
     removeDevToolsGuard();
-    window.clearInterval(devToolsTimer);
+    removeDevToolsDetection();
+    if (devToolsTimer !== undefined) window.clearInterval(devToolsTimer);
     document.removeEventListener('click', handleClick, true);
     window.removeEventListener('pos:audit-http', captureAxiosEvent);
     document.removeEventListener('change', handleChange, true);

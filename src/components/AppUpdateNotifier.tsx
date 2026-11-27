@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { Modal, Spin } from 'antd';
+import { useEffect, useRef } from 'react';
+import { message } from '../services/toastMessage';
 import { useTranslation } from 'react-i18next';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
 export function AppUpdateNotifier() {
   const { i18n } = useTranslation();
   const english = i18n.resolvedLanguage?.startsWith('en');
-  const [updating, setUpdating] = useState(false);
   const registrationRef = useRef<ServiceWorkerRegistration | undefined>(undefined);
   const checkingRef = useRef(false);
   const reloadingRef = useRef(false);
@@ -14,7 +13,11 @@ export function AppUpdateNotifier() {
   const reload = () => {
     if (reloadingRef.current) return;
     reloadingRef.current = true;
-    setUpdating(true);
+    message.loading({
+      title: english ? 'Updating application' : 'Đang cập nhật ứng dụng',
+      description: english ? 'A new version is available. The page will reload automatically.' : 'Đã có phiên bản mới. Trang sẽ tự động tải lại.',
+      key: 'app-update',
+    });
     // Cho React hiển thị thông báo trước khi tải trang mới, không chờ người dùng xác nhận.
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => window.location.reload());
@@ -53,7 +56,5 @@ export function AppUpdateNotifier() {
     };
   }, []);
 
-  return <Modal open={updating} title={english ? 'Updating application' : 'Đang cập nhật ứng dụng'} footer={null} closable={false} mask={{ closable: false }} keyboard={false}>
-    <Spin size="small" /> {english ? 'A new version is available. The page will reload automatically.' : 'Đã có phiên bản mới. Trang sẽ tự động tải lại.'}
-  </Modal>;
+  return null;
 }

@@ -1,5 +1,41 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
+let detector: typeof import('disable-devtool')['default'] | undefined;
+let reportDevTools: ((open: boolean) => void) | undefined;
+
+export function installDevToolsDetection(onChange: (open: boolean) => void): () => void {
+  reportDevTools = onChange;
+  let blockTimer: number | undefined;
+  void import('disable-devtool').then(({ default: disableDevtool }) => {
+    if (reportDevTools !== onChange) return;
+    detector = disableDevtool;
+    if (!disableDevtool.isRunning) {
+      disableDevtool({
+        clearLog: false,
+        disableMenu: false,
+        disableIframeParents: false,
+        interval: 1000,
+        detectors: [disableDevtool.DetectorType.DefineId, disableDevtool.DetectorType.DateToString, disableDevtool.DetectorType.FuncToString, disableDevtool.DetectorType.DebugLib],
+        ignore: () => !reportDevTools,
+        ondevtoolopen: () => {
+          reportDevTools?.(true);
+          blockTimer = window.setTimeout(() => {
+            if (reportDevTools) window.location.replace('about:blank');
+          }, 150);
+        },
+        ondevtoolclose: () => reportDevTools?.(false),
+      });
+    }
+    disableDevtool.isSuspend = false;
+  }).catch(error => console.warn('installDevToolsDetection: Không khởi tạo được bộ phát hiện DevTools.', error));
+  return () => {
+    if (reportDevTools !== onChange) return;
+    reportDevTools = undefined;
+    if (detector) detector.isSuspend = true;
+    if (blockTimer !== undefined) window.clearTimeout(blockTimer);
+  };
+}
+
 /** Activate custom controls once, without intercepting keys from their nested inputs. */
 export function activateOnKeyboard(event: ReactKeyboardEvent<HTMLElement>): void {
   if (event.target !== event.currentTarget || event.repeat || event.nativeEvent.isComposing) return;
