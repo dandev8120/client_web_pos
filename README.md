@@ -210,7 +210,22 @@ pnpm build
 pnpm start
 ```
 
-The build creates the authenticated client, public VAT client, and `dist/server.cjs`. Configure production env values and TLS termination for the target deployment. If HTTPS terminates at a reverse proxy, confirm forwarded-protocol handling and secure-cookie behavior in `server.ts`.
+The application has one shared Express entry, `app.ts`, for React deep links, the public VAT entry, OIDC/API proxy, health and browser audit context. `server.ts` loads local environment files and starts HTTP/HTTPS; development additionally attaches Vite. There are no platform branches or separate copies of these routes.
+
+`scripts/build.mjs` uses the same build flow everywhere:
+
+- `static/`: source fonts and images. Their public URLs remain `/fonts/...` and `/images/...`.
+- `public/`: generated browser assets and the update worker, served by Express or a host's static delivery layer.
+- `views/`: generated private HTML entries, served by the shared Express application with the existing security and cache headers.
+- `build/server.cjs`: the private Node executable. It is not a public browser asset.
+
+Run `pnpm build` and `pnpm start`, or use the existing Dockerfile. A reverse proxy such as Nginx forwards the whole site to this Node application; it does not need per-page, VAT or OIDC routing rules.
+
+Vercel can use its native Express support to detect the root `app.ts` entry; no `vercel.json`, `vercel.ts` or separate `api/` adapter is required. For an existing project previously configured as Vite, select **Express** as the Framework Preset, use `pnpm run build` as the Build Command, and clear old Output Directory/routing overrides. Root Directory must point to the directory containing `package.json`. The native Express runtime includes `views/**` and serves `public/**`. See the [official Express deployment documentation](https://vercel.com/docs/frameworks/backend/express).
+
+Use the same environment variables for every runtime: `VITE_OIDC_AUTHORITY`, the existing OIDC client/scope/callback values, and `VITE_POS_CENTER_API_URL` (or `VITE_API_POS_HOST` / `VITE_API_BASE_URL`). `POS_CENTER_API_URL` supplies the server-side upstream when the FE uses relative `/api/...` URLs. API base URLs do not include the `/api` suffix. Browser `VITE_*` values are selected at build time; server upstream values are read at process startup.
+
+Upstream services must be reachable from the running host; `localhost` refers to that host. Register the deployed origin's OIDC callback URLs with Identity Server. A static-only host cannot execute the server-side proxy, and a cloud host cannot automatically access LAN printers. Start a fresh sign-in after redeploy rather than reusing an old callback URL containing `code` and `state`.
 
 ## 🛠️ Troubleshooting
 

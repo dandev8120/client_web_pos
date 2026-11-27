@@ -25,6 +25,7 @@
   },
   "include": [
     "src",
+    "app.ts",
     "server",
     "server.ts",
     "vite.config.ts"
@@ -32,6 +33,9 @@
   "exclude": [
     "node_modules",
     "dist",
+    "public",
+    "views",
+    "build",
     "obj",
     "coverage",
     ".scannerwork",

@@ -32,10 +32,12 @@ RUN corepack enable && corepack prepare pnpm@10.15.0 --activate
 RUN pnpm install --prod --frozen-lockfile
 
 # Copy built dist files from builder
-COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/views ./views
+COPY --from=builder /app/build ./build
 
 # Expose container port
 EXPOSE 3000
 
 # Start server
-CMD ["node", "dist/server.cjs"]
+CMD ["node", "build/server.cjs"]

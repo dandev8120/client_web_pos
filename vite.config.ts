@@ -52,6 +52,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     envDir,
+    publicDir: 'static',
     plugins: [react(), tailwindcss(), htmlPlugin(), VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src/workers',
@@ -70,6 +71,7 @@ export default defineConfig(({ mode }) => {
       devOptions: { enabled: false },
     })],
     build: {
+      outDir: 'public',
       chunkSizeWarningLimit: 2000,
       rollupOptions: {
         // Entry riêng cho VAT public → bundle độc lập, không lẫn code quản trị
