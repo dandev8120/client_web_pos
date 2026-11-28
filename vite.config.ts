@@ -52,7 +52,7 @@ export default defineConfig(({ mode, command }) => {
       apply: 'build',
       enforce: 'post',
       async renderChunk(code, chunk) {
-        if (mode !== 'production' || !chunk.moduleIds.some(id => /\/src\/utils\/(keyboard|auditLogger)\.ts$/.test(id.replaceAll('\\', '/')))) return null;
+        if (mode !== 'production' || !chunk.moduleIds.some(id => /\/src\/(?:shared\/security\/keyboard|modules\/audit\/infrastructure\/auditLogger)\.ts$/.test(id.replaceAll('\\', '/')))) return null;
         const { default: obfuscator } = await import('javascript-obfuscator');
         return {
           code: obfuscator.obfuscate(code, {
@@ -74,15 +74,22 @@ export default defineConfig(({ mode, command }) => {
       },
     }, VitePWA({
       strategies: 'injectManifest',
-      srcDir: 'src/workers',
+      srcDir: 'src/app/workers',
       // Giữ URL đăng ký cũ để các tab đang mở tiếp tục nhận bản cập nhật.
       filename: 'service-worker.js',
       integration: {
         beforeBuildServiceWorker(options) {
-          options.swSrc = path.resolve(import.meta.dirname, 'src/workers/app-update.worker.ts');
+          options.swSrc = path.resolve(import.meta.dirname, 'src/app/workers/app-update.worker.ts');
         },
         configureCustomSWViteBuild(config) {
-          const output = config.build?.rollupOptions?.output;
+          const build = config.build;
+          if (!build) return;
+          // Vite PWA 2 still emits the legacy key; normalize it before Vite builds.
+          const bundlerOptions = build.rolldownOptions ?? build.rollupOptions;
+          if (!bundlerOptions) return;
+          build.rolldownOptions = bundlerOptions;
+          delete build.rollupOptions;
+          const output = bundlerOptions.output;
           if (output && !Array.isArray(output)) {
             delete output.inlineDynamicImports;
             output.codeSplitting = false;
@@ -101,7 +108,7 @@ export default defineConfig(({ mode, command }) => {
       sourcemap: false,
       minify: 'oxc',
       chunkSizeWarningLimit: 2000,
-      rollupOptions: {
+      rolldownOptions: {
         // Entry riêng cho VAT public → bundle độc lập, không lẫn code quản trị
         input: {
           main: path.resolve(import.meta.dirname, 'index.html'),
@@ -132,7 +139,7 @@ export default defineConfig(({ mode, command }) => {
     },
     resolve: {
       alias: {
-        '@': path.resolve(import.meta.dirname, '.'),
+        '@': path.resolve(import.meta.dirname, 'src'),
         react: path.resolve(import.meta.dirname, 'node_modules/react'),
         'react-dom': path.resolve(import.meta.dirname, 'node_modules/react-dom'),
       },

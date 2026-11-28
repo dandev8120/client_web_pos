@@ -1,13 +1,13 @@
-import { trimTrailingSlashes } from '../utils/text';
+import { trimTrailingSlashes } from '@/shared/lib/text';
 /**
  * vat-invoice-portal/api.ts — HTTP client RIÊNG cho trang VAT public.
  *
- * KHÔNG import từ `src/api/*` (apiClient/httpClient/endpoints/config/response)
+ * KHÔNG import từ HTTP client quản trị trong `src/shared/http` hoặc API adapter của module
  * vì chuỗi đó kéo theo authStorage, axios interceptor, toàn bộ DTO quản trị
  * (OrderDto/AccessControlDto/AuditLogDto/...) → rò rỉ vào bundle public.
  *
  * Chỉ dùng `fetch` có sẵn của browser + `import.meta.env` (Vite inline lúc build).
- * Host rỗng ('') = URL tương đối → đi qua proxy server.ts (khuyên dùng).
+ * Host rỗng ('') = URL tương đối → đi qua proxy của app.ts (khuyên dùng).
  */
 
 export interface VatInvoicePortalApiResult {
@@ -20,7 +20,7 @@ export interface VatInvoicePortalApiResult {
 
 function envVar(key: string): string {
   // PHẢI dùng import.meta.env[...] trần (không optional-chaining):
-  // Vite chỉ thay thế/inject env với pattern này (xem src/api/config.ts).
+  // Vite chỉ thay thế/inject env với pattern này (xem src/shared/http/config.ts).
   // Dùng import.meta?.env?.X khiến env undefined → base rỗng →
   // fetch rơi về relative URL → dev/prod server trả HTML thay vì JSON.
   try {
@@ -81,7 +81,7 @@ const BASE_HEADERS: Record<string, string> = {
   'X-Client-App': 'VAT-PUBLIC',
 };
 
-async function getPublic<T = any>(path: string, params?: Record<string, any>): Promise<VatInvoicePortalApiResult> {
+async function getPublic(path: string, params?: Record<string, any>): Promise<VatInvoicePortalApiResult> {
   try {
     const url = `${posBase()}${withQuery(path, params)}`;
     const res = await fetch(url, {
@@ -110,7 +110,7 @@ async function getPublic<T = any>(path: string, params?: Record<string, any>): P
   }
 }
 
-async function postPublic<T = any>(path: string, body: unknown): Promise<VatInvoicePortalApiResult> {
+async function postPublic(path: string, body: unknown): Promise<VatInvoicePortalApiResult> {
   try {
     const url = `${posBase()}${path}`;
     const res = await fetch(url, {

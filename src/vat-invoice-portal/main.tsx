@@ -9,7 +9,7 @@ import { ConfigProvider, App as AntdApp } from 'antd';
 import VatInvoicePortalPage from './VatInvoicePortalPage';
 import { GooeyToaster, goeyToasterConfig } from './toast';
 import 'goey-toast/styles.css';
-import '../index.css';
+import '@/shared/styles/global.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

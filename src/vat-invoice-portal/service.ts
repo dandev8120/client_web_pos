@@ -1,14 +1,4 @@
-import { scalarText } from '../utils/text';
-/**
- * vat-invoice-portal/service.ts — nghiệp vụ VAT public, chỉ dùng `./types` + `./api`.
- * Tách khỏi `src/services/vatRegistrationService.ts` (vốn import `src/api/endpoints`
- * → kéo cả Order/Authorization/Audit DTO + apiClient/httpClient vào bundle).
- */
-
-// Không import từ src/generated/version để tránh lộ file TS khác trong devtools.
-// BE chỉ dùng `v` để log/telemetry, không validate nghiệp vụ.
-const VAT_INVOICE_PORTAL_CLIENT_VERSION = 'vat-public-1.0';
-
+import { scalarText } from '@/shared/lib/text';
 import {
   VatInvoiceMapper,
   VatLinkSessionCache,
@@ -16,8 +6,18 @@ import {
   VatRegistrationLinkParams,
   VatRegistrationLinkRequest,
   VatRegistrationSubmitEnvelope,
-} from './types';
+} from '@/shared/contracts/vatContracts';
 import { vatInvoicePortalApi } from './api';
+
+/**
+ * vat-invoice-portal/service.ts — nghiệp vụ VAT public, dùng shared/contracts/vatContracts và `./api`.
+ * Tách khỏi service quản trị `src/modules/vat/infrastructure/vatRegistrationService.ts` (vốn dùng API client quản trị
+ * → kéo cả Order/Authorization/Audit DTO + apiClient/httpClient vào bundle).
+ */
+
+// Không import từ src/generated/version để tránh lộ file TS khác trong devtools.
+// BE chỉ dùng `v` để log/telemetry, không validate nghiệp vụ.
+const VAT_INVOICE_PORTAL_CLIENT_VERSION = 'vat-public-1.0';
 
 const LINK_SESSION_KEY = 'vatLinkSession';
 const LEGACY_LINK_SESSION_KEY = '@@VAT_LINK_SESSION';

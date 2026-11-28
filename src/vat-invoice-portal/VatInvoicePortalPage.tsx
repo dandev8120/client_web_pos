@@ -7,11 +7,21 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Form, Input, Alert, Spin, Dropdown, ConfigProvider, Space } from 'antd';
-import { PhoneOutlined, MailOutlined, EnvironmentOutlined, ShopOutlined, BarcodeOutlined, DollarOutlined, SendOutlined, FileTextOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
+import {
+  PhoneOutlined,
+  MailOutlined,
+  EnvironmentOutlined,
+  ShopOutlined,
+  BarcodeOutlined,
+  DollarOutlined,
+  SendOutlined,
+  FileTextOutlined,
+  ExclamationCircleOutlined,
+} from '@ant-design/icons';
 import enUS from 'antd/locale/en_US';
 import { useTranslation, I18nextProvider } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { VatFormFieldDto, VatLinkVerifyResult } from './types';
+import { VatFormFieldDto, VatLinkVerifyResult } from '@/shared/contracts/vatContracts';
 import { message } from './toast';
 import { vatInvoicePortalService } from './service';
 import vatInvoicePortalI18n, { setVatInvoicePortalLanguage } from './i18n';

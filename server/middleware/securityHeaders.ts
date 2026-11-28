@@ -1,0 +1,86 @@
+import express from 'express';
+import crypto from 'node:crypto';
+import { appEnv } from '../config/environment.js';
+
+export const cspHeader = buildContentSecurityPolicy();
+
+export function createTraceId() {
+  return crypto.randomUUID();
+}
+
+export function getRequestIp(req: express.Request) {
+  const forwardedFor = String(req.headers["x-forwarded-for"] || "")
+    .split(",")
+    .map(value => value.trim())
+    .find(Boolean);
+
+  return forwardedFor || req.socket.remoteAddress || "";
+}
+
+export function setCorsHeaders(res: express.Response) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "X-Requested-With, Content-Type, Authorization");
+}
+
+export function originOf(raw: string | undefined) {
+  if (!raw) return "";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "";
+  }
+}
+
+export function configuredOrigins(names: string[]) {
+  return [...new Set(names.map(name => process.env[name])
+    .map(originOf).filter(Boolean))];
+}
+
+export function buildContentSecurityPolicy() {
+  if (appEnv === "production") {
+    const posCenterOrigins = configuredOrigins([
+      'VITE_POS_CENTER_API_URL', 'VITE_API_POS_HOST', 'VITE_API_BASE_URL', 'POS_CENTER_API_URL',
+    ]);
+    const imageOrigins = ["'self'", "data:", "blob:", "https://flagcdn.com", ...posCenterOrigins].join(" ");
+    const connectOrigins = [
+      "'self'",
+      "https://flagcdn.com",
+      ...posCenterOrigins,
+      ...configuredOrigins([
+        'VITE_SF_API_URL', 'VITE_AUTH_SERVICE_API_URL', 'VITE_CATALOG_SERVICE_API_URL',
+        'VITE_SAP_GATEWAY_API_URL', 'VITE_OIDC_AUTHORITY', 'IDENTITY_SERVER_BASE_URL',
+      ]),
+    ].filter(Boolean).join(" ");
+    return [
+      "default-src 'self'",
+      "script-src 'self'",
+      // antd/goey-toast inject <style> runtime → bắt buộc unsafe-inline cho style.
+      "style-src 'self' 'unsafe-inline'",
+      `img-src ${imageOrigins}`,
+      "font-src 'self' data:",
+      `connect-src ${connectOrigins}`,
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "object-src 'none'",
+      "upgrade-insecure-requests",
+    ].join("; ");
+  }
+  return "";
+}
+
+export function setSecurityHeaders(req: express.Request, res: express.Response, next: express.NextFunction) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  if (cspHeader) res.setHeader("Content-Security-Policy", cspHeader);
+  // HSTS chỉ khi production + đang HTTPS (kể cả sau proxy TLS, qua x-forwarded-proto).
+  // Không bật ở dev để tránh kẹt localhost.
+  const isHttps = req.secure || String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase() === "https";
+  if (appEnv === "production" && isHttps) {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  next();
+}

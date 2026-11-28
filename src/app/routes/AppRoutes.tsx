@@ -1,0 +1,154 @@
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import {
+  Error401,
+  Error403,
+  Error404,
+  Error500,
+  Error503,
+  ErrorRouteGate,
+  Maintenance,
+  Upgrading,
+  ComingSoon,
+} from '../errors/ErrorPages';
+import { errorPath } from '@/shared/routing/errorRoutes';
+import { type ErrorCode, type ForbiddenRecovery } from '@/shared/routing/errorRoutes';
+import DashboardLayout from '../layouts/DashboardLayout';
+import { withSkeleton } from '@/shared/ui/loading/withSkeleton';
+import {
+  AuditLogsSkeleton,
+  FormsSkeleton,
+  IconsSkeleton,
+  OrdersSkeleton,
+  ProductsSkeleton,
+  AccessControlSkeleton,
+  VatConfigSkeleton,
+  ReportsSkeleton,
+  EmailConfigSkeleton,
+} from '../skeletons/PageSkeletons';
+import { FullScreenLoading } from '../auth/FullScreenLoading';
+import { RequireAuthenticatedLayout, SigninSilentCallback } from '../auth/AuthenticationGuards';
+import type { UserSession } from '@/shared/auth/session';
+import type { AppPreferencesContext } from '../preferences';
+
+const Home = React.lazy(() => import("@/modules/home/presentation/HomePage"));
+const Orders = withSkeleton(React.lazy(() => import("@/modules/orders/presentation/OrdersPage")), OrdersSkeleton);
+const Products = withSkeleton(React.lazy(() => import("@/modules/products/presentation/ProductsPage")), ProductsSkeleton);
+const Dashboard = ComingSoon;
+const Customers = ComingSoon;
+const Promotions = ComingSoon;
+const Forms = import.meta.env.DEV ? withSkeleton(React.lazy(() => import("@/modules/development/presentation/FormsPage")), FormsSkeleton) : Error404;
+const Icons = import.meta.env.DEV ? withSkeleton(React.lazy(() => import("@/modules/development/presentation/IconsPage")), IconsSkeleton) : Error404;
+const AccessControlManagement = withSkeleton(React.lazy(() => import("@/modules/access-control/presentation/AccessControlPage")), AccessControlSkeleton);
+const AuditLogs = withSkeleton(React.lazy(() => import("@/modules/audit/presentation/AuditLogsPage")), AuditLogsSkeleton);
+const Login = React.lazy(() => import("@/modules/authentication/presentation/LoginPage"));
+const SigninCallback = React.lazy(() => import("@/modules/authentication/presentation/SigninCallbackPage"));
+const VatConfig = withSkeleton(React.lazy(() => import("@/modules/vat/presentation/VatConfigPage")), VatConfigSkeleton);
+const Reports = withSkeleton(React.lazy(() => import("@/modules/reports/presentation/ReportsPage")), ReportsSkeleton);
+const ReportSchedules = withSkeleton(React.lazy(() => import("@/modules/reports/presentation/ReportSchedulesPage")), ReportsSkeleton);
+const EmailConfig = withSkeleton(React.lazy(() => import("@/modules/email/presentation/EmailConfigPage")), EmailConfigSkeleton);
+const AppConfig = React.lazy(() => import("@/modules/app-config/presentation/AppConfigPage"));
+
+function ErrorRedirect({ code }: Readonly<{ code: ErrorCode }>) {
+  return <Navigate to={errorPath(code)} replace />;
+}
+
+interface AppRoutesProps extends Omit<AppPreferencesContext, 'applyPreferences'> {
+  user: UserSession | null;
+  onLogout: () => Promise<void>;
+  authorizationError?: ErrorCode;
+  forbiddenRecovery?: ForbiddenRecovery;
+}
+
+export function AppRoutes({ user, onLogout, authorizationError, forbiddenRecovery, themeMode, setThemeMode, layout, setLayout, setLanguage }: Readonly<AppRoutesProps>) {
+  return (
+    <Router>
+      <React.Suspense fallback={<FullScreenLoading />}>
+        <Routes>
+          <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+          <Route path="/signin-oidc" element={<SigninCallback />} />
+          <Route path="/signin-silent-oidc" element={<SigninSilentCallback />} />
+          <Route path="/signout-callback-oidc" element={<Navigate to="/login" replace />} />
+
+          <Route path="/401" element={<Navigate to={errorPath(401)} replace />} />
+          <Route path="/403" element={<Navigate to={errorPath(403)} replace />} />
+          <Route path="/404" element={<Navigate to={errorPath(404)} replace />} />
+          <Route path="/500" element={<Navigate to={errorPath(500)} replace />} />
+          <Route path="/503" element={<Navigate to={errorPath(503)} replace />} />
+          <Route path="/maintenance" element={<Maintenance />} />
+          <Route path="/upgrading" element={<Upgrading />} />
+
+          <Route
+            path="/"
+            element={
+              <RequireAuthenticatedLayout user={user}>
+                <ErrorRouteGate bootstrapError={authorizationError}>
+                  <DashboardLayout
+                    user={user!}
+                    onLogout={onLogout}
+                    themeMode={themeMode}
+                    setThemeMode={setThemeMode}
+                    layout={layout}
+                    setLayout={setLayout}
+                    setLanguage={setLanguage}
+                  />
+                </ErrorRouteGate>
+              </RequireAuthenticatedLayout>
+            }
+          >
+            <Route index element={<Home />} />
+            <Route path="home" element={<Home />} />
+            <Route path="dashboard" element={<Dashboard />} />
+            <Route path="reports">
+              <Route index element={<Navigate to="/reports/summary" replace />} />
+              <Route path="summary" element={<Reports />} />
+              <Route path="schedules" element={<ReportSchedules />} />
+            </Route>
+            <Route path="sales">
+              <Route path="orders" element={<Orders />} />
+              <Route path="orders/detail/:site/:receipt" element={<Orders />} />
+              <Route path="orders/detail/:site" element={<Orders />} />
+              <Route path="orders/detail/*" element={<Orders />} />
+              <Route path="products" element={<Products />} />
+              <Route path="customers" element={<Customers />} />
+              <Route path="promotions" element={<Promotions />} />
+              <Route path="reports" element={<Navigate to="/reports/summary" replace />} />
+            </Route>
+            <Route path="system">
+              <Route path="access-control" element={<AccessControlManagement />} />
+              <Route path="app-config" element={<AppConfig />} />
+              <Route path="vat-config" element={<VatConfig />} />
+              <Route path="audit-logs" element={<AuditLogs />} />
+              <Route path="email" element={<EmailConfig />} />
+              {import.meta.env.DEV && <Route path="forms" element={<Navigate to="/library/forms" replace />} />}
+              {import.meta.env.DEV && <Route path="icons" element={<Navigate to="/library/icons" replace />} />}
+            </Route>
+            {import.meta.env.DEV && <Route path="library">
+              <Route index element={<Navigate to="forms" replace />} />
+              <Route path="forms" element={<Forms />} />
+              <Route path="icons" element={<Icons />} />
+            </Route>}
+            {/* Trang lỗi nằm trong layout để giữ sidebar + header. */}
+            <Route path="error">
+              <Route path="401" element={<Error401 />} />
+              <Route path="403" element={<Error403 recovery={forbiddenRecovery} userRoles={user?.roles} />} />
+              <Route path="404" element={<Error404 />} />
+              <Route path="500" element={<Error500 />} />
+              <Route path="503" element={<Error503 />} />
+            </Route>
+            <Route path="*" element={<ErrorRedirect code={404} />} />
+          </Route>
+        </Routes>
+      </React.Suspense>
+    </Router>
+  );
+}
+
+export function CallbackRoutes() {
+  return <Router><React.Suspense fallback={<FullScreenLoading/>}><Routes>
+  <Route path="/signin-oidc" element={<SigninCallback/>}/>
+  <Route path="/signin-silent-oidc" element={<SigninSilentCallback/>}/>
+  <Route path="/signout-callback-oidc" element={<Navigate to="/login" replace/>}/>
+  <Route path="*" element={<SigninCallback/>}/>
+  </Routes></React.Suspense></Router>;
+}
