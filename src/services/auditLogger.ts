@@ -1,6 +1,6 @@
 import { createClientId } from "@/utils/clientId";
 import { auditPayload, auditHeaders } from "@/utils/auditPayload";
-import { installDevToolsDetection, installDevToolsShortcutGuard } from "@/utils/keyboard";
+import { DEVTOOLS_BLOCK_ENABLED, installDevToolsDetection, installDevToolsShortcutGuard } from "@/utils/keyboard";
 /**
  * auditLogger — collector (main thread).
  *
@@ -160,14 +160,14 @@ const inputLabel = (el: HTMLElement): string =>
 // ---------- bootstrap ----------
 
 export const initAuditLogger = () => {
-  const removeDevToolsGuard = installDevToolsShortcutGuard(import.meta.env.PROD, (shortcut, blocked) => {
+  const removeDevToolsGuard = installDevToolsShortcutGuard(DEVTOOLS_BLOCK_ENABLED, (shortcut, blocked) => {
     logAction(shortcut === 'ContextMenu' ? 'UI_CONTEXT_MENU' : 'SECURITY_DEVTOOLS_SHORTCUT', {
       element: shortcut === 'ContextMenu' ? 'ContextMenu' : 'DevTools',
       text: shortcut,
       value: blocked ? 'blocked' : 'allowed',
     });
   });
-  const removeDevToolsDetection = import.meta.env.PROD ? installDevToolsDetection(open => {
+  const removeDevToolsDetection = DEVTOOLS_BLOCK_ENABLED ? installDevToolsDetection(open => {
     logAction(open ? 'SECURITY_DEVTOOLS_OPEN' : 'SECURITY_DEVTOOLS_CLOSE', { element: 'DevTools', text: open ? 'Opened' : 'Closed' });
   }) : () => {};
   window.addEventListener('pos:audit-http', captureAxiosEvent);
@@ -225,8 +225,7 @@ export const initAuditLogger = () => {
   document.addEventListener('change', handleChange, true);
   window.addEventListener('popstate', handlePopState);
 
-  // Detect DevTools by viewport only; devtools-detector's built-in checkers call
-  // console.clear() (and inject `debugger`), which destroys local debugging.
+  // Khi tắt chặn, chỉ ghi nhận qua viewport để không cản trở việc debug.
   let isDevToolsOpen = false;
   const checkDevTools = () => {
     const threshold = 160;
@@ -248,8 +247,8 @@ export const initAuditLogger = () => {
     }
   };
 
-  const devToolsTimer = import.meta.env.PROD ? undefined : window.setInterval(checkDevTools, 1500);
-  if (!import.meta.env.PROD) checkDevTools();
+  const devToolsTimer = DEVTOOLS_BLOCK_ENABLED ? undefined : window.setInterval(checkDevTools, 1500);
+  if (!DEVTOOLS_BLOCK_ENABLED) checkDevTools();
 
   return () => {
     removeDevToolsGuard();

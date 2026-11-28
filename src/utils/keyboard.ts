@@ -1,5 +1,7 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
+export const DEVTOOLS_BLOCK_ENABLED = import.meta.env.VITE_DEVTOOLS_BLOCK_ENABLED === 'true';
+
 let detector: typeof import('disable-devtool')['default'] | undefined;
 let reportDevTools: ((open: boolean) => void) | undefined;
 let devToolsOpen = false;
@@ -65,7 +67,7 @@ export function activateOnKeyboard(event: ReactKeyboardEvent<HTMLElement>): void
 }
 
 export function installDevToolsShortcutGuard(
-  isProduction: boolean,
+  blockEnabled: boolean,
   onAttempt: (shortcut: string, blocked: boolean) => void,
 ): () => void {
   const listenerOptions = { capture: true };
@@ -80,14 +82,14 @@ export function installDevToolsShortcutGuard(
     const f12 = key === 'f12' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
     if (!f12 && !windowsShortcut && !macShortcut) return;
 
-    if (isProduction) {
+    if (blockEnabled) {
       event.preventDefault();
       event.stopPropagation();
     }
     if (!event.repeat) {
       const shortcut = [event.ctrlKey && 'Ctrl', event.metaKey && 'Cmd', event.altKey && 'Alt', event.shiftKey && 'Shift', key.toUpperCase()]
         .filter(Boolean).join('+');
-      onAttempt(shortcut, isProduction);
+      onAttempt(shortcut, blockEnabled);
     }
   };
   const handleContextMenu = (_event: MouseEvent) => {
