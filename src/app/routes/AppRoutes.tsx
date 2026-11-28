@@ -10,11 +10,11 @@ import {
   Maintenance,
   Upgrading,
   ComingSoon,
-} from '../errors/ErrorPages';
-import { errorPath } from '@/shared/routing/errorRoutes';
-import { type ErrorCode, type ForbiddenRecovery } from '@/shared/routing/errorRoutes';
-import DashboardLayout from '../layouts/DashboardLayout';
-import { withSkeleton } from '@/shared/ui/loading/withSkeleton';
+} from "@/app/routes/ErrorPages";
+import { errorPath } from "@/utils/errorRoutes";
+import { type ErrorCode, type ForbiddenRecovery } from "@/utils/errorRoutes";
+import DashboardLayout from "@/layouts/DashboardLayout";
+import { withSkeleton } from "@/components/feedback/withSkeleton";
 import {
   AuditLogsSkeleton,
   FormsSkeleton,
@@ -25,29 +25,29 @@ import {
   VatConfigSkeleton,
   ReportsSkeleton,
   EmailConfigSkeleton,
-} from '../skeletons/PageSkeletons';
-import { FullScreenLoading } from '../auth/FullScreenLoading';
-import { RequireAuthenticatedLayout, SigninSilentCallback } from '../auth/AuthenticationGuards';
-import type { UserSession } from '@/shared/auth/session';
-import type { AppPreferencesContext } from '../preferences';
+} from "@/components/feedback/skeletons/PageSkeletons";
+import { FullScreenLoading } from "@/components/feedback/FullScreenLoading";
+import { RequireAuthenticatedLayout, SigninSilentCallback } from "@/app/guards/AuthenticationGuards";
+import type { UserSession } from "@/utils/session";
+import type { AppPreferencesContext } from "@/types/appPreferences";
 
-const Home = React.lazy(() => import("@/modules/home/presentation/HomePage"));
-const Orders = withSkeleton(React.lazy(() => import("@/modules/orders/presentation/OrdersPage")), OrdersSkeleton);
-const Products = withSkeleton(React.lazy(() => import("@/modules/products/presentation/ProductsPage")), ProductsSkeleton);
+const Home = React.lazy(() => import("@/features/home/pages/HomePage"));
+const Orders = withSkeleton(React.lazy(() => import("@/features/orders/pages/OrdersPage")), OrdersSkeleton);
+const Products = withSkeleton(React.lazy(() => import("@/features/products/pages/ProductsPage")), ProductsSkeleton);
 const Dashboard = ComingSoon;
 const Customers = ComingSoon;
 const Promotions = ComingSoon;
-const Forms = import.meta.env.DEV ? withSkeleton(React.lazy(() => import("@/modules/development/presentation/FormsPage")), FormsSkeleton) : Error404;
-const Icons = import.meta.env.DEV ? withSkeleton(React.lazy(() => import("@/modules/development/presentation/IconsPage")), IconsSkeleton) : Error404;
-const AccessControlManagement = withSkeleton(React.lazy(() => import("@/modules/access-control/presentation/AccessControlPage")), AccessControlSkeleton);
-const AuditLogs = withSkeleton(React.lazy(() => import("@/modules/audit/presentation/AuditLogsPage")), AuditLogsSkeleton);
-const Login = React.lazy(() => import("@/modules/authentication/presentation/LoginPage"));
-const SigninCallback = React.lazy(() => import("@/modules/authentication/presentation/SigninCallbackPage"));
-const VatConfig = withSkeleton(React.lazy(() => import("@/modules/vat/presentation/VatConfigPage")), VatConfigSkeleton);
-const Reports = withSkeleton(React.lazy(() => import("@/modules/reports/presentation/ReportsPage")), ReportsSkeleton);
-const ReportSchedules = withSkeleton(React.lazy(() => import("@/modules/reports/presentation/ReportSchedulesPage")), ReportsSkeleton);
-const EmailConfig = withSkeleton(React.lazy(() => import("@/modules/email/presentation/EmailConfigPage")), EmailConfigSkeleton);
-const AppConfig = React.lazy(() => import("@/modules/app-config/presentation/AppConfigPage"));
+const Forms = import.meta.env.DEV ? withSkeleton(React.lazy(() => import("@/features/development/pages/FormsPage")), FormsSkeleton) : Error404;
+const Icons = import.meta.env.DEV ? withSkeleton(React.lazy(() => import("@/features/development/pages/IconsPage")), IconsSkeleton) : Error404;
+const AccessControlManagement = withSkeleton(React.lazy(() => import("@/features/access-control/pages/AccessControlPage")), AccessControlSkeleton);
+const AuditLogs = withSkeleton(React.lazy(() => import("@/features/audit/pages/AuditLogsPage")), AuditLogsSkeleton);
+const Login = React.lazy(() => import("@/features/authentication/pages/LoginPage"));
+const SigninCallback = React.lazy(() => import("@/features/authentication/pages/SigninCallbackPage"));
+const VatConfig = withSkeleton(React.lazy(() => import("@/features/vat/pages/VatConfigPage")), VatConfigSkeleton);
+const Reports = withSkeleton(React.lazy(() => import("@/features/reports/pages/ReportsPage")), ReportsSkeleton);
+const ReportSchedules = withSkeleton(React.lazy(() => import("@/features/reports/pages/ReportSchedulesPage")), ReportsSkeleton);
+const EmailConfig = withSkeleton(React.lazy(() => import("@/features/email/pages/EmailConfigPage")), EmailConfigSkeleton);
+const AppConfig = React.lazy(() => import("@/features/system/pages/AppConfigPage"));
 
 function ErrorRedirect({ code }: Readonly<{ code: ErrorCode }>) {
   return <Navigate to={errorPath(code)} replace />;

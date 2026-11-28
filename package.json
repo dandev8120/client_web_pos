@@ -11,11 +11,10 @@
     "prebuild": "node scripts/generate-version.mjs",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=build/server.cjs",
     "start": "node -e \"process.env.NODE_ENV='production'; require('./build/server.cjs');\"",
-    "clean": "node -e \"const fs=require('fs'); for (const p of ['public','views','dist','build','server.js']) fs.rmSync(p,{recursive:true,force:true});\"",
-    "lint": "tsc --noEmit && node scripts/check-architecture.mjs",
+    "clean": "node -e \"const fs=require('fs'); for (const p of ['public','dist','build','server.js']) fs.rmSync(p,{recursive:true,force:true});\"",
+    "lint": "tsc --noEmit",
     "sonar": "sonar-scanner-npm",
-    "typecheck": "tsc --noEmit",
-    "check:architecture": "node scripts/check-architecture.mjs"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",
@@ -56,7 +55,6 @@
     "write-excel-file": "4.1.1"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.14",
     "@sonar/scan": "^5.1.0",
     "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",

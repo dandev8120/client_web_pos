@@ -1,113 +1,73 @@
-# Frontend architecture
+# React frontend structure
 
-The portal is organized by feature. React, Ant Design, OIDC, request paths, payloads, persisted storage keys and FunctionCodes remain the existing system contracts.
+The portal is organized around React features and reusable frontend code. API contracts, FunctionCodes, storage keys, OIDC/session behavior and the current UI remain stable when moving files.
 
 ## Where code belongs
 
 ```text
 src/
+  api/
+    apiClient.ts, httpClient.ts     shared transport, headers and errors
+    endpoints.ts                   named exports of the API groups
+    groups/                        routes and HTTP methods grouped by feature
   app/
-    App.tsx                         application composition
-    providers/                     OIDC, theme and preferences
-    bootstrap/                     authenticated session initialization
-    auth/                          loading and authentication guards
-    routes/                        lazy pages and route composition
-    errors/                        error page presentation
-    layouts/                       navigation and shell utilities
-    notifications/                 application lifecycle notifications
-    workers/                       update service worker
-  modules/<feature>/
-    domain/                        pure types, mapping and rules
-    application/                   use cases and the ports they require
-    infrastructure/
-      api/                         feature HTTP routes and wire contracts
-                                   API/cache/browser service implementations
-    presentation/                  pages, components and hooks
-  shared/
-    auth/                          session storage and OIDC configuration
-    authorization/                 stable FunctionCode constants
-    browser/                       shared clipboard behavior
-    contracts/                     pure contracts shared by independent entries
-    hooks/                         generic UI hooks
-    http/                          clients, headers and transport errors
-    i18n/locales/                  English and Vietnamese resources
-    lib/                           pure reusable utilities
-    notifications/                 shared toast integration
-    routing/                       safe return URLs and error route builders
-    security/                      existing DevTools/keyboard behavior
-    storage/                       storage key contracts
-    styles/                        existing common styles
-    ui/                            generic components, documents and SmartTable
-  vat-invoice-portal/               independent public entry and HTTP client
-  generated/                       generated version information
+    App.tsx                        the single application composition
+    providers/                     OIDC, theme, preferences and session bootstrap
+    routes/                        lazy pages and error views
+    guards/                        authentication and error boundaries
+  components/
+    common/                        reusable layout and small controls
+    tables/                        SmartTable, sizing and export helpers
+    forms/                         reusable form controls
+    dialogs/                       reusable dialogs
+    feedback/                      loading, skeletons, toast and lifecycle notices
+  features/<feature>/
+    pages/                         routed screens
+    components/                    feature UI
+    hooks/                         feature state/interaction hooks
+  services/                        named API orchestration, caches and browser services
+  seed/                            existing seed JSON files, named by feature
+  layouts/                         application shell/navigation
+  hooks/                           generic hooks
+  constants/                       FunctionCodes and storage keys
+  types/                           request/response DTOs, models and shared contracts
+  utils/                           named mapping, rules, browser, routing and auth helpers
+  workers/                         audit worker/client and update service worker
+  i18n/                            shared language resources
+  vat-invoice-portal/
+    pages/                         independent public VAT screen
+    components/                    independent public feedback
+    main.tsx                       public entry
+  index.css                        current styles and Tailwind source detection
+  main.tsx                         admin entry
 ```
 
-Create a layer only when it has a responsibility. Do not add empty folders, generic repositories, service wrappers with no behavior, dependency injection containers or barrel files for every directory.
+Create only folders that contain actual code. A feature owns its UI pages, components and hooks; a feature does not need every subfolder. App-config is the `system` feature. Services, seed JSON, DTOs/models and helpers live directly in src/services, src/seed, src/types and src/utils. Do not repeat services/data/types/utils inside features or add utility subfolders without a concrete need. Use descriptive filenames to keep this shallow structure searchable. The public VAT entry uses the independently imported vatInvoicePortalApi.ts and vatInvoicePortalService.ts; it does not share the admin transport. Keep one `app/App.tsx`; do not add a second wrapper at src/App.tsx. Add contexts only when the app owns a real React context. There are no backend-style domain/infrastructure/presentation/application folders and no custom architecture-check script.
 
-Existing integration services intentionally live in `infrastructure`: they perform HTTP, storage, cache or browser work. Pure business functions and new use cases must not acquire those dependencies. For example, `modules/orders/application/refreshReceiptRow.ts` accepts a small `ReceiptRefreshGateway`; `OrderService` supplies the API implementation and performs its existing permission check.
+## Imports, names and reuse
 
-## Dependency direction
+Use `@/` for imports between directories and relative imports within the same directory or feature. Pages end in `Page.tsx`, components use PascalCase and hooks start with `use`. Prefer business names such as OrderSummaryRow over DataType. Request/response DTOs, model types and shared contracts live in src/types; mapping functions and runtime helpers live in src/utils. TypeScript interfaces/type aliases describe data and are not runtime classes. Keep existing runtime mappers and validation behavior when moving their files.
 
-- `app` composes the application and may import feature modules and shared code.
-- `shared` must not import `app` or a feature module.
-- Feature `domain` and `application` code must not import presentation, infrastructure, React, Ant Design or Axios.
-- Feature infrastructure must not import presentation or application composition.
-- Presentation calls an integration service or a use case. It must not call files in `infrastructure/api` directly.
-- Domain/application code must not import browser, auth, security or HTTP infrastructure from shared. Presentation must not call the shared HTTP clients directly. The Node host must not import browser application code.
-- Static import cycles are rejected, including cycles through type imports.
-- Public VAT may import its own code and pure shared contracts/utilities/styles. It must not import admin modules, authenticated clients, the audit queue or application providers.
+The normal flow is page/component → src/services/<namedService> → api/endpoints → API group → ApiClient/httpClient. Groups own request routes, payloads and wire responses. endpoints.ts exports the groups; it contains no copied implementation. Keep repeated route bases as private constants in their group. Components must not create a separate transport/token flow.
 
-Use `@/` for imports from another feature or shared code. It points to `src/`. Use relative imports inside a feature. Server ESM imports use emitted `.js` extensions; do not use the browser alias in Node host files. Worker `new URL(..., import.meta.url)` paths remain relative.
+Share functions and typed contracts by composition. Put meaningful repeated constants with their owner instead of creating a global constants dump. Reuse WILDCARD_GRANT for full function rights; route and data-scope wildcards have their own meaning. Preserve DTO fields, API paths and persisted values.
 
-## Naming and ownership
+Reuse utils/clipboard.ts and utils/fileDownload.ts. Keep exported bytes, MIME type, filename and URL-release delay. Image/PDF preview URLs keep their preview lifecycle. SmartTable owns generic table behavior; each page owns its business actions and API payloads. Preserve CSV escaping/formula protection.
 
-- Pages use `PascalCasePage.tsx`; reusable React components use PascalCase.
-- Hooks start with `use` and belong beside the feature they coordinate.
-- Pure types, contracts, mapping and rules use descriptive camelCase filenames.
-- Prefer a business name such as `OrderSummaryRow` over `DataType`.
-- An API adapter owns its route, request and wire response type. It uses the shared `ApiClient` and headers; it does not create another Axios instance or read a token to put in a URL.
-- Repeated API base paths are private named constants in their adapter. Reuse `WILDCARD_GRANT` for full function permission; router catch-all patterns and data-scope wildcard values have separate meanings.
-- Reuse functions and typed contracts by composition. Do not add class inheritance or a global constants file solely to move literals elsewhere. Extract values that represent a repeated contract or meaningful policy; keep their owner and unit clear.
-- Generic search results use `shared/contracts/pagination.ts`. Query encoding uses `shared/http/queryParams.ts`, preserving repeated array keys and existing null handling.
-- File downloads use `shared/browser/fileDownload.ts`; retain each feature's file bytes, MIME type, filename and URL-release delay. Image/PDF preview URL ownership stays with the preview lifecycle. SmartTable retains its CSV escaping and formula protection before downloading.
-- Keep DTO/wire field names, FunctionCode values and persisted keys unchanged when reorganizing files.
-- Keep pagination, filters, selection and single-row refresh behavior with their feature. SmartTable owns generic table behavior, not business API actions.
-- Shared VAT contracts and mapping contain no React, auth, cache or HTTP imports. Public VAT keeps its separate bootstrap and transport.
+## HTML and production output
 
-## Host and build
+Root index.html and vat.html are the only maintained templates. Vite transforms them, injects metadata.json values and writes HTML plus hashed JS/CSS into public. static contains source assets; public is generated output excluded from Git. There is no views folder or post-build HTML relocation step. Source templates and compiled deploy output have different roles; edit only the templates.
 
-`app.ts` remains the common Express factory/default export required by local hosting and deployment. Its helpers are separated into `server/config`, `server/middleware`, `server/proxy` and `server/printing`. `server.ts` starts the local server and attaches development Vite.
+app.ts remains the common Express factory/export. It serves generated public/index.html for admin/OIDC routes and public/vat.html for public VAT. server.ts starts local HTTP/HTTPS and development Vite. Node ESM imports use emitted .js extensions. Docker copies public and the generated build/server.cjs host. Keep /service-worker.js stable and retain the existing cache/security/proxy behavior.
 
-There are still two browser entries: `index.html` and `vat.html`. Vite owns bundling and service worker generation. Keep `/service-worker.js`, private HTML views, protected image requests, the existing CSP/proxy flow and the production guard settings. Do not introduce a per-platform runtime config generator or another custom build packager.
+Only .env.development and .env.production are maintained. Local work is development. The Node host loads the matching file with deployment variables taking precedence. Public VAT keeps its own bootstrap/client and does not import admin authentication, audit queues or API groups.
 
-The root HTML files are the only maintained templates. `index.html` boots the admin app; `vat.html` boots the independent public VAT app. The HTML plugin injects `metadata.json` values at dev/build time. `views/index.html` and `views/vat.html` are generated production output with hashed asset references, excluded from Git and regenerated by the build; do not edit them as a second source. Express serves these private views while `public` contains browser assets.
+Tailwind paths are relative to src/index.css: source("./") scans src, and explicit sources ../index.html and ../vat.html point to root templates. After any move, verify those paths, generated utility selectors and computed browser styles at desktop/mobile in light/dark. Keep the existing styling rules.
 
-Only `.env.development` and `.env.production` are maintained. Local work uses development. The Node host loads the matching file, preserving deployment environment variable precedence; it does not load `.env.local` or other fallback files. Vite uses its standard mode-based loading with those two files. Production does not inherit development's self-signed local API setting.
+## Verification and cleanup
 
-Tailwind source paths are relative to `src/shared/styles/global.css`: `source("../../")` scans all `src`, and explicit HTML sources point three levels up to the root templates. When relocating CSS, update these paths and check emitted utility selectors and browser computed styles. An unchanged stylesheet body does not prove that generated CSS is unchanged.
+pnpm lint / pnpm typecheck run strict TypeScript and unused checks. Build with pnpm build when changing imports, workers, CSS or hosting. Run Sonar when requested; it complements compiler and behavior checks. Existing generated/sample data and Coming Soon exclusions remain in the Sonar configuration.
 
-## Errors, permissions and data
+Refactors need meaningful before/after checks of imports/worker paths, runtime/JSX/type behavior, API methods/URLs/payloads/query/response mapping, permissions/cache, 401/403/500 recovery, returnUrl and public VAT isolation as applicable. A successful build alone does not prove UI parity. Validate generated HTML metadata/assets and the real computed styles as well.
 
-Permission data is authoritative only after it is loaded from the server for the current session. Browser storage must not grant access. Preserve login/logout account-switch invalidation and request-generation checks.
-
-Confirmed denial is 403; authentication failure is 401. Failed authorization bootstrap caused by an unavailable server, invalid response or other server error displays the 500 error page. Error views bypass business permission checks and keep a safe internal `returnUrl`.
-
-Validate a wire response at the adapter boundary before mapping it. Do not let an invalid successful response become a raw `TypeError` in presentation. Keep protocol failures and empty successful results distinct. Do not silently change the existing envelope convention across unrelated services.
-
-## Checks and handoff
-
-```shell
-pnpm run typecheck
-pnpm run check:architecture
-pnpm run lint
-pnpm run build
-pnpm run sonar
-```
-
-`lint` runs strict TypeScript, unused declaration/parameter checks and the import-boundary check. It is not an ESLint run. The architecture check uses Babel to read imports; it writes no build output and does not execute application code.
-
-Run Sonar when requested or at an agreed review milestone. Generated files, seed data and the existing Coming Soon pages remain excluded from that scan. Do not remove CSS overrides, introduce parallel queue operations or replace compatibility fallbacks just to clear a warning. Record justified exceptions and verify the behavior affected by a proposed change.
-
-Refactors require checks of the contracts they touch: session/permissions and 401/403/500 recovery, cache ownership, row refresh payload/key, public VAT isolation, language resources and the host routes. Test scripts, probes and isolated browser/build fixtures must be deleted after verification. Preserve the exact changed originals until the user confirms TEST OK.
-
-The original-to-current source mapping for the November 28 standardization is kept with the pending originals in `.codex/backups/pending/fe-clean-architecture-20261128/restore-map.json` at the parent workspace, rather than duplicating source in the repository.
+Delete temporary scripts, probes and browser fixtures after verification. Preserve changed originals and their source mapping in the parent workspace .codex/backups/pending until the user confirms TEST OK. Do not create permanent test/architecture scripts unless requested.

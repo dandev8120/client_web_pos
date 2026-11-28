@@ -5,7 +5,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { defineConfig, loadEnv } from 'vite';
 
-export default defineConfig(({ mode, command }) => {
+export default defineConfig(({ mode }) => {
   const envDir = import.meta.dirname;
   const env = loadEnv(mode, envDir, '');
   const hmrEnabled = env.VITE_DEV_HMR_ENABLED === 'true';
@@ -30,17 +30,6 @@ export default defineConfig(({ mode, command }) => {
           .replaceAll("%META_ICON_TYPE%", metadata.logoUrl ? 'image/x-icon' : 'image/svg+xml')
           .replaceAll("%META_ICON_HREF%", metadata.logoUrl || '/favicon.svg');
       },
-      closeBundle: {
-        order: 'post' as const,
-        sequential: true,
-        handler(error?: Error) {
-          if (error || command !== 'build') return;
-          fs.mkdirSync(path.join(envDir, 'views'), { recursive: true });
-          for (const file of ['index.html', 'vat.html']) {
-            fs.renameSync(path.join(envDir, 'public', file), path.join(envDir, 'views', file));
-          }
-        },
-      },
     };
   };
 
@@ -52,7 +41,7 @@ export default defineConfig(({ mode, command }) => {
       apply: 'build',
       enforce: 'post',
       async renderChunk(code, chunk) {
-        if (mode !== 'production' || !chunk.moduleIds.some(id => /\/src\/(?:shared\/security\/keyboard|modules\/audit\/infrastructure\/auditLogger)\.ts$/.test(id.replaceAll('\\', '/')))) return null;
+        if (mode !== 'production' || !chunk.moduleIds.some(id => /\/src\/(?:utils\/keyboard|services\/auditLogger)\.ts$/.test(id.replaceAll('\\', '/')))) return null;
         const { default: obfuscator } = await import('javascript-obfuscator');
         return {
           code: obfuscator.obfuscate(code, {
@@ -74,12 +63,12 @@ export default defineConfig(({ mode, command }) => {
       },
     }, VitePWA({
       strategies: 'injectManifest',
-      srcDir: 'src/app/workers',
+      srcDir: 'src/workers',
       // Giữ URL đăng ký cũ để các tab đang mở tiếp tục nhận bản cập nhật.
       filename: 'service-worker.js',
       integration: {
         beforeBuildServiceWorker(options) {
-          options.swSrc = path.resolve(import.meta.dirname, 'src/app/workers/app-update.worker.ts');
+          options.swSrc = path.resolve(import.meta.dirname, 'src/workers/app-update.worker.ts');
         },
         configureCustomSWViteBuild(config) {
           const build = config.build;

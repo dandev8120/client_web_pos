@@ -1,4 +1,4 @@
-import { trimTrailingSlashes } from './src/shared/lib/text.js';
+import { trimTrailingSlashes } from "./src/utils/text.js";
 import { requirePrinterAuthorization } from './server/printerAuthorization.js';
 import express from 'express';
 import compression from 'compression';
@@ -196,9 +196,10 @@ export function createWebApp(serveAssets = appEnv === "production") {
 
   if (serveAssets) {
     const publicPath = path.join(process.cwd(), "public");
-    const portalHtml = readFileSync(path.join(process.cwd(), "views", "index.html"), "utf-8");
-    const vatHtml = readFileSync(path.join(process.cwd(), "views", "vat.html"), "utf-8");
+    const portalHtml = readFileSync(path.join(publicPath, "index.html"), "utf-8");
+    const vatHtml = readFileSync(path.join(publicPath, "vat.html"), "utf-8");
     app.use(express.static(publicPath, {
+      index: false,
       setHeaders(res, filePath) {
         if (filePath.endsWith('.html') || /(?:service-worker|sw)\.js$/.test(filePath)) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -207,7 +208,7 @@ export function createWebApp(serveAssets = appEnv === "production") {
         }
       },
     }));
-    // /vat và /vat.html → entry VAT riêng trong views/vat.html,
+    // /vat và /vat.html → entry VAT riêng trong public/vat.html,
     // mọi route còn lại mới fallback về index.html (admin).
     app.get(["/vat", "/vat/", "/vat.html"], (_req, res) => {
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");

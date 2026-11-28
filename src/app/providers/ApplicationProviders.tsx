@@ -1,20 +1,20 @@
-import { resetSessionCaches, TOKEN_STORAGE_KEY } from '@/shared/auth/authStorage';
+import { resetSessionCaches, TOKEN_STORAGE_KEY } from "@/utils/authStorage";
 import { useCallback, useEffect, useState } from 'react';
 import { ConfigProvider, theme, App as AntdApp } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import enUS from 'antd/locale/en_US';
 import { AuthProvider } from 'react-oidc-context';
-import { oidcConfig } from '@/shared/auth/oidcConfig';
-import i18n from '@/shared/i18n/index';
-import { GooeyToaster, goeyToasterConfig, message } from '@/shared/notifications/toastMessage';
-import { AppUpdateNotifier } from '../notifications/AppUpdateNotifier';
-import { NetworkStatusNotifier } from '../notifications/NetworkStatusNotifier';
-import { accessControlService } from '@/modules/access-control/infrastructure/accessControlService';
-import { appConfigService } from '@/modules/app-config/infrastructure/appConfigService';
-import type { AppPreferencesDto } from '@/modules/app-config/domain/appConfigContracts';
-import { AuthenticatedApplication } from '../bootstrap/AuthenticatedApplication';
-import { AppErrorBoundary } from '../errors/AppErrorBoundary';
-import { normalizeReturnPath, AUTH_RETURN_URL_KEY, REDIRECT_LOCK_KEY } from '@/shared/auth/session';
+import { oidcConfig } from "@/utils/oidcConfig";
+import i18n from "@/i18n/index";
+import { GooeyToaster, goeyToasterConfig, message } from "@/components/feedback/toastMessage";
+import { AppUpdateNotifier } from "@/components/feedback/AppUpdateNotifier";
+import { NetworkStatusNotifier } from "@/components/feedback/NetworkStatusNotifier";
+import { accessControlService } from "@/services/accessControlService";
+import { appConfigService } from "@/services/appConfigService";
+import type { AppPreferencesDto } from "@/types/appConfigContracts";
+import { AuthenticatedApplication } from "@/app/providers/AuthenticatedApplication";
+import { AppErrorBoundary } from "@/app/guards/AppErrorBoundary";
+import { normalizeReturnPath, AUTH_RETURN_URL_KEY, REDIRECT_LOCK_KEY } from "@/utils/session";
 
 export function ApplicationProviders() {
   const [language, setLanguage] = useState<'vi' | 'en'>('vi');

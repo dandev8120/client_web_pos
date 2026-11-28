@@ -1,4 +1,4 @@
-import { trimTrailingSlashes } from '../../src/shared/lib/text.js';
+import { trimTrailingSlashes } from '../../src/utils/text.js';
 import express from 'express';
 import http from 'node:http';
 import https from 'node:https';

@@ -33,7 +33,6 @@ RUN pnpm install --prod --frozen-lockfile
 
 # Copy built dist files from builder
 COPY --from=builder /app/public ./public
-COPY --from=builder /app/views ./views
 COPY --from=builder /app/build ./build
 
 # Expose container port

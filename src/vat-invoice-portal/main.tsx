@@ -6,10 +6,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { ConfigProvider, App as AntdApp } from 'antd';
-import VatInvoicePortalPage from './VatInvoicePortalPage';
-import { GooeyToaster, goeyToasterConfig } from './toast';
+import VatInvoicePortalPage from "./pages/VatInvoicePortalPage";
+import { GooeyToaster, goeyToasterConfig } from "./components/toast";
 import 'goey-toast/styles.css';
-import '@/shared/styles/global.css';
+import "@/index.css";
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
