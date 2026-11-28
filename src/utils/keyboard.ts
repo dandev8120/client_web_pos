@@ -33,6 +33,11 @@ export function installDevToolsDetection(onChange: (open: boolean) => void): () 
       disableDevtool({
         clearLog: true,
         disableMenu: false,
+        disableSelect: false,
+        disableInputSelect: false,
+        disableCopy: false,
+        disableCut: false,
+        disablePaste: false,
         disableIframeParents: false,
         interval: 1000,
         detectors: [disableDevtool.DetectorType.DefineId, disableDevtool.DetectorType.DateToString, disableDevtool.DetectorType.FuncToString, disableDevtool.DetectorType.DebugLib],
@@ -86,8 +91,7 @@ export function installDevToolsShortcutGuard(
     }
   };
   const handleContextMenu = (event: MouseEvent) => {
-    if (isProduction) event.preventDefault();
-    onAttempt('ContextMenu', isProduction);
+    onAttempt('ContextMenu', false);
   };
   window.addEventListener('keydown', handleKeyDown, listenerOptions);
   document.addEventListener('contextmenu', handleContextMenu, listenerOptions);

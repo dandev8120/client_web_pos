@@ -866,10 +866,12 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {(!isMobile || inSidebar) && accessControlService.hasGrantedFunctionCode(LAYOUT_MESSAGE, userRoles) && (
           <Popover
+            classNames={{ root: isTablet ? 'mobile-inbox-popover' : undefined }}
+            arrow={!isTablet}
             content={messageContent}
             title={getFunctionTitleByCode(LAYOUT_MESSAGE, 'Tin nhắn', currentLang)}
             trigger="click"
-            placement={inSidebar ? 'topLeft' : 'bottomRight'}
+            placement={isTablet ? 'rightBottom' : 'bottomRight'}
           >
             <Badge count={messages.length} size="small" offset={[-2, 4]}>
               <Button
@@ -895,10 +897,12 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {accessControlService.hasGrantedFunctionCode(LAYOUT_NOTIFICATION, userRoles) && (
           <Popover
+            classNames={{ root: isTablet ? 'mobile-inbox-popover' : undefined }}
+            arrow={!isTablet}
             content={notificationContent}
             title={getFunctionTitleByCode(LAYOUT_NOTIFICATION, 'Thông báo', currentLang)}
             trigger="click"
-            placement={inSidebar ? 'topLeft' : 'bottomRight'}
+            placement={isTablet ? 'rightBottom' : 'bottomRight'}
           >
             <Badge count={unreadCount} dot={unreadCount > 0} color="red" offset={[-2, 4]}>
               <Button
@@ -922,7 +926,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </Popover>
         )}
 
-        {accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
+        {!inSidebar && accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
           <Dropdown
             menu={{
               items: userMenuItems,
@@ -1050,7 +1054,22 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {isDrawer && (
           <div style={{ borderTop: `1px solid ${token.colorBorderSecondary}`, padding: '16px 14px',
             paddingBottom: 'max(16px, env(safe-area-inset-bottom))', flexShrink: 0, background: token.colorBgContainer }}>
-            {renderUtilities(true)}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Dropdown menu={{ items: userMenuItems, onClick: handleUserMenuClick }} trigger={['click']} placement="topLeft"
+                disabled={!accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles)}>
+                <Button type="text" style={{ flex: 1, minWidth: 0, height: 'auto', padding: '4px 0', textAlign: 'left' }}>
+                  <span style={{ display: 'block', minWidth: 0, width: '100%' }}>
+                    <Typography.Text strong ellipsis style={{ display: 'block' }}>{displayUser.name}</Typography.Text>
+                    <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 11 }}>{displayUserMeta}</Typography.Text>
+                  </span>
+                </Button>
+              </Dropdown>
+              <Popover trigger="click" placement="topRight" arrow={false}
+                classNames={{ root: 'mobile-utility-popover' }}
+                content={<div style={{ maxWidth: 'calc(100vw - 48px)', width: 260 }}>{renderUtilities(true)}</div>}>
+                <Button type="text" icon={<SettingOutlined />} aria-label={t('layout_mobile_menu_settings')} />
+              </Popover>
+            </div>
           </div>
         )}
       </div>

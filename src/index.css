@@ -532,3 +532,20 @@
 .native-action { display: block; width: 100%; }
 .native-action-inline { display: inline; }
 }
+
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea, select,
+  .ant-select .ant-select-input,
+  .ant-select .ant-select-selection-search-input {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
+@media (max-width: 991px) {
+  .mobile-utility-popover, .mobile-inbox-popover {
+    left: auto !important;
+    right: 8px !important;
+    max-width: calc(100vw - 16px) !important;
+  }
+}

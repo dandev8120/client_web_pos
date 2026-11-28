@@ -108,7 +108,7 @@ const Home: React.FC = () => {
       if (!reducedMotion && elapsed < interval) { raf = requestAnimationFrame(loop); return; }
       const dt = Math.min(0.04, elapsed / 1000);
       lastTsRef.current = timestamp;
-      const smoothing = 1 - Math.exp(-dt * 3);
+      const smoothing = 1 - Math.exp(-dt * 7);
       gravity.x += (gravityRef.current.x - gravity.x) * smoothing;
       gravity.y += (gravityRef.current.y - gravity.y) * smoothing;
       for (const dot of dotsRef.current) {
@@ -116,7 +116,7 @@ const Home: React.FC = () => {
         if (!element) continue;
         let position = posRef.current.get(dot.id);
         if (!position) {
-          position = { x: dot.fx * width, y: dot.fy * height, vx: Math.cos(dot.px) * 10, vy: Math.sin(dot.py) * 10 };
+          position = { x: dot.fx * width, y: dot.fy * height, vx: Math.cos(dot.px) * 24, vy: Math.sin(dot.py) * 24 };
           posRef.current.set(dot.id, position);
         }
         if (!reducedMotion) {
@@ -127,8 +127,8 @@ const Home: React.FC = () => {
             kickRef.current.delete(dot.id);
           }
           const buoyancy = 0.7 + dot.size / 20;
-          let ax = Math.sin(timestamp * dot.sx * 0.35 + dot.px) * 4 + gravity.x * 18 * buoyancy;
-          let ay = Math.cos(timestamp * dot.sy * 0.35 + dot.py) * 4 + gravity.y * 18 * buoyancy;
+          let ax = Math.sin(timestamp * dot.sx * 0.35 + dot.px) * 10 + gravity.x * 70 * buoyancy;
+          let ay = Math.cos(timestamp * dot.sy * 0.35 + dot.py) * 10 + gravity.y * 70 * buoyancy;
           if (mouseActive) {
             const dx = mouse.x - position.x, dy = mouse.y - position.y;
             const distance = Math.hypot(dx, dy);
@@ -142,9 +142,9 @@ const Home: React.FC = () => {
           const insetX = Math.min(36, width / 4), insetY = Math.min(36, height / 4);
           ax += Math.max(0, insetX - position.x) * 1.2 - Math.max(0, position.x - width + insetX) * 1.2;
           ay += Math.max(0, insetY - position.y) * 1.2 - Math.max(0, position.y - height + insetY) * 1.2;
-          const damping = Math.exp(-dt * 0.45);
-          position.vx = Math.max(-180, Math.min(180, (position.vx + ax * dt) * damping));
-          position.vy = Math.max(-180, Math.min(180, (position.vy + ay * dt) * damping));
+          const damping = Math.exp(-dt * 0.65);
+          position.vx = Math.max(-260, Math.min(260, (position.vx + ax * dt) * damping));
+          position.vy = Math.max(-260, Math.min(260, (position.vy + ay * dt) * damping));
           position.x += position.vx * dt;
           position.y += position.vy * dt;
           if (position.x < margin || position.x > width - margin) position.vx *= -0.6;
@@ -192,8 +192,8 @@ const Home: React.FC = () => {
       if (event.beta === null || event.gamma === null || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
       baseline ??= { beta: event.beta, gamma: event.gamma };
       const angle = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
-      const x = clamp((event.gamma - baseline.gamma) / 40);
-      const y = clamp((event.beta - baseline.beta) / 40);
+      const x = clamp((event.gamma - baseline.gamma) / 25);
+      const y = clamp((event.beta - baseline.beta) / 25);
       gravityRef.current = { x: x * Math.cos(angle) + y * Math.sin(angle), y: y * Math.cos(angle) - x * Math.sin(angle) };
     };
     const onMotion = (event: DeviceMotionEvent) => {
@@ -207,10 +207,10 @@ const Home: React.FC = () => {
       if (!previous) return;
       const jerk = Math.hypot(next.x - previous.x, next.y - previous.y, next.z - previous.z);
       const now = performance.now();
-      if (jerk > 25 && now - lastShakeRef.current > 800) {
+      if (jerk > 12 && now - lastShakeRef.current > 500) {
         lastShakeRef.current = now;
         for (const dot of dotsRef.current) {
-          const angle = Math.random() * Math.PI * 2, speed = 70 + Math.random() * 100;
+          const angle = Math.random() * Math.PI * 2, speed = 140 + Math.random() * 100;
           kickRef.current.set(dot.id, { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed });
         }
       }
@@ -340,7 +340,7 @@ const Home: React.FC = () => {
         transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
       >
         <img src="/images/logo.png" alt="Logo" draggable={false} className="h-12 object-contain sm:h-16 md:h-20" />
-        <h1 className="m-0 min-w-0 text-2xl font-bold text-slate-800 sm:text-4xl md:text-5xl">
+        <h1 className="m-0 min-w-0 max-w-full whitespace-normal break-words text-2xl font-bold text-slate-800 sm:text-4xl md:text-5xl">
           Welcome <SplitText text={appName} />
         </h1>
       </motion.div>
