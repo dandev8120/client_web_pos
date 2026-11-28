@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Button, Result, Layout } from 'antd';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { accessControlService } from '../../services/accessControlService';
 
@@ -37,11 +37,25 @@ export function currentReturnUrl(): string {
 
 /** Đường dẫn trang lỗi kèm returnUrl (nằm trong layout để giữ sidebar). */
 export function errorPath(code: ErrorCode, returnUrl?: string): string {
-  const fallback = `/error/${code}`;
   const raw = (returnUrl ?? currentReturnUrl()).trim();
-  if (!isSafeReturnUrl(raw)) return fallback;
-  return `${fallback}?returnUrl=${encodeURIComponent(raw)}`;
+  let target = isSafeReturnUrl(raw) ? raw : '/';
+  if (/^\/error\/(401|403|404|500|503)(?:[?#]|$)/.test(raw)) {
+    const nested = new URL(raw, 'https://portal.invalid').searchParams.get('returnUrl') || '';
+    if (isSafeReturnUrl(nested)) target = nested;
+  }
+  return `/error/${code}?returnUrl=${encodeURIComponent(target)}`;
 }
+
+export const ErrorRouteGate: React.FC<{ bootstrapError?: ErrorCode; children: React.ReactNode }> = ({ bootstrapError, children }) => {
+  const location = useLocation();
+  const match = /^\/error\/(401|403|404|500|503)$/.exec(location.pathname);
+  const code = bootstrapError ?? (match ? Number(match[1]) as ErrorCode : undefined);
+  if (code) {
+    const target = errorPath(code, `${location.pathname}${location.search}${location.hash}`);
+    if (`${location.pathname}${location.search}${location.hash}` !== target) return <Navigate to={target} replace />;
+  }
+  return children;
+};
 
 /** Đọc returnUrl trên trang lỗi (đã kiểm tra, fallback '/'). */
 function useSafeReturnUrl(): string {

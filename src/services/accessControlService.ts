@@ -17,6 +17,7 @@ import { STORAGE_KEYS, STORAGE_KEY_PREFIXES } from '../constants/storageKeys';
 import { FUNCTION_STATUS, SYSTEM_ACCESS_CONTROL_ROLE_VIEW, SYSTEM_ACCESS_CONTROL_USER_VIEW, SYSTEM_ACCESS_CONTROL_ROLE_CREATE, SYSTEM_ACCESS_CONTROL_ROLE_EDIT, SYSTEM_ACCESS_CONTROL_ROLE_DELETE, SYSTEM_ACCESS_CONTROL_ROLE_OWNER_UPDATE, SYSTEM_ACCESS_CONTROL_ROLE_GRANTS_SAVE, SYSTEM_ACCESS_CONTROL_USER_GRANTS_SAVE, SYSTEM_ACCESS_CONTROL_FUNCTION_EDIT, SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE, SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER, SYSTEM_ACCESS_CONTROL_FUNCTION_CREATE, SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE, SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE_MANY, SYSTEM_ACCESS_CONTROL_FUNCTION_EXPORT, SYSTEM_ACCESS_CONTROL_FUNCTION_IMPORT, SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT } from '../constants/accessControl';
 
 import { accessControlEndpoints } from '../api/endpoints';
+import { ApiResponse, toApiResponseError } from '../api/response';
 import { cleanPayload } from '../utils/cleanPayload';
 import * as TreeUtils from './acl/aclTreeUtils';
 import * as Grants from './acl/aclGrants';
@@ -334,38 +335,40 @@ export class AccessControlService {
       this.verifiedPermissions = null;
       return { functionCodes: [], functionTree: [], source: 'cache' };
     }
-    const codes = await this.fetchMyPermissionCodes();
+    let codes: string[];
+    try {
+      codes = await this.fetchMyPermissionCodes();
+    } catch (error) {
+      if (generation !== this.authorizationGeneration || request !== this.permissionRequest || sessionKey !== this.permissionSessionKey())
+        return { functionCodes: [], functionTree: [], source: 'cache' };
+      this.verifiedPermissions = null;
+      this.writePermissionList([]);
+      throw error;
+    }
     if (generation !== this.authorizationGeneration || request !== this.permissionRequest || sessionKey !== this.permissionSessionKey())
       return { functionCodes: [], functionTree: [], source: 'cache' };
-    this.verifiedPermissions = codes === null ? null : { sessionKey, codes: Object.freeze([...codes]) };
-    this.writePermissionList(codes ?? []);
-    if (codes === null) {
-      console.warn('[accessControl] me/function-codes failed; permissions remain denied.');
-    }
-    return { functionCodes: [...(codes ?? [])], functionTree: this.getFunctionTree(), source: codes === null ? 'cache' : 'api' };
+    this.verifiedPermissions = { sessionKey, codes: Object.freeze([...codes]) };
+    this.writePermissionList(codes);
+    return { functionCodes: [...codes], functionTree: this.getFunctionTree(), source: 'api' };
   }
 
   /** Codes hiệu lực của chính mình: API gọn mới trước, legacy sau. */
-  private async fetchMyPermissionCodes(): Promise<string[] | null> {
-    try {
-      const response = await accessControlEndpoints.getMyFunctionCodes();
-      if (!isSuccessfulResponse(response)) return null;
-      const apiData: any = unwrapData(response);
-      const raw: unknown = Array.isArray(apiData)
-        ? apiData
-        : apiData?.functionCodes;
-      if (Array.isArray(raw)) {
-        return normalizeGrantCodes(raw);
-      }
-    } catch { /* fallback legacy */ }
-    try {
+  private async fetchMyPermissionCodes(): Promise<string[]> {
+    const response = await accessControlEndpoints.getMyFunctionCodes();
+    if (!isSuccessfulResponse(response) && (response.code === 404 || response.code === 405)) {
       const legacy = await accessControlEndpoints.getMeAuthorization();
+      if (!isSuccessfulResponse(legacy)) throw toApiResponseError(legacy);
       const legacyData: any = unwrapData(legacy);
-      if (isSuccessfulResponse(legacy) && Array.isArray(legacyData?.functionCodes)) {
+      if (Array.isArray(legacyData?.functionCodes)) {
         return normalizeGrantCodes(legacyData.functionCodes);
       }
-    } catch { /* Không cấp quyền khi cả hai endpoint đều lỗi. */ }
-    return null;
+    } else {
+      if (!isSuccessfulResponse(response)) throw toApiResponseError(response);
+      const apiData: any = unwrapData(response);
+      const raw: unknown = Array.isArray(apiData) ? apiData : apiData?.functionCodes;
+      if (Array.isArray(raw)) return normalizeGrantCodes(raw);
+    }
+    throw toApiResponseError(ApiResponse.error('Invalid authorization response.', 500));
   }
 
   /**
@@ -520,7 +523,7 @@ export class AccessControlService {
 
   /**
    * Tải cây chức năng MỚI từ BE (xóa memory cache trước để UI nhận reference mới).
-   * Lỗi → trả cache cũ. UI gọi sau mọi create/update/delete/toggle.
+   * Lỗi được chuyển cho caller, không coi cache cũ là kết quả tải thành công.
    */
   public async fetchFunctionTree(): Promise<FunctionNodeDto[]> {
     const generation = this.authorizationGeneration;
@@ -533,9 +536,8 @@ export class AccessControlService {
       this.saveFunctionTree(data);
       return TreeUtils.cloneTree(data);
     }
-    console.warn('[accessControl] getFunctionTree failed, using cache.',
-      { success: response.success, code: (response as any)?.code, message: response.message });
-    return TreeUtils.cloneTree(this.cachedFunctionTree || []);
+    if (!isSuccessfulResponse(response)) throw toApiResponseError(response);
+    throw toApiResponseError(ApiResponse.error('Invalid function tree response.', 500));
   }
 
   /**

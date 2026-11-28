@@ -9,7 +9,8 @@ import { UserManager } from 'oidc-client-ts';
 import { oidcConfig, extractOidcUser } from './services/oidcConfig';
 import i18n from './i18n';
 import { purgeOidcLoginState, claimBusyReload } from './services/oidcRecovery';
-import { Error401, Error403, Error404, Error500, Error503, Maintenance, Upgrading, ComingSoon, errorPath } from './pages/error/ErrorPages';
+import { Error401, Error403, Error404, Error500, Error503, ErrorRouteGate, Maintenance, Upgrading, ComingSoon, errorPath } from './pages/error/ErrorPages';
+import { ApiResponseError } from './api/response';
 import type { ErrorCode, ForbiddenRecovery } from './pages/error/ErrorPages';
 import DashboardLayout from './layouts/DashboardLayout';
 import { initAuditLogger } from './utils/auditLogger';
@@ -240,6 +241,7 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
   // sid không gate lại (key giữ nguyên), phiên/tài khoản mới thì gate lại.
   const authzKey = user ? `${sessionKey}||${(user.roles || []).join(',')}` : null;
   const [authzReadyFor, setAuthzReadyFor] = useState<string | null>(null);
+  const [authzFailure, setAuthzFailure] = useState<{ identityKey: string; code: ErrorCode }>();
   const [forbiddenRecovery, setForbiddenRecovery] = useState<ForbiddenRecovery>();
 
   useEffect(() => {
@@ -310,6 +312,7 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
       accessControlService.ensureFunctionTreeLoaded(),
     ]) : undefined).then(() => {
       if (!active) return;
+      setAuthzFailure(undefined);
       setForbiddenRecovery({ identityKey: key, attemptedUrls: new Set() });
       setAuthzReadyFor(key);
       window.dispatchEvent(new Event('access-control-update'));
@@ -327,6 +330,8 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
     }).catch((err) => {
       if (!active) return;
       console.warn('Cannot sync authorization function codes', err);
+      const code = err instanceof ApiResponseError && (err.code === 401 || err.code === 403) ? err.code : 500;
+      setAuthzFailure({ identityKey: key, code });
       setAuthzReadyFor(key);
     });
     return () => { active = false; };
@@ -422,7 +427,8 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
             path="/"
             element={
               <RequireAuthenticatedLayout user={user}>
-                <DashboardLayout
+                <ErrorRouteGate bootstrapError={authzFailure?.identityKey === authzKey ? authzFailure.code : undefined}>
+                  <DashboardLayout
                     user={user!}
                     onLogout={handleLogout}
                     themeMode={themeMode}
@@ -431,6 +437,7 @@ function AppContent({ themeMode, setThemeMode, layout, setLayout, setLanguage, a
                     setLayout={setLayout}
                     setLanguage={setLanguage}
                   />
+                </ErrorRouteGate>
               </RequireAuthenticatedLayout>
             }
           >

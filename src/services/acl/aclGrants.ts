@@ -70,7 +70,7 @@ export function resolveRouteAccess(
       const nodeDisabled = ancestorDisabled || node.status !== FUNCTION_STATUS.ACTIVE;
       if (node.url) {
         const score = urlMatchScore(node.url, cleanPath);
-        if (score > bestScore) {
+        if (score > 0 && score > bestScore) {
           bestScore = score;
           holder.best = { node, ancestorDisabled };
         }

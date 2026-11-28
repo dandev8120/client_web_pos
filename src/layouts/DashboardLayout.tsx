@@ -395,6 +395,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
    *   allowed    -> granted (or the URL is not ACL-managed).
    */
   const routeAccess = useMemo(() => {
+    if (/^\/error\/(401|403|404|500|503)$/.test(location.pathname)) return 'allowed';
     if (location.pathname === '/library' || location.pathname.startsWith('/library/')
       || location.pathname === '/system/forms' || location.pathname === '/system/icons') {
       return import.meta.env.DEV ? 'allowed' : 'notFound';
