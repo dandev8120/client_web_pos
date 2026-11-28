@@ -1,3 +1,4 @@
+import { useMobileInputViewport } from '../hooks/useMobileInputViewport';
 import {
 AppstoreOutlined,
 BellOutlined,
@@ -249,6 +250,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const isTablet = windowWidth < 992;
   const navigate = useNavigate();
   const location = useLocation();
+  useMobileInputViewport(location.pathname);
   const { token } = theme.useToken();
   const { t, i18n } = useTranslation();
 
@@ -770,162 +772,48 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     />
   );
 
-  const renderUtilities = (inSidebar = false) => (
-      <Space
-        size="middle"
-        wrap={inSidebar}
-        style={{
-          marginLeft: inSidebar ? 0 : 12,
-          width: inSidebar ? '100%' : undefined,
-          display: 'flex',
-          alignItems: 'center'
-        }}
-        align="center"
-      >
-        {(!isMobile || inSidebar) && accessControlService.hasGrantedFunctionCode(LAYOUT_THEME, userRoles) && (
-          <Dropdown
-            menu={{
-              items: themeMenuItems
-            }}
-            placement={inSidebar ? 'topLeft' : 'bottomRight'}
-            trigger={['click']}
-          >
-            <Tooltip trigger={['hover', 'focus']} title={getFunctionTitleByCode(LAYOUT_THEME, t(appearanceLabelKey(themeMode)), currentLang)}>
-              <Button
-                type="text"
-                icon={<AppearanceIcon mode={themeMode} />}
-                style={{
-                  color: isDark ? '#faad14' : 'inherit',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  height: 32,
-                  width: 32
-                }}
-              />
-            </Tooltip>
-          </Dropdown>
-        )}
-
-        {(!isMobile || inSidebar) && accessControlService.hasGrantedFunctionCode(LAYOUT_SETTING, userRoles) && (
-          <Tooltip trigger={['hover', 'focus']} title={getFunctionTitleByCode(LAYOUT_SETTING, 'Cài đặt cá nhân', currentLang)}>
-            <Button
-              type="text"
-              icon={<SettingOutlined />}
-              onClick={() => { setSettingsVisible(true); if (inSidebar) setMobileMenuVisible(false); }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                height: 32,
-                width: 32
-              }}
-            />
-          </Tooltip>
-        )}
-
-        <Dropdown
-          menu={{
-            items: langMenuItems
-          }}
-          placement={inSidebar ? 'topLeft' : 'bottomRight'}
-          trigger={['click']}
-        >
-          <Button
-            type="text"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: isMobile ? '0 4px' : '4px 12px',
-              height: 32
-            }}
-          >
-            <img
-              src={flagImages[currentLang]}
-              alt={currentLang}
-              style={{
-                width: 18,
-                height: 'auto',
-                borderRadius: 2
-              }}
-            />
-            {(!isMobile || inSidebar) && (
-              <span
-                style={{
-                  fontSize: 13,
-                  fontWeight: 500,
-                  lineHeight: 1
-                }}
-              >
-                {currentLang === 'vi' ? 'Tiếng Việt' : 'English'}
-              </span>
-            )}
+  const renderUtilities = (inSidebar = false) => {
+    const rowStyle: React.CSSProperties = inSidebar
+      ? { width: '100%', height: 36, justifyContent: 'flex-start', gap: 10 }
+      : { height: 32 };
+    const label = (code: string, fallback: string) => getFunctionTitleByCode(code, fallback, currentLang);
+    return <Space orientation={inSidebar ? 'vertical' : 'horizontal'} size={inSidebar ? 4 : 'middle'}
+      className={inSidebar ? 'mobile-sidebar-utilities' : undefined}
+      style={{ marginLeft: inSidebar ? 0 : 12, width: inSidebar ? '100%' : undefined }} align={inSidebar ? 'start' : 'center'}>
+      {accessControlService.hasGrantedFunctionCode(LAYOUT_THEME, userRoles) &&
+        <Dropdown menu={{ items: themeMenuItems }} placement={inSidebar ? 'topLeft' : 'bottomRight'} trigger={['click']}>
+          <Button type="text" style={rowStyle} icon={<AppearanceIcon mode={themeMode} />} aria-label={t(appearanceLabelKey(themeMode))}>
+            {inSidebar && t(appearanceLabelKey(themeMode))}
           </Button>
-        </Dropdown>
-
-        {(!isMobile || inSidebar) && accessControlService.hasGrantedFunctionCode(LAYOUT_MESSAGE, userRoles) && (
-          <Popover
-            classNames={{ root: isTablet ? 'mobile-inbox-popover' : undefined }}
-            arrow={!isTablet}
-            content={messageContent}
-            title={getFunctionTitleByCode(LAYOUT_MESSAGE, 'Tin nhắn', currentLang)}
-            trigger="click"
-            placement={isTablet ? 'rightBottom' : 'bottomRight'}
-          >
-            <Badge count={messages.length} size="small" offset={[-2, 4]}>
-              <Button
-                type="text"
-                icon={
-                  <MessageOutlined
-                    style={{
-                      fontSize: 18
-                    }}
-                  />
-                }
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  height: 32,
-                  width: 32
-                }}
-              />
-            </Badge>
-          </Popover>
-        )}
-
-        {accessControlService.hasGrantedFunctionCode(LAYOUT_NOTIFICATION, userRoles) && (
-          <Popover
-            classNames={{ root: isTablet ? 'mobile-inbox-popover' : undefined }}
-            arrow={!isTablet}
-            content={notificationContent}
-            title={getFunctionTitleByCode(LAYOUT_NOTIFICATION, 'Thông báo', currentLang)}
-            trigger="click"
-            placement={isTablet ? 'rightBottom' : 'bottomRight'}
-          >
-            <Badge count={unreadCount} dot={unreadCount > 0} color="red" offset={[-2, 4]}>
-              <Button
-                type="text"
-                icon={
-                  <BellOutlined
-                    style={{
-                      fontSize: 18
-                    }}
-                  />
-                }
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  height: 32,
-                  width: 32
-                }}
-              />
-            </Badge>
-          </Popover>
-        )}
-
+        </Dropdown>}
+      {accessControlService.hasGrantedFunctionCode(LAYOUT_SETTING, userRoles) &&
+        <Button type="text" style={rowStyle} icon={<SettingOutlined />} aria-label={label(LAYOUT_SETTING, 'Cài đặt cá nhân')}
+          onClick={() => { setSettingsVisible(true); if (inSidebar) setMobileMenuVisible(false); }}>
+          {inSidebar && label(LAYOUT_SETTING, 'Cài đặt cá nhân')}
+        </Button>}
+      <Dropdown menu={{ items: langMenuItems }} placement={inSidebar ? 'topLeft' : 'bottomRight'} trigger={['click']}>
+        <Button type="text" style={rowStyle} icon={<img src={flagImages[currentLang]} alt={currentLang} style={{ width: 18 }} />}>
+          {currentLang === 'vi' ? 'Tiếng Việt' : 'English'}
+        </Button>
+      </Dropdown>
+      {accessControlService.hasGrantedFunctionCode(LAYOUT_MESSAGE, userRoles) &&
+        <Popover content={messageContent} title={label(LAYOUT_MESSAGE, 'Tin nhắn')} trigger="click" arrow={!isTablet}
+          classNames={{ root: isTablet ? 'mobile-inbox-popover' : undefined }} placement={isTablet ? 'rightBottom' : 'bottomRight'}>
+          <Badge count={messages.length} size="small">
+            <Button type="text" style={rowStyle} icon={<MessageOutlined />} aria-label={label(LAYOUT_MESSAGE, 'Tin nhắn')}>
+              {inSidebar && label(LAYOUT_MESSAGE, 'Tin nhắn')}
+            </Button>
+          </Badge>
+        </Popover>}
+      {accessControlService.hasGrantedFunctionCode(LAYOUT_NOTIFICATION, userRoles) &&
+        <Popover content={notificationContent} title={label(LAYOUT_NOTIFICATION, 'Thông báo')} trigger="click" arrow={!isTablet}
+          classNames={{ root: isTablet ? 'mobile-inbox-popover' : undefined }} placement={isTablet ? 'rightBottom' : 'bottomRight'}>
+          <Badge count={unreadCount} dot={unreadCount > 0}>
+            <Button type="text" style={rowStyle} icon={<BellOutlined />} aria-label={label(LAYOUT_NOTIFICATION, 'Thông báo')}>
+              {inSidebar && label(LAYOUT_NOTIFICATION, 'Thông báo')}
+            </Button>
+          </Badge>
+        </Popover>}
         {!inSidebar && accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
           <Dropdown
             menu={{
@@ -999,8 +887,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             />
           </Tooltip>
         )}
-      </Space>
-  );
+    </Space>;
+  };
 
   const getSidebarContent = (isDrawer: boolean = false) => {
     const isCollapsed = isDrawer ? false : collapsed;
@@ -1054,22 +942,19 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {isDrawer && (
           <div style={{ borderTop: `1px solid ${token.colorBorderSecondary}`, padding: '16px 14px',
             paddingBottom: 'max(16px, env(safe-area-inset-bottom))', flexShrink: 0, background: token.colorBgContainer }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Dropdown menu={{ items: userMenuItems, onClick: handleUserMenuClick }} trigger={['click']} placement="topLeft"
-                disabled={!accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles)}>
-                <Button type="text" style={{ flex: 1, minWidth: 0, height: 'auto', padding: '4px 0', textAlign: 'left' }}>
-                  <span style={{ display: 'block', minWidth: 0, width: '100%' }}>
-                    <Typography.Text strong ellipsis style={{ display: 'block' }}>{displayUser.name}</Typography.Text>
-                    <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 11 }}>{displayUserMeta}</Typography.Text>
-                  </span>
-                </Button>
-              </Dropdown>
-              <Popover trigger="click" placement="topRight" arrow={false}
-                classNames={{ root: 'mobile-utility-popover' }}
-                content={<div style={{ maxWidth: 'calc(100vw - 48px)', width: 260 }}>{renderUtilities(true)}</div>}>
-                <Button type="text" icon={<SettingOutlined />} aria-label={t('layout_mobile_menu_settings')} />
-              </Popover>
+            <div style={{ maxHeight: 'min(48dvh, 360px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
+              {renderUtilities(true)}
             </div>
+            <Dropdown menu={{ items: userMenuItems, onClick: handleUserMenuClick }} trigger={['click']} placement="topLeft"
+              disabled={!accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles)}>
+              <Button type="text" style={{ width: '100%', height: 'auto', padding: '12px 0 0', justifyContent: 'flex-start', textAlign: 'left' }}>
+                <Avatar src={user.picture || user.avatarUrl} icon={<UserOutlined />} style={{ flexShrink: 0 }} />
+                <span style={{ display: 'block', minWidth: 0 }}>
+                  <Typography.Text strong ellipsis style={{ display: 'block' }}>{displayUser.name}</Typography.Text>
+                  <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 11 }}>{displayUserMeta}</Typography.Text>
+                </span>
+              </Button>
+            </Dropdown>
           </div>
         )}
       </div>

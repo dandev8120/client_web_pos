@@ -267,6 +267,8 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
               className="floating-label-wrap"
             >
               <DatePicker.RangePicker
+                previewValue={false}
+                inputReadOnly={window.matchMedia('(pointer: coarse)').matches}
                 className="w-full"
                 format="DD/MM/YYYY"
                 placeholder={[t('ofb_from'), t('ofb_to')]}

@@ -549,3 +549,34 @@
     max-width: calc(100vw - 16px) !important;
   }
 }
+
+.mobile-sidebar-utilities > .ant-space-item,
+.mobile-sidebar-utilities .ant-badge { width: 100%; }
+@media (max-width: 991px), (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select {
+    font-size: max(16px, 1em) !important;
+  }
+  .ant-select-multiple input.ant-select-input:not([readonly]),
+  .ant-select-multiple .ant-select-selection-search-input:not([readonly]) {
+    min-width: 96px;
+    width: 100%;
+    max-width: 100%;
+    min-height: 28px;
+    -webkit-user-select: text;
+    user-select: text;
+    touch-action: manipulation;
+  }
+  .ant-picker-presets li {
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    touch-action: manipulation;
+  }
+}
+
+@media (max-width: 991px), (pointer: coarse) {
+  .ant-select-multiple .ant-select-content-item-suffix {
+    flex: 1;
+    min-width: 96px;
+  }
+}
