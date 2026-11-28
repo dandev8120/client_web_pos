@@ -13,7 +13,6 @@ obj/
 .browser-*
 .dev-*
 .env*
-!.env.local
 !.env.development
 !.env.production
 

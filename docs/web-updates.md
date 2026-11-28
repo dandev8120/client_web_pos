@@ -4,7 +4,7 @@ Dùng `vite-plugin-pwa`, `workbox-window` và `useRegisterSW` từ `virtual:pwa-
 
 ## Luồng hiện tại
 
-1. Vite build `service-worker.js` từ `src/workers/app-update.worker.ts`; hash HTML/assets được inject vào worker để nội dung worker đổi khi release đổi.
+1. Vite build `service-worker.js` từ `src/app/workers/app-update.worker.ts`; hash HTML/assets được inject vào worker để nội dung worker đổi khi release đổi.
 2. Main app đăng ký worker với `immediate: true`. Plugin cấu hình `registerType: autoUpdate`; worker `skipWaiting` và `clients.claim`.
 3. Khi worker mới kích hoạt, `onNeedReload` hiển thị thông báo qua `goeyToasterConfig` trong 3 giây khi trang đang hiện rồi tự reload. Nếu trang đang ở nền thì chờ quay lại mới thông báo và tính lại thời gian. Không cần người dùng đồng ý.
 4. Kiểm tra ngay khi đăng ký worker xong. Khi quay lại tab, trang hiện lại từ bfcache, hoặc có mạng trở lại, gọi `registration.update()` để kiểm tra worker. Chặn kiểm tra chồng nhau; lỗi không ép reload và lần tương tác tiếp theo thử lại.
@@ -29,7 +29,7 @@ Khi `controllerchange` xảy ra hoặc trang trở lại từ nền, đối chi�
 
 ## Tên cache
 
-Cache ứng dụng dùng camelCase: `stockMaHhBc`, `stockMaKho`, `functionTree`, `userPermissionList:<sub>`, `tenantBranches`, `valuesVuViec`, `valuesLhkd`, `valuesNhanVien`, `printerConfig`, ... Tên hằng TypeScript vẫn UPPER_SNAKE_CASE để phân biệt với giá trị lưu trữ.
+Cache ứng dụng dùng camelCase: `stockMaHhBc`, `stockMaKho`, `functionTree`, `userPermissionList`, `tenantBranches`, `valuesVuViec`, `valuesLhkd`, `valuesNhanVien`, `printerConfig`, ... Tên hằng TypeScript vẫn UPPER_SNAKE_CASE để phân biệt với giá trị lưu trữ.
 
 Danh mục lớn nằm trong IndexedDB `pos-reference-cache` / `catalogs` / `stockMaHhBc`; localStorage chỉ giữ marker revision. Key IDB cũ được chuyển bằng transaction; không serialize/base64 danh mục vào localStorage. DB `pos-audit` giữ nguyên. Các key cache localStorage cũ chuyển trước khi App/service được import; dữ liệu mới đã có được ưu tiên, lỗi ghi giữ bản cũ.
 

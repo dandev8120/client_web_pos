@@ -5,6 +5,7 @@ public
 views
 .git
 .gitignore
-.env
-.env.local
+.env*
+!.env.development
+!.env.production
 npm-debug.log
