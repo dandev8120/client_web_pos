@@ -1,5 +1,5 @@
 import type { Variants } from 'motion/react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import React,{ useEffect,useMemo,useRef,useState } from 'react';
 import metadata from '../../metadata.json';
 
@@ -67,8 +67,8 @@ let extraSeq = 0;
 const Home: React.FC = () => {
   const rootRef = useRef<HTMLButtonElement>(null);
   const dotEls = useRef(new Map<string, HTMLDivElement | null>());
-  const posRef = useRef(new Map<string, { x: number; y: number }>());
-  const anchorRef = useRef(new Map<string, { fx: number; fy: number; vx: number; vy: number }>());
+  const reducedMotion = useReducedMotion();
+  const posRef = useRef(new Map<string, { x: number; y: number; vx: number; vy: number }>());
   const kickRef = useRef(new Map<string, { x: number; y: number }>());
   const lastTsRef = useRef<number | null>(null);
   const mouseRef = useRef({ x: -9999, y: -9999, t: 0 });
@@ -82,7 +82,7 @@ const Home: React.FC = () => {
 
   useEffect(() => {
     const activeIds = new Set(allDots.map(dot => dot.id));
-    for (const map of [dotEls.current, posRef.current, anchorRef.current, kickRef.current]) {
+    for (const map of [dotEls.current, posRef.current, kickRef.current]) {
       for (const id of map.keys()) if (!activeIds.has(id)) map.delete(id);
     }
     setBursts(previous => {
@@ -91,88 +91,84 @@ const Home: React.FC = () => {
     });
   }, [allDots]);
 
-  /* RAF: neo TRÔI khắp màn + lang thang + bám chuột + cú bật tỏa */
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     let width = root.clientWidth;
     let height = root.clientHeight;
-    const observer = new ResizeObserver(([entry]) => {
-      width = entry.contentRect.width;
-      height = entry.contentRect.height;
-    });
-    observer.observe(root);
     let raf = 0;
-    const loop = (ts: number) => {
-      if (document.hidden) return;
-      const mouseActive = mouseRef.current.x >= 0 && ts - mouseRef.current.t < MOUSE_IDLE_MS;
-      const interval = 1000 / (mouseActive || kickRef.current.size > 0 ? 60 : 30) - 1;
-      if (lastTsRef.current !== null && ts - lastTsRef.current < interval) {
-        raf = requestAnimationFrame(loop);
-        return;
-      }
-      const el = rootRef.current;
-      if (el) {
-        const dt = Math.min(0.05, lastTsRef.current == null ? 0.016 : (ts - lastTsRef.current) / 1000);
-        lastTsRef.current = ts;
-        const W = width, H = height;
-        const m = mouseRef.current;
-        const mouseActive = m.x >= 0 && ts - m.t < MOUSE_IDLE_MS;
-        const list = dotsRef.current;
-        const smoothing = 1 - Math.pow(0.8, dt * 60);
-        list.forEach(d => {
-          const wrap = dotEls.current.get(d.id);
-          if (!wrap) return;
-          // neo trôi chậm, dội mép khung → đàn dot tự dàn đều, không tụ lõm
-          let a = anchorRef.current.get(d.id);
-          if (!a) {
-            const ang = Math.random() * Math.PI * 2, sp = 0.012 + Math.random() * 0.02;
-            a = { fx: d.fx, fy: d.fy, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp };
-            anchorRef.current.set(d.id, a);
+    const gravity = { x: 0, y: 0 };
+    const loop = (timestamp: number) => {
+      raf = 0;
+      if (document.hidden || width < 1 || height < 1) return;
+      const mouse = mouseRef.current;
+      const mouseActive = mouse.x >= 0 && timestamp - mouse.t < MOUSE_IDLE_MS;
+      const interval = 1000 / (mouseActive || kickRef.current.size ? 60 : 30) - 1;
+      const elapsed = lastTsRef.current === null ? interval : timestamp - lastTsRef.current;
+      if (!reducedMotion && elapsed < interval) { raf = requestAnimationFrame(loop); return; }
+      const dt = Math.min(0.04, elapsed / 1000);
+      lastTsRef.current = timestamp;
+      const smoothing = 1 - Math.exp(-dt * 3);
+      gravity.x += (gravityRef.current.x - gravity.x) * smoothing;
+      gravity.y += (gravityRef.current.y - gravity.y) * smoothing;
+      for (const dot of dotsRef.current) {
+        const element = dotEls.current.get(dot.id);
+        if (!element) continue;
+        let position = posRef.current.get(dot.id);
+        if (!position) {
+          position = { x: dot.fx * width, y: dot.fy * height, vx: Math.cos(dot.px) * 10, vy: Math.sin(dot.py) * 10 };
+          posRef.current.set(dot.id, position);
+        }
+        if (!reducedMotion) {
+          const impulse = kickRef.current.get(dot.id);
+          if (impulse) {
+            position.vx += impulse.x;
+            position.vy += impulse.y;
+            kickRef.current.delete(dot.id);
           }
-          a.fx += a.vx * dt; a.fy += a.vy * dt;
-          if (a.fx < 0.02 || a.fx > 0.98) { a.vx *= -1; a.fx = Math.min(0.98, Math.max(0.02, a.fx)); }
-          if (a.fy < 0.02 || a.fy > 0.98) { a.vy *= -1; a.fy = Math.min(0.98, Math.max(0.02, a.fy)); }
-          const ax = a.fx * W + Math.sin(ts * d.sx + d.px) * d.ax;
-          const ay = a.fy * H + Math.cos(ts * d.sy + d.py) * d.ay;
-          let tx = ax, ty = ay;
+          const buoyancy = 0.7 + dot.size / 20;
+          let ax = Math.sin(timestamp * dot.sx * 0.35 + dot.px) * 4 + gravity.x * 18 * buoyancy;
+          let ay = Math.cos(timestamp * dot.sy * 0.35 + dot.py) * 4 + gravity.y * 18 * buoyancy;
           if (mouseActive) {
-            const dxm = m.x - ax, dym = m.y - ay;
-            const dist = Math.hypot(dxm, dym) || 1;
-            if (dist < MOUSE_RADIUS) {
-              // hút mạnh về chuột + xoáy quanh chuột cho sống động
-              const fall = 1 - dist / MOUSE_RADIUS;
-              const f = fall * 0.9;
-              const sw = Math.sin(ts * 0.005 + d.px * 3) * 46 * fall;
-              tx = ax + dxm * f + (-dym / dist) * sw;
-              ty = ay + dym * f + (dxm / dist) * sw;
-            } else {
-              // ngoài tầm: cả đàn vẫn nghiêng về phía chuột
-              tx = ax + dxm * 0.12;
-              ty = ay + dym * 0.12;
+            const dx = mouse.x - position.x, dy = mouse.y - position.y;
+            const distance = Math.hypot(dx, dy);
+            if (distance < MOUSE_RADIUS) {
+              const pull = (1 - distance / MOUSE_RADIUS) * 0.6;
+              ax += dx * pull;
+              ay += dy * pull;
             }
           }
-          let p = posRef.current.get(d.id);
-          if (!p) { p = { x: tx, y: ty }; posRef.current.set(d.id, p); }
-          // nghiêng máy → cả đàn đổ theo trọng lực
-          const gv = gravityRef.current;
-          const gx = tx + gv.x * 140, gy = ty + gv.y * 140;
-          p.x += (gx - p.x) * smoothing;
-          p.y += (gy - p.y) * smoothing;
-          // cú bật tỏa khi mới sinh: tắt dần rồi thôi
-          const k = kickRef.current.get(d.id);
-          let kx = 0, ky = 0;
-          if (k) {
-            const decay = Math.pow(0.25, dt);
-            k.x *= decay; k.y *= decay;
-            if (Math.abs(k.x) < 0.5 && Math.abs(k.y) < 0.5) kickRef.current.delete(d.id);
-            else { kx = k.x; ky = k.y; }
-          }
-          wrap.style.transform = `translate(${p.x + kx}px, ${p.y + ky}px)`;
-        });
+          const margin = dot.size / 2 + 6;
+          const insetX = Math.min(36, width / 4), insetY = Math.min(36, height / 4);
+          ax += Math.max(0, insetX - position.x) * 1.2 - Math.max(0, position.x - width + insetX) * 1.2;
+          ay += Math.max(0, insetY - position.y) * 1.2 - Math.max(0, position.y - height + insetY) * 1.2;
+          const damping = Math.exp(-dt * 0.45);
+          position.vx = Math.max(-180, Math.min(180, (position.vx + ax * dt) * damping));
+          position.vy = Math.max(-180, Math.min(180, (position.vy + ay * dt) * damping));
+          position.x += position.vx * dt;
+          position.y += position.vy * dt;
+          if (position.x < margin || position.x > width - margin) position.vx *= -0.6;
+          if (position.y < margin || position.y > height - margin) position.vy *= -0.6;
+          position.x = Math.max(margin, Math.min(width - margin, position.x));
+          position.y = Math.max(margin, Math.min(height - margin, position.y));
+        }
+        element.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
       }
-      raf = requestAnimationFrame(loop);
+      if (!reducedMotion) raf = requestAnimationFrame(loop);
     };
+    const observer = new ResizeObserver(([entry]) => {
+      const nextWidth = entry.contentRect.width, nextHeight = entry.contentRect.height;
+      if (width > 0 && height > 0 && nextWidth > 0 && nextHeight > 0) {
+        for (const position of posRef.current.values()) {
+          position.x *= nextWidth / width;
+          position.y *= nextHeight / height;
+        }
+      }
+      width = nextWidth;
+      height = nextHeight;
+      if (!raf && !document.hidden) raf = requestAnimationFrame(loop);
+    });
+    observer.observe(root);
     const syncVisibility = () => {
       cancelAnimationFrame(raf);
       lastTsRef.current = null;
@@ -185,58 +181,72 @@ const Home: React.FC = () => {
       observer.disconnect();
       document.removeEventListener('visibilitychange', syncVisibility);
     };
-  }, []);
+  }, [reducedMotion]);
 
-  /* Cảm biến máy: nghiêng → đổ theo | lắc mạnh → văng tung tóe */
   useEffect(() => {
-    const clamp1 = (v: number) => Math.min(1, Math.max(-1, v));
-    const dz = (v: number) => (Math.abs(v) < 3 ? 0 : v); // vùng chết chống rung tay
-    const onOrient = (e: DeviceOrientationEvent) => {
-      gravityRef.current = {
-        x: clamp1(dz(e.gamma ?? 0) / 35),
-        y: clamp1(dz((e.beta ?? 45) - 45) / 35),
-      };
+    if (reducedMotion) return;
+    let baseline: { beta: number; gamma: number } | null = null;
+    let lastAcceleration: { x: number; y: number; z: number } | null = null;
+    const clamp = (value: number) => Math.max(-1, Math.min(1, value));
+    const onOrient = (event: DeviceOrientationEvent) => {
+      if (event.beta === null || event.gamma === null || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
+      baseline ??= { beta: event.beta, gamma: event.gamma };
+      const angle = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
+      const x = clamp((event.gamma - baseline.gamma) / 40);
+      const y = clamp((event.beta - baseline.beta) / 40);
+      gravityRef.current = { x: x * Math.cos(angle) + y * Math.sin(angle), y: y * Math.cos(angle) - x * Math.sin(angle) };
     };
-    let lastA = { x: 0, y: 0, z: 0 };
-    const onMotion = (e: DeviceMotionEvent) => {
-      const a = e.accelerationIncludingGravity;
-      if (!a) return;
-      const jerk =
-        Math.abs((a.x ?? 0) - lastA.x) +
-        Math.abs((a.y ?? 0) - lastA.y) +
-        Math.abs((a.z ?? 0) - lastA.z);
-      lastA = { x: a.x ?? 0, y: a.y ?? 0, z: a.z ?? 0 };
+    const onMotion = (event: DeviceMotionEvent) => {
+      const acceleration = event.acceleration;
+      const sample = acceleration && (Number.isFinite(acceleration.x) || Number.isFinite(acceleration.y) || Number.isFinite(acceleration.z))
+        ? acceleration : event.accelerationIncludingGravity;
+      if (!sample) return;
+      const next = { x: sample.x ?? 0, y: sample.y ?? 0, z: sample.z ?? 0 };
+      const previous = lastAcceleration;
+      lastAcceleration = next;
+      if (!previous) return;
+      const jerk = Math.hypot(next.x - previous.x, next.y - previous.y, next.z - previous.z);
       const now = performance.now();
-      if (jerk > 30 && now - lastShakeRef.current > 800) {
+      if (jerk > 25 && now - lastShakeRef.current > 800) {
         lastShakeRef.current = now;
-        // lắc máy: đá văng toàn bộ đàn
-        dotEls.current.forEach((_, id) => {
-          const ang = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 120;
-          kickRef.current.set(id, { x: Math.cos(ang) * sp, y: Math.sin(ang) * sp });
-        });
+        for (const dot of dotsRef.current) {
+          const angle = Math.random() * Math.PI * 2, speed = 70 + Math.random() * 100;
+          kickRef.current.set(dot.id, { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed });
+        }
       }
+    };
+    const reset = () => {
+      baseline = null;
+      lastAcceleration = null;
+      gravityRef.current = { x: 0, y: 0 };
     };
     window.addEventListener('deviceorientation', onOrient);
     window.addEventListener('devicemotion', onMotion);
+    window.addEventListener('orientationchange', reset);
+    document.addEventListener('visibilitychange', reset);
     return () => {
       window.removeEventListener('deviceorientation', onOrient);
       window.removeEventListener('devicemotion', onMotion);
+      window.removeEventListener('orientationchange', reset);
+      document.removeEventListener('visibilitychange', reset);
     };
-  }, []);
+  }, [reducedMotion]);
 
-  /* iOS bắt xin quyền cảm biến bằng 1 cú chạm — gọi trong cú click đầu */
   const motionGrantedRef = useRef(false);
   const ensureMotionPermission = () => {
-    try {
-      const DOE = DeviceOrientationEvent as any;
-      if (typeof DOE?.requestPermission === 'function' && !motionGrantedRef.current) {
-        motionGrantedRef.current = true;
-        DOE.requestPermission().catch(() => {});
-      }
-    } catch { /* Android/desktop không cần */ }
+    if (motionGrantedRef.current || reducedMotion) return;
+    motionGrantedRef.current = true;
+    type SensorPermission = { requestPermission?: () => Promise<string> };
+    const sensors: SensorPermission[] = [];
+    if (typeof DeviceOrientationEvent !== 'undefined') sensors.push(DeviceOrientationEvent as unknown as SensorPermission);
+    if (typeof DeviceMotionEvent !== 'undefined') sensors.push(DeviceMotionEvent as unknown as SensorPermission);
+    for (const sensor of sensors) {
+      if (sensor.requestPermission) void sensor.requestPermission().catch(error => console.warn('Home: Không lấy được quyền cảm biến.', error));
+    }
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleMouseMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
     const r = rootRef.current?.getBoundingClientRect();
     if (!r) return;
     mouseRef.current = { x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() };
@@ -253,7 +263,7 @@ const Home: React.FC = () => {
     const id = `e${++extraSeq}`;
     const px = e.detail === 0 ? r.width / 2 : e.clientX - r.left;
     const py = e.detail === 0 ? r.height / 2 : e.clientY - r.top;
-    posRef.current.set(id, { x: px, y: py }); // neo vị trí thật ngay → không nhảy frame đầu
+    posRef.current.set(id, { x: px, y: py, vx: 0, vy: 0 }); // neo vị trí thật ngay → không nhảy frame đầu
     const kang = Math.random() * Math.PI * 2, ksp = 60 + Math.random() * 90;
     kickRef.current.set(id, { x: Math.cos(kang) * ksp, y: Math.sin(kang) * ksp }); // bật tỏa ra
     const dot: DotCfg = {
@@ -274,18 +284,23 @@ const Home: React.FC = () => {
   return (
     <button type="button"   
       ref={rootRef}
-      className="native-action relative flex min-h-[calc(100vh-160px)] select-none items-center justify-center overflow-hidden"
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
+      className="native-action relative flex w-full min-w-0 select-none items-center justify-center overflow-hidden"
+      style={{ minHeight: 'calc(100svh - 160px)', contain: 'layout paint', isolation: 'isolate', touchAction: 'pan-y' }}
+      onPointerMove={handleMouseMove}
+      onPointerLeave={handleMouseLeave}
       onClick={handleSpawn}
     >
       {/* Dots tương tác chuột */}
       {allDots.map(d => (
         <div
           key={d.id}
-          ref={el => { dotEls.current.set(d.id, el); }}
+          ref={el => {
+            dotEls.current.set(d.id, el);
+            const position = posRef.current.get(d.id);
+            if (el && reducedMotion && position) el.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
+          }}
           className="pointer-events-none absolute left-0 top-0"
-          style={{ willChange: 'transform' }}
+          style={{ willChange: reducedMotion ? undefined : 'transform' }}
         >
           <motion.div
             className="absolute cursor-pointer rounded-full"
@@ -295,7 +310,7 @@ const Home: React.FC = () => {
               background: d.color, boxShadow: `0 0 14px 4px ${d.color}`,
               pointerEvents: 'auto',
             }}
-            animate={{ scale: [1, 1.8, 1], opacity: [1, 0.25, 1] }}
+            animate={reducedMotion ? { opacity: 0.7 } : { scale: [1, 1.12, 1], opacity: [0.65, 0.9, 0.65] }}
             transition={{ duration: d.blink, repeat: Infinity, ease: 'easeInOut', delay: d.delay }}
             whileTap={{ scale: 2.4 }}
             onClick={() => setBursts(prev => ({ ...prev, [d.id]: (prev[d.id] || 0) + 1 }))}
@@ -319,13 +334,13 @@ const Home: React.FC = () => {
 
       {/* Logo + Title */}
       <motion.div
-        className="z-10 flex items-center gap-3 px-4 sm:gap-4"
+        className="z-10 flex min-w-0 flex-col items-center gap-3 px-4 text-center sm:flex-row sm:gap-4"
         initial={{ opacity: 0, scale: 0.85, filter: 'blur(12px)' }}
         animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
         transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
       >
         <img src="/images/logo.png" alt="Logo" draggable={false} className="h-12 object-contain sm:h-16 md:h-20" />
-        <h1 className="m-0 whitespace-nowrap text-2xl font-bold text-slate-800 sm:text-4xl md:text-5xl">
+        <h1 className="m-0 min-w-0 text-2xl font-bold text-slate-800 sm:text-4xl md:text-5xl">
           Welcome <SplitText text={appName} />
         </h1>
       </motion.div>

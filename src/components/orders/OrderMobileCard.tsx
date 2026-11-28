@@ -34,7 +34,7 @@ export const OrderMobileCard: React.FC<OrderMobileCardProps> = ({
   const { t, i18n } = useTranslation();
   const handleCopyText = () => {
     const textToCopy = formatOrderRowToText(item, i18n?.language);
-    void copyToClipboard(textToCopy, t('mc_copied', { id: item.id }));
+    void copyToClipboard(textToCopy);
   };
 
   const handleMenuClick = ({ key }: { key: string }) => {

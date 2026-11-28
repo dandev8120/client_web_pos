@@ -6,8 +6,8 @@ Dùng `vite-plugin-pwa`, `workbox-window` và `useRegisterSW` từ `virtual:pwa-
 
 1. Vite build `service-worker.js` từ `src/workers/app-update.worker.ts`; hash HTML/assets được inject vào worker để nội dung worker đổi khi release đổi.
 2. Main app đăng ký worker với `immediate: true`. Plugin cấu hình `registerType: autoUpdate`; worker `skipWaiting` và `clients.claim`.
-3. Khi worker mới kích hoạt, `onNeedReload` mở thông báo và tự reload sau khi React đã có cơ hội vẽ thông báo. Không cần người dùng đồng ý.
-4. Khi quay lại tab, trang hiện lại từ bfcache, hoặc có mạng trở lại, gọi `registration.update()` để kiểm tra worker. Chặn kiểm tra chồng nhau; lỗi không ép reload và lần tương tác tiếp theo thử lại.
+3. Khi worker mới kích hoạt, `onNeedReload` hiển thị thông báo qua `goeyToasterConfig` trong 3 giây khi trang đang hiện rồi tự reload. Nếu trang đang ở nền thì chờ quay lại mới thông báo và tính lại thời gian. Không cần người dùng đồng ý.
+4. Kiểm tra ngay khi đăng ký worker xong. Khi quay lại tab, trang hiện lại từ bfcache, hoặc có mạng trở lại, gọi `registration.update()` để kiểm tra worker. Chặn kiểm tra chồng nhau; lỗi không ép reload và lần tương tác tiếp theo thử lại.
 
 Không có SSE, EventSource, SharedWorker phiên bản, `app-version.json` hoặc timer polling. Không cần proxy route SSE. Không thể cam kết phát hiện deploy ngay tức thì ở tab đứng yên: service worker cần trình duyệt bắt đầu một lần kiểm tra. Những lần kiểm tra ở trên dựa trên sự kiện, không phải server push.
 
@@ -24,6 +24,8 @@ Không có SSE, EventSource, SharedWorker phiên bản, `app-version.json` hoặ
 Chưa thêm Cache Storage: assets theo hash đã được cache HTTP immutable; ảnh sản phẩm là URL động từ máy chủ POS có thể khác origin. Endpoint ảnh hiện không bật ResponseCache nên vẫn theo chính sách no-store mặc định, không tự ý ghi đè chính sách này bằng cache ở worker. `workbox-precaching` phù hợp với tài nguyên tĩnh biết trước lúc build; đưa toàn bộ bundle vào precache sẽ tải thêm khi cài worker. Chỉ thêm cache ảnh lúc chạy nếu có yêu cầu ngoại tuyến hoặc số liệu cho thấy HTTP cache hiện tại chưa đáp ứng; khi đó cần giới hạn dung lượng, thời hạn và kiểm tra CORS của máy chủ ảnh.
 
 Tên source `app-update.worker.ts` mô tả nhiệm vụ cập nhật ứng dụng. Hook build của Vite PWA chọn source này, còn URL đăng ký `/service-worker.js` giữ ổn định để các tab đang mở tiếp tục kiểm tra bản mới.
+
+Khi `controllerchange` xảy ra hoặc trang trở lại từ nền, đối chiếu worker đang điều khiển để nhận cả thay đổi lúc iOS tạm ngừng trang. Lần cài worker đầu tiên không tự tải lại. Không có polling; trang ở nền vẫn phụ thuộc vòng đời trình duyệt.
 
 ## Tên cache
 

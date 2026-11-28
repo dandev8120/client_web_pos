@@ -1,3 +1,4 @@
+import { PrintDocumentPreview } from './PrintDocumentPreview';
 import { trimEdgeCharacter } from '../utils/text';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -624,6 +625,7 @@ center('Cam on Quy khach!')
 
   const renderPrintStyles = () => (
     <style>{`
+          @media screen { .print-root { display: none !important; } }
           @media print {
             /* Chỉ in đúng bản preview trong .print-root, ẩn toàn bộ web + modal + bản xem trên màn hình */
             body > *:not(.print-root) { display: none !important; }
@@ -995,13 +997,7 @@ center('Cam on Quy khach!')
     ? null
     : createPortal(printContent, document.body);
 
-  const documentContent = (
-    <div className="print-document-wrapper">
-      <div id="printable-invoice-content" className={activeTab === 'vat' ? 'bg-white p-3' : 'bg-slate-200 p-4 print:bg-white print:p-0'}>
-        {invoiceContent}
-      </div>
-    </div>
-  );
+  const documentContent = <PrintDocumentPreview a4={activeTab === 'vat' && !isLoading && !error}>{invoiceContent}</PrintDocumentPreview>;
 
   // Nhiều máy cùng phía -> cho chọn in máy nào.
   const chooserModal = (

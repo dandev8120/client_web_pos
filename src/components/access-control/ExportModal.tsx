@@ -62,7 +62,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleCopy = async () => {
     const content = getCurrentContent();
-    if (!await copyToClipboard(content, t('access_control_export_copy_success'))) return;
+    if (!await copyToClipboard(content)) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

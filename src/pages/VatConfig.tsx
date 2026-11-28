@@ -697,7 +697,7 @@ export default function VatConfig() {
             icon={<CopyOutlined className="text-slate-300 text-xs" />}
             onClick={(e) => {
               e.stopPropagation();
-              void copyToClipboard(JSON.stringify(config, null, 2), t('vat_config_jsonb_copied'));
+              void copyToClipboard(JSON.stringify(config, null, 2));
             }}
             className="text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-mono border border-slate-700/80 rounded px-2"
           >
@@ -848,8 +848,7 @@ export default function VatConfig() {
                         receipt: '0001K7PX1230926',
                         amount: '100000'
                       });
-                      await navigator.clipboard.writeText(window.location.origin + url);
-                      message.success(t('vat_config_link_copied'));
+                      await copyToClipboard(window.location.origin + url);
                     } catch (err: any) {
                       message.error(err instanceof Error ? err.message : t('vat_config_link_error'));
                     }

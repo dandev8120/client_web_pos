@@ -1,3 +1,4 @@
+import { ProductStockDrawer, useProductStockDetail } from '../products/ProductStockDrawer';
 import { keyedEntries } from '../../utils/text';
 import { workflowStrokeWidth } from '../../utils/workflow';
 import { copyToClipboard } from '../../utils/clipboard';
@@ -21,7 +22,7 @@ import {
   CheckOutlined
 } from '@ant-design/icons';
 import { DataType } from './orderTypes';
-import { getOrderDetailFull, parseDiscountCodesToLines } from './orderHelpers';
+import { cleanSiteCode, getOrderDetailFull, parseDiscountCodesToLines } from './orderHelpers';
 import { openVatPortal, copyVatPortalLink } from '../../services/vatPortalService';
 import { StatusIndicator } from './StatusIndicator';
 import { useSearchParams } from 'react-router-dom';
@@ -34,7 +35,7 @@ import {
   SALES_ORDERS_DETAIL, SALES_ORDERS_DETAIL_SYNC, SALES_ORDERS_DETAIL_VAT_PORTAL_OPEN,
   SALES_ORDERS_DETAIL_INVOICE_INFO, SALES_ORDERS_DETAIL_PRODUCTS,
   SALES_ORDERS_DETAIL_SHIFT_INFO, SALES_ORDERS_DETAIL_ACTIVITY_LOGS, SALES_ORDERS_DETAIL_DATA,
-  SALES_ORDERS_DETAIL_PRINT,
+  SALES_ORDERS_DETAIL_PRINT, SALES_PRODUCTS_DETAIL,
 } from '../../constants/accessControl';
 
 interface OrderDetailViewProps {
@@ -74,9 +75,14 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
   const { t, i18n } = useTranslation();
   const lang = i18n?.language;
   const detail = getOrderDetailFull(order);
+  const stockDetail = useProductStockDetail();
+  const [stockTrigger, setStockTrigger] = useState<'sku' | 'barcode'>('sku');
+  const closeStockDetail = stockDetail.closeDetail;
+  useEffect(() => { closeStockDetail(); }, [order.key, closeStockDetail]);
 
   // Deep UI permission set cho 6 CARD + 3 ACTION của trang chi tiết.
   const detailAccess = useFunctionAccessSet([
+    SALES_PRODUCTS_DETAIL,
     SALES_ORDERS_DETAIL, SALES_ORDERS_DETAIL_SYNC, SALES_ORDERS_DETAIL_VAT_PORTAL_OPEN,
     SALES_ORDERS_DETAIL_INVOICE_INFO, SALES_ORDERS_DETAIL_PRODUCTS,
     SALES_ORDERS_DETAIL_SHIFT_INFO, SALES_ORDERS_DETAIL_ACTIVITY_LOGS, SALES_ORDERS_DETAIL_DATA,
@@ -711,8 +717,8 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                 >
                   <div className="p-4 sm:p-6 border-t border-slate-100 space-y-4 sm:space-y-6">
                     {/* Responsive table wrapper for touch devices */}
-                    <div className="overflow-x-auto border border-slate-100 rounded-xl bg-white w-full">
-                      <table className="w-full table-auto text-left border-collapse text-xs">
+                    <div className="overflow-x-auto border border-slate-100 rounded-xl bg-white w-full min-w-0" style={{ maxWidth: '100%', overscrollBehaviorX: 'contain' }}>
+                      <table className="w-full min-w-[1100px] table-auto text-center border-collapse text-xs">
                         <thead>
                           <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold uppercase tracking-wider text-[12px]">
                             <th className="px-2 py-3 text-center rounded-tl-lg">{t('od_col_sku')}</th>
@@ -732,10 +738,20 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           {keyedEntries(detail.items, item => `${item.sku}|${item.barcode}|${item.unit}`).map(({ item, key }, idx) => (
                             <tr key={key} className={`hover:bg-blue-50/60 transition-colors ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}`}>
                               <td className="px-2 py-3 text-center">
-                                <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded font-mono text-[12px] font-bold">{item.sku}</span>
+                                {detailAccess[SALES_PRODUCTS_DETAIL] ? <Button type="link" size="small"
+                                  loading={stockDetail.loading && stockTrigger === 'sku' && stockDetail.target?.maHH === item.sku && stockDetail.target?.maBC === item.barcode}
+                                  onClick={() => {
+                                    setStockTrigger('sku');
+                                    void stockDetail.openDetail({ maSite: cleanSiteCode(order.storeId), maKho: '3000', maHH: item.sku, maBC: item.barcode });
+                                  }}>{item.sku}</Button> : <span className="whitespace-nowrap">{item.sku}</span>}
                               </td>
                               <td className="px-2 py-3 text-center">
-                                <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-mono text-[12px]">{item.barcode}</span>
+                                {detailAccess[SALES_PRODUCTS_DETAIL] ? <Button type="link" size="small"
+                                  loading={stockDetail.loading && stockTrigger === 'barcode' && stockDetail.target?.maHH === item.sku && stockDetail.target?.maBC === item.barcode}
+                                  onClick={() => {
+                                    setStockTrigger('barcode');
+                                    void stockDetail.openDetail({ maSite: cleanSiteCode(order.storeId), maKho: '3000', maHH: item.sku, maBC: item.barcode });
+                                  }}>{item.barcode}</Button> : <span className="whitespace-nowrap">{item.barcode}</span>}
                               </td>
                               <td className="px-2 py-3 font-bold text-slate-800 text-xs">{item.productName}</td>
                               <td className="px-2 py-3 text-center">
@@ -774,14 +790,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                               type="text"
                               size="small"
                               icon={<CopyOutlined className="text-xs text-rose-500 hover:text-rose-700" />}
-                              onClick={async () => {
-                                try {
-                                  await navigator.clipboard.writeText(promoLines.join('\n'));
-                                  message.success(t('od_promo_copied'));
-                                } catch {
-                                  message.error(t('od_promo_copy_fail'));
-                                }
-                              }}
+                              onClick={() => { void copyToClipboard(promoLines.join('\n')); }}
                               className="p-0 text-[12px] text-rose-600 font-semibold hover:bg-rose-50 px-1.5 rounded"
                             >
                               {t('od_copy_code')}
@@ -1203,7 +1212,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                   onClick={(e) => {
                     e.stopPropagation();
                     const jsonStr = JSON.stringify(detail.rawJsonb || order, null, 2);
-                    void copyToClipboard(jsonStr, t('od_json_copied'));
+                    void copyToClipboard(jsonStr);
                   }}
                   className="text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-mono border border-slate-700/80 rounded px-2"
                 >
@@ -1238,6 +1247,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
           )}
         </div>
       </div>
+      <ProductStockDrawer detail={stockDetail} />
     </div>
   );
 };

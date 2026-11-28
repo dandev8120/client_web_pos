@@ -500,10 +500,6 @@ const IconsPage: React.FC = () => {
     });
   }, [group, searchText, uniqueIconSpecs]);
 
-  const copyText = (value: string, label: string) => {
-    void copyToClipboard(value, t('icons_copy_success', { label }));
-  };
-
   const actionIcons = [
     [Search, 'Tìm', 'blue'],
     [Filter, 'Lọc', 'indigo'],
@@ -587,7 +583,7 @@ const IconsPage: React.FC = () => {
                             className="absolute bottom-3 right-2 h-6 w-6 shrink-0 opacity-70 hover:opacity-100"
                             onClick={event => {
                               event.stopPropagation();
-                              copyText(createIconCode(spec.name, active ? color : '#2563eb', active ? size : 22, active ? strokeWidth : 2), spec.name);
+                              void copyToClipboard(createIconCode(spec.name, active ? color : '#2563eb', active ? size : 22, active ? strokeWidth : 2));
                             }}
                           />
                       </div>
@@ -655,7 +651,7 @@ const IconsPage: React.FC = () => {
                   <div key={item.key} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
                     <div className="flex items-center justify-between">
                       <div className={`flex h-16 w-16 items-center justify-center rounded-xl border bg-white ${toneClasses[item.tone]}`} dangerouslySetInnerHTML={{ __html: item.code('#2563eb', 56) }} />
-                      <Button size="small" icon={<Copy size={14} />} onClick={() => copyText(item.code('#2563eb', 56), item.title)}>
+                      <Button size="small" icon={<Copy size={14} />} onClick={() => void copyToClipboard(item.code('#2563eb', 56))}>
                         Copy
                       </Button>
                     </div>
@@ -731,10 +727,10 @@ const IconsPage: React.FC = () => {
                   </div>
                 </div>
                 <Space wrap>
-                  <Button icon={<Copy size={14} />} type="primary" onClick={() => copyText(createIconCode(selectedIcon.name, color, size, strokeWidth), selectedIcon.name)}>
+                  <Button icon={<Copy size={14} />} type="primary" onClick={() => void copyToClipboard(createIconCode(selectedIcon.name, color, size, strokeWidth))}>
                     Copy icon
                   </Button>
-                  <Button icon={<Copy size={14} />} onClick={() => copyText(createButtonCode(selectedIcon.name, color, size, strokeWidth), `${selectedIcon.name} button`)}>
+                  <Button icon={<Copy size={14} />} onClick={() => void copyToClipboard(createButtonCode(selectedIcon.name, color, size, strokeWidth))}>
                     Copy button
                   </Button>
                 </Space>

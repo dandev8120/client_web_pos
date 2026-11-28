@@ -184,7 +184,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
     const data = isUser
       ? Object.fromEntries(userRows.map(r => [r.subject, r.functionCodes]))
       : Object.fromEntries(roleRows.map(r => [r.code, r.functionCodes]));
-    if (!await copyToClipboard(JSON.stringify(data, null, 2), t('access_control_import_export_copy_json_success'))) return;
+    if (!await copyToClipboard(JSON.stringify(data, null, 2))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }, [activeTab, userRows, roleRows]);

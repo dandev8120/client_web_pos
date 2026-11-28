@@ -210,6 +210,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [userInfoVisible, setUserInfoVisible] = useState(false);
   const [printerModalOpen, setPrinterModalOpen] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const isDark = themeMode === 'dark' || (themeMode === 'system' && systemDark);
+  React.useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const update = () => setSystemDark(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const [searchValue, setSearchValue] = useState('');
   const searchInputRef = React.useRef<any>(null);
 
@@ -530,7 +538,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       <div style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
         {unreadCount > 0 && <Button type="link" size="small" onClick={markAllAsRead} style={{ padding: 0 }}>{t('mark_all_read')}</Button>}
       </div>
-      <div style={{ maxHeight: 400, overflowY: 'auto' }}>
+      <div style={{ maxHeight: 'min(400px, 60dvh)', overflowY: 'auto' }}>
         {notifications.length === 0 ? (
           <div style={{ padding: 24, textAlign: 'center', color: token.colorTextSecondary }}>{t('no_notifications')}</div>
         ) : (
@@ -580,10 +588,10 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   );
 
   const messageContent = (
-    <div style={{ width: 300 }}>
+    <div style={{ width: 'min(300px, calc(100vw - 64px))' }}>
       <div style={{ padding: '12px 16px', fontWeight: 'bold', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
       </div>
-      <div style={{ maxHeight: 400, overflowY: 'auto' }}>
+      <div style={{ maxHeight: 'min(400px, 60dvh)', overflowY: 'auto' }}>
         {messages.length === 0 ? (
           <div style={{ padding: 24, textAlign: 'center', color: token.colorTextSecondary }}>{t('no_notifications')}</div>
         ) : (
@@ -664,7 +672,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
   };
 
-  const sidebarBackground = themeMode === 'dark' ? '#111a2b' : '#f8f9fa';
+  const sidebarBackground = token.colorBgContainer;
   const logoSection = (isCollapsed: boolean, isSidebar: boolean) => {
     const logoUrl = (appMetadata as any)?.logoUrl;
     const projectName = (appMetadata as any)?.shortName || 'POS CENTER';
@@ -674,7 +682,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         onClick={() => void navigate('/')}
         style={{
         height: 64,
-        width: 'auto',
+        width: isSidebar ? 'calc(100% - 24px)' : 'auto',
+        minWidth: 0,
         margin: isSidebar ? '16px 12px' : '0 24px 0 0',
         display: 'flex',
         alignItems: 'center',
@@ -682,7 +691,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         background: isSidebar ? sidebarBackground : 'transparent',
         borderRadius: 12,
         padding: (isCollapsed && isSidebar) ? 0 : '0 16px',
-        flexShrink: 0,
+        flexShrink: isSidebar ? 1 : 0,
         cursor: 'pointer'
       }}>
         <div style={{ 
@@ -709,7 +718,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           )}
         </div>
         {(!(isCollapsed && isSidebar)) && (
-          <Title level={4} style={{ margin: 0, color: token.colorText, fontSize: 18, whiteSpace: 'nowrap' }}>
+          <Title level={4} style={{ margin: 0, color: token.colorText, fontSize: 18, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {projectName}
           </Title>
         )}
@@ -721,11 +730,25 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setMobileMenuVisible(false);
   }, [location.pathname]);
 
+  const selectedMenuPath = useMemo(() => {
+    const paths: string[] = [];
+    const walk = (items: typeof filteredMenuItems) => {
+      items.forEach(item => {
+        if (!item) return;
+        const key = String(item.key ?? '');
+        if (key.startsWith('/') && (location.pathname === key || location.pathname.startsWith(`${key}/`))) paths.push(key);
+        if ('children' in item && item.children) walk(item.children);
+      });
+    };
+    walk(filteredMenuItems);
+    return paths.sort((left, right) => right.length - left.length)[0] ?? location.pathname;
+  }, [filteredMenuItems, location.pathname]);
+
   const mainMenu = (mode: 'horizontal' | 'inline') => (
     <Menu 
       className={mode === 'inline' ? 'pos-sidebar-menu' : undefined}
-      theme={themeMode === 'dark' ? 'dark' : 'light'} 
-      selectedKeys={[location.pathname]} 
+      theme={isDark ? 'dark' : 'light'}
+      selectedKeys={[selectedMenuPath]}
       mode={mode} 
 
       items={filteredMenuItems} 
@@ -747,51 +770,247 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     />
   );
 
-  const mobileSettingsMenuItems = [
-    {
-      key: 'theme',
-      label: t('layout_mobile_menu_theme'),
-      icon: <AppearanceIcon mode={themeMode} />,
-      children: [
-        { key: 'theme-light', label: t('theme_light'), icon: <SunOutlined />, onClick: () => setThemeMode('light') },
-        { key: 'theme-dark', label: t('theme_dark'), icon: <MoonOutlined />, onClick: () => setThemeMode('dark') },
-        { key: 'theme-system', label: t('theme_system'), icon: <DesktopOutlined />, onClick: () => setThemeMode('system') },
-      ]
-    },
-    {
-      key: 'settings',
-      label: t('layout_mobile_menu_settings'),
-      icon: <SettingOutlined />,
-      onClick: () => {
-        setSettingsVisible(true);
-        setMobileMenuVisible(false);
-      }
-    },
-    { type: 'divider' as const },
-    {
-      key: 'logout',
-      label: t('logout'),
-      icon: <LogoutOutlined />,
-      danger: true,
-      onClick: () => {
-        setMobileMenuVisible(false);
-        handleLogout();
-      }
-    }
-  ];
+  const renderUtilities = (inSidebar = false) => (
+      <Space
+        size="middle"
+        wrap={inSidebar}
+        style={{
+          marginLeft: inSidebar ? 0 : 12,
+          width: inSidebar ? '100%' : undefined,
+          display: 'flex',
+          alignItems: 'center'
+        }}
+        align="center"
+      >
+        {(!isMobile || inSidebar) && accessControlService.hasGrantedFunctionCode(LAYOUT_THEME, userRoles) && (
+          <Dropdown
+            menu={{
+              items: themeMenuItems
+            }}
+            placement={inSidebar ? 'topLeft' : 'bottomRight'}
+            trigger={['click']}
+          >
+            <Tooltip trigger={['hover', 'focus']} title={getFunctionTitleByCode(LAYOUT_THEME, t(appearanceLabelKey(themeMode)), currentLang)}>
+              <Button
+                type="text"
+                icon={<AppearanceIcon mode={themeMode} />}
+                style={{
+                  color: isDark ? '#faad14' : 'inherit',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  height: 32,
+                  width: 32
+                }}
+              />
+            </Tooltip>
+          </Dropdown>
+        )}
+
+        {(!isMobile || inSidebar) && accessControlService.hasGrantedFunctionCode(LAYOUT_SETTING, userRoles) && (
+          <Tooltip trigger={['hover', 'focus']} title={getFunctionTitleByCode(LAYOUT_SETTING, 'Cài đặt cá nhân', currentLang)}>
+            <Button
+              type="text"
+              icon={<SettingOutlined />}
+              onClick={() => { setSettingsVisible(true); if (inSidebar) setMobileMenuVisible(false); }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: 32,
+                width: 32
+              }}
+            />
+          </Tooltip>
+        )}
+
+        <Dropdown
+          menu={{
+            items: langMenuItems
+          }}
+          placement={inSidebar ? 'topLeft' : 'bottomRight'}
+          trigger={['click']}
+        >
+          <Button
+            type="text"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: isMobile ? '0 4px' : '4px 12px',
+              height: 32
+            }}
+          >
+            <img
+              src={flagImages[currentLang]}
+              alt={currentLang}
+              style={{
+                width: 18,
+                height: 'auto',
+                borderRadius: 2
+              }}
+            />
+            {(!isMobile || inSidebar) && (
+              <span
+                style={{
+                  fontSize: 13,
+                  fontWeight: 500,
+                  lineHeight: 1
+                }}
+              >
+                {currentLang === 'vi' ? 'Tiếng Việt' : 'English'}
+              </span>
+            )}
+          </Button>
+        </Dropdown>
+
+        {(!isMobile || inSidebar) && accessControlService.hasGrantedFunctionCode(LAYOUT_MESSAGE, userRoles) && (
+          <Popover
+            content={messageContent}
+            title={getFunctionTitleByCode(LAYOUT_MESSAGE, 'Tin nhắn', currentLang)}
+            trigger="click"
+            placement={inSidebar ? 'topLeft' : 'bottomRight'}
+          >
+            <Badge count={messages.length} size="small" offset={[-2, 4]}>
+              <Button
+                type="text"
+                icon={
+                  <MessageOutlined
+                    style={{
+                      fontSize: 18
+                    }}
+                  />
+                }
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  height: 32,
+                  width: 32
+                }}
+              />
+            </Badge>
+          </Popover>
+        )}
+
+        {accessControlService.hasGrantedFunctionCode(LAYOUT_NOTIFICATION, userRoles) && (
+          <Popover
+            content={notificationContent}
+            title={getFunctionTitleByCode(LAYOUT_NOTIFICATION, 'Thông báo', currentLang)}
+            trigger="click"
+            placement={inSidebar ? 'topLeft' : 'bottomRight'}
+          >
+            <Badge count={unreadCount} dot={unreadCount > 0} color="red" offset={[-2, 4]}>
+              <Button
+                type="text"
+                icon={
+                  <BellOutlined
+                    style={{
+                      fontSize: 18
+                    }}
+                  />
+                }
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  height: 32,
+                  width: 32
+                }}
+              />
+            </Badge>
+          </Popover>
+        )}
+
+        {accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
+          <Dropdown
+            menu={{
+              items: userMenuItems,
+              onClick: handleUserMenuClick
+            }}
+            placement={inSidebar ? 'topLeft' : 'bottomRight'}
+            trigger={['click']}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                cursor: 'pointer',
+                height: 'auto',
+                maxWidth: '100%',
+                padding: '4px'
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  lineHeight: 1.2
+                }}
+              >
+                <Typography.Text
+                  strong
+                  style={{
+                    fontSize: 13,
+                    overflowWrap: 'anywhere',
+                    lineHeight: '16px',
+                    display: 'block'
+                  }}
+                >
+                  {displayUser.name}
+                </Typography.Text>
+                {(!isMobile || inSidebar) && (
+                  <Typography.Text
+                    type="secondary"
+                    style={{
+                      fontSize: 11,
+                      overflowWrap: 'anywhere',
+                      fontFamily: 'monospace',
+                      lineHeight: '14px',
+                      display: 'block'
+                    }}
+                  >
+                    {displayUserMeta}
+                  </Typography.Text>
+                )}
+              </div>
+            </div>
+          </Dropdown>
+        )}
+        {/* Fallback: role không có LAYOUT_USER vẫn phải đăng xuất được (Dropdown user chứa logout). */}
+        {!accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
+          <Tooltip trigger={['hover', 'focus']} title={t('logout')}>
+            <Button
+              type="text"
+              icon={<LogoutOutlined />}
+              onClick={handleLogout}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                height: 32,
+                width: 32
+              }}
+            />
+          </Tooltip>
+        )}
+      </Space>
+  );
 
   const getSidebarContent = (isDrawer: boolean = false) => {
     const isCollapsed = isDrawer ? false : collapsed;
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: token.colorText }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingRight: isDrawer ? 8 : 0 }}>
-          <div style={{ flex: 1 }}>{logoSection(isCollapsed, true)}</div>
+          <div style={{ flex: 1, minWidth: 0 }}>{logoSection(isCollapsed, true)}</div>
           {isDrawer && (
-            <Button 
-              type="text" 
-              icon={<CloseOutlined />} 
+            <Button
+              type="text"
+              icon={<CloseOutlined />}
               onClick={() => setMobileMenuVisible(false)}
-              style={{ fontSize: 16, marginRight: 8 }}
+              aria-label={t('close')}
+              style={{ fontSize: 16, flexShrink: 0 }}
             />
           )}
         </div>
@@ -818,40 +1037,20 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               variant="borderless"
               style={{
                 borderRadius: 8,
-                background: themeMode === 'dark' ? '#0e1726' : '#f5f5f5',
+                background: token.colorFillQuaternary,
                 fontSize: 12
               }}
             />
           </AutoComplete>
         </div>
-        <div style={{ flex: 1, overflowY: 'auto', paddingBottom: 16 }} className="custom-scrollbar">
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingBottom: 16 }} className="custom-scrollbar">
           {mainMenu('inline')}
         </div>
 
-        {/* Sidebar Footer - Only rendered on Mobile/Tablet Drawer */}
         {isDrawer && (
-          <div style={{ 
-            borderTop: `1px solid ${token.colorBorderSecondary}`, 
-            padding: '12px 14px',
-            background: themeMode === 'dark' ? '#111a2b' : '#fafafa'
-          }}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Avatar style={{ backgroundColor: token.colorPrimary }} icon={<UserOutlined />} size="small" />
-                <div className="flex flex-col min-w-0">
-                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">{displayUser.name}</span>
-                  <span className="text-[10px] text-slate-500 font-mono truncate">{displayUserMeta}</span>
-                </div>
-              </div>
-
-              <Dropdown menu={{ items: mobileSettingsMenuItems }} placement="topRight" trigger={['click']}>
-                <Button 
-                  type="text" 
-                  icon={<SettingOutlined className="text-slate-600 dark:text-slate-300" />} 
-                  style={{ borderRadius: 8 }}
-                />
-              </Dropdown>
-            </div>
+          <div style={{ borderTop: `1px solid ${token.colorBorderSecondary}`, padding: '16px 14px',
+            paddingBottom: 'max(16px, env(safe-area-inset-bottom))', flexShrink: 0, background: token.colorBgContainer }}>
+            {renderUtilities(true)}
           </div>
         )}
       </div>
@@ -970,226 +1169,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           />
         </div>
       </div>
-      <Space
-        size={isMobile ? 'small' : 'middle'}
-        style={{
-          marginLeft: 12,
-          display: 'flex',
-          alignItems: 'center'
-        }}
-        align="center"
-      >
-        {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_THEME, userRoles) && (
-          <Dropdown
-            menu={{
-              items: themeMenuItems
-            }}
-            placement="bottomRight"
-            trigger={['click']}
-          >
-            <Tooltip title={getFunctionTitleByCode(LAYOUT_THEME, t(appearanceLabelKey(themeMode)), currentLang)}>
-              <Button
-                type="text"
-                icon={<AppearanceIcon mode={themeMode} />}
-                style={{
-                  color: themeMode === 'dark' ? '#faad14' : 'inherit',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  height: 32,
-                  width: 32
-                }}
-              />
-            </Tooltip>
-          </Dropdown>
-        )}
-
-        {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_SETTING, userRoles) && (
-          <Tooltip title={getFunctionTitleByCode(LAYOUT_SETTING, 'Cài đặt cá nhân', currentLang)}>
-            <Button
-              type="text"
-              icon={<SettingOutlined />}
-              onClick={() => setSettingsVisible(true)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                height: 32,
-                width: 32
-              }}
-            />
-          </Tooltip>
-        )}
-
-        <Dropdown
-          menu={{
-            items: langMenuItems
-          }}
-          placement="bottomRight"
-          trigger={['click']}
-        >
-          <Button
-            type="text"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: isMobile ? '0 4px' : '4px 12px',
-              height: 32
-            }}
-          >
-            <img
-              src={flagImages[currentLang]}
-              alt={currentLang}
-              style={{
-                width: 18,
-                height: 'auto',
-                borderRadius: 2
-              }}
-            />
-            {!isMobile && (
-              <span
-                style={{
-                  fontSize: 13,
-                  fontWeight: 500,
-                  lineHeight: 1
-                }}
-              >
-                {currentLang === 'vi' ? 'Tiếng Việt' : 'English'}
-              </span>
-            )}
-          </Button>
-        </Dropdown>
-
-        {!isMobile && accessControlService.hasGrantedFunctionCode(LAYOUT_MESSAGE, userRoles) && (
-          <Popover
-            content={messageContent}
-            title={getFunctionTitleByCode(LAYOUT_MESSAGE, 'Tin nhắn', currentLang)}
-            trigger="click"
-            placement="bottomRight"
-          >
-            <Badge count={messages.length} size="small" offset={[-2, 4]}>
-              <Button
-                type="text"
-                icon={
-                  <MessageOutlined
-                    style={{
-                      fontSize: 18
-                    }}
-                  />
-                }
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  height: 32,
-                  width: 32
-                }}
-              />
-            </Badge>
-          </Popover>
-        )}
-
-        {accessControlService.hasGrantedFunctionCode(LAYOUT_NOTIFICATION, userRoles) && (
-          <Popover
-            content={notificationContent}
-            title={getFunctionTitleByCode(LAYOUT_NOTIFICATION, 'Thông báo', currentLang)}
-            trigger="click"
-            placement="bottomRight"
-          >
-            <Badge count={unreadCount} dot={unreadCount > 0} color="red" offset={[-2, 4]}>
-              <Button
-                type="text"
-                icon={
-                  <BellOutlined
-                    style={{
-                      fontSize: 18
-                    }}
-                  />
-                }
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  height: 32,
-                  width: 32
-                }}
-              />
-            </Badge>
-          </Popover>
-        )}
-
-        {accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
-          <Dropdown
-            menu={{
-              items: userMenuItems,
-              onClick: handleUserMenuClick
-            }}
-            placement="bottomRight"
-            trigger={['click']}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                cursor: 'pointer',
-                height: 32,
-                padding: '0 4px'
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  lineHeight: 1.2
-                }}
-              >
-                <Typography.Text
-                  strong
-                  style={{
-                    fontSize: 13,
-                    lineHeight: '16px',
-                    display: 'block'
-                  }}
-                >
-                  {displayUser.name}
-                </Typography.Text>
-                {!isMobile && (
-                  <Typography.Text
-                    type="secondary"
-                    style={{
-                      fontSize: 11,
-                      fontFamily: 'monospace',
-                      lineHeight: '14px',
-                      display: 'block'
-                    }}
-                  >
-                    {displayUserMeta}
-                  </Typography.Text>
-                )}
-              </div>
-            </div>
-          </Dropdown>
-        )}
-        {/* Fallback: role không có LAYOUT_USER vẫn phải đăng xuất được (Dropdown user chứa logout). */}
-        {!accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
-          <Tooltip title={t('logout')}>
-            <Button
-              type="text"
-              icon={<LogoutOutlined />}
-              onClick={handleLogout}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                height: 32,
-                width: 32
-              }}
-            />
-          </Tooltip>
-        )}
-      </Space>
+      {!isTablet && renderUtilities()}
     </Header>
   );
 
@@ -1200,15 +1180,15 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           collapsible 
           collapsed={collapsed} 
           onCollapse={(value) => setCollapsed(value)}
-          theme={themeMode === 'dark' ? 'dark' : 'light'}
+          theme={isDark ? 'dark' : 'light'}
           width={260}
           style={{
-            boxShadow: themeMode === 'dark' ? 'none' : '2px 0 8px 0 rgba(29,35,41,.05)',
+            boxShadow: isDark ? 'none' : '2px 0 8px 0 rgba(29,35,41,.05)',
             zIndex: 100,
             position: 'sticky',
             top: 0,
             height: '100vh',
-            borderRight: themeMode === 'dark' ? `1px solid ${token.colorBorderSecondary}` : 'none'
+            borderRight: isDark ? `1px solid ${token.colorBorderSecondary}` : 'none'
           }}
         >
           {getSidebarContent(false)}
@@ -1217,7 +1197,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
       <FloatButton.BackTop
         visibilityHeight={300}
-        tooltip={{ title: t('back_to_top') }}
+        tooltip={isTablet ? undefined : { title: t('back_to_top') }}
         aria-label={t('back_to_top')}
         style={{ insetInlineEnd: isMobile ? 16 : 24, insetBlockEnd: 24 }}
       />
@@ -1226,12 +1206,12 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         placement="left"
         onClose={() => setMobileMenuVisible(false)}
         open={mobileMenuVisible}
-        size={280}
-        styles={{ body: { padding: 0 } }}
+        size="min(88vw, 360px)"
+        styles={{ root: { height: '100dvh' }, body: { padding: 0, background: token.colorBgContainer }, section: { background: token.colorBgContainer } }}
         closable={false}
       >
         <div 
-          style={{ height: '100%', background: themeMode === 'dark' ? '#0b1220' : '#fff' }} 
+          style={{ height: '100%', minHeight: 0, background: token.colorBgContainer }}
         >
           {getSidebarContent(true)}
         </div>

@@ -6,9 +6,7 @@ import {
   Button,
   Input,
   Form,
-  Drawer,
   Grid,
-  Empty,
   App,
 } from 'antd';
 import {
@@ -16,7 +14,6 @@ import {
   ReloadOutlined,
   BarChartOutlined,
   TableOutlined,
-  BoxPlotOutlined,
 } from '@ant-design/icons';
 import { useSearchParams, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -26,12 +23,10 @@ import { errorPath } from './error/ErrorPages';
 import { SmartTable } from '../components/SmartTable';
 import { TablePaginationSummary } from '../components/TablePageSizeControl';
 import type { TableProps } from 'antd';
-import { DataSectionSkeleton } from '../components/DataSectionSkeleton';
 import { getFunctionTitleByCode } from '../utils/accessControlPresets';
 import { useFunctionAccessSet } from '../components/FunctionGate';
-import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { StockStatsOverview } from '../components/products/StockStatsOverview';
-import { ProductStockDetail } from '../components/products/ProductStockDetail';
+import { ProductStockDrawer, useProductStockDetail } from '../components/products/ProductStockDrawer';
 import { StockFilterBar } from '../components/products/StockFilterBar';
 import { productService } from '../services/productService';
 import { StockItemDto, StockMapper, StockSearchPayload } from '../dtos/ProductDto';
@@ -69,7 +64,7 @@ const downloadCsv = (rows: (string | number | null)[][], fileName: string, doneM
 
 
 
-import { useProductColumns, fmtMoney, fmtQty } from '../components/products/useProductColumns';
+import { useProductColumns } from '../components/products/useProductColumns';
 
 export const Products: React.FC = () => {
   const screens = Grid.useBreakpoint();
@@ -90,14 +85,8 @@ export const Products: React.FC = () => {
   const tableGeneration = useRef(0);
 
   // Detail drawer
-  const detailRequestRef = useRef(0);
-  const detailRecordRef = useRef<StockItemDto | null>(null);
-  useEffect(() => () => { detailRequestRef.current += 1; }, []);
-  const [detailKey, setDetailKey] = useState<string | null>(null);
-  const [detailItem, setDetailItem] = useState<StockItemDto | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
-  const showDetailSkeleton = useDelayedLoading(detailLoading, 400);
+  const stockDetail = useProductStockDetail();
+  const { openDetail } = stockDetail;
   // Bump để tải lại dữ liệu từ URL hiện tại mà không cần đổi URL / load trang
   const [refreshTick, setRefreshTick] = useState(0);
   // true khi search do user bấm (submit/làm mới) → toast số dòng; phân trang thì thôi
@@ -263,29 +252,6 @@ export const Products: React.FC = () => {
     });
   }, [setSearchParams]);
 
-  // Detail: POST /api/stock-center/stock
-  const openDetail = useCallback((record: StockItemDto, forceRefresh = false) => {
-    const requestId = ++detailRequestRef.current;
-    detailRecordRef.current = record;
-    setDetailKey(record.key);
-    setDetailItem(null);
-    setDetailError(null);
-    setDetailLoading(true);
-    productService.getStockDetail(record.maSite, record.maKho, record.maHH, record.maBC, forceRefresh)
-      .then(res => {
-        if (requestId !== detailRequestRef.current) return;
-        setDetailItem(res);
-        if (!res) setDetailError(t('sp_detail_fail'));
-        setDetailLoading(false);
-      })
-      .catch((err: any) => {
-        if (requestId !== detailRequestRef.current) return;
-        setDetailError(err instanceof Error ? err.message : t('sp_detail_fail'));
-        setDetailItem(null);
-        setDetailLoading(false);
-      });
-  }, [t]);
-
   const handleExportRowCsv = useCallback((record: StockItemDto) => {
     downloadCsv(buildRowCsv(record), `Stock_${record.maHH}_${record.maBC}.csv`, t('sp_csv_exported', { id: record.maHH }));
   }, [t]);
@@ -306,6 +272,7 @@ export const Products: React.FC = () => {
   }, [t]);
 
   const columns = useMemo(() => useProductColumns({
+    compact: !screens.md,
     productsUiAccess,
     openDetail,
     handleExportRowCsv,
@@ -314,28 +281,28 @@ export const Products: React.FC = () => {
     setTotalCount,
     modal,
     i18n,
-  }), [productsUiAccess, openDetail, handleExportRowCsv, handleSyncSap, setItems, setTotalCount, modal, i18n, i18n.language]);
+  }), [productsUiAccess, openDetail, handleExportRowCsv, handleSyncSap, setItems, setTotalCount, modal, i18n, i18n.language, screens.md]);
 
 
   const tableRowSelection = useMemo<TableProps<StockItemDto>['rowSelection']>(() => ({
     selectedRowKeys,
     onChange: setSelectedRowKeys,
-    columnWidth: 48,
+    columnWidth: 40,
     fixed: true,
   }), [selectedRowKeys]);
-  const tableScroll = useMemo(() => items.length ? { x: 1400, y: 550 } : undefined, [items.length]);
+  const tableScroll = useMemo(() => items.length ? { x: screens.md ? 1400 : 0, y: 550 } : undefined, [items.length, screens.md]);
   const renderPageTotal = useCallback((total: number, range: [number, number]) => (
     <TablePaginationSummary total={total} range={range} pageSize={pageSize}
       unitLabel={t('sp_range_rows')} onApply={handleApplyCustomPageSize} />
   ), [pageSize, t, handleApplyCustomPageSize]);
 
   const tablePagination = useMemo<NonNullable<Exclude<TableProps<StockItemDto>['pagination'], false>>>(() => ({
-    placement: ['bottomEnd'],
+    placement: screens.md ? ['bottomEnd'] : ['bottomCenter'],
     current: page,
     pageSize: pageSize,
     total: totalCount,
-    showSizeChanger: true,
-    showQuickJumper: true,
+    showSizeChanger: Boolean(screens.md),
+    showQuickJumper: Boolean(screens.md),
     pageSizeOptions: Array.from(new Set(['25', '50', '75', '100', pageSize.toString()])).sort((a, b) => Number(a) - Number(b)),
     showTotal: renderPageTotal,
     onChange: (p, ps) => {
@@ -347,19 +314,7 @@ export const Products: React.FC = () => {
         return next;
       });
     }
-  }), [page, pageSize, totalCount, t, handleApplyCustomPageSize, setSearchParams, renderPageTotal]);
-
-  const detailView = (() => {
-    if (detailLoading && !showDetailSkeleton && !detailItem) return null;
-    if (detailLoading && showDetailSkeleton) {
-      return <DataSectionSkeleton rows={5} titleKey="stock_detail_loading_title" />;
-    }
-    if (detailError && !detailItem) {
-      return <Empty description={detailError} />;
-    }
-    if (!detailItem) return null;
-    return <ProductStockDetail key={detailItem.key} stock={detailItem} formatMoney={fmtMoney} formatQuantity={fmtQty} />;
-  })();
+  }), [page, pageSize, totalCount, t, handleApplyCustomPageSize, setSearchParams, renderPageTotal, screens.md]);
 
   // Không còn khu vực nội dung nào được cấp → 403 chung thay vì trang trắng.
   const canViewProductsPage =
@@ -455,11 +410,12 @@ export const Products: React.FC = () => {
             <div className="overflow-hidden border border-slate-200/80 rounded-xl bg-white">
               <SmartTable
                 immutableRows
+                responsiveExpanded={!screens.md}
             rowHoverable={false}
             className="smart-table-css-hover"
                 loading={isLoading}
                 rowKey="key"
-                columns={columns as any}
+                columns={columns}
                 dataSource={items}
                 rowSelection={tableRowSelection}
                 selectedRowKeys={selectedRowKeys}
@@ -477,29 +433,7 @@ export const Products: React.FC = () => {
         )}
       </div>
 
-      {/* Detail Drawer — POST /api/stock-center/stock */}
-      <Drawer
-        title={
-          <div className="flex items-center gap-2">
-            <BoxPlotOutlined className="text-blue-600" />
-            <span>{t('sp_detail_title', { id: detailItem?.maHH || '' })}</span>
-          </div>
-        }
-        open={detailKey !== null}
-        onClose={() => { detailRequestRef.current += 1; detailRecordRef.current = null; setDetailKey(null); setDetailItem(null); setDetailError(null); setDetailLoading(false); }}
-        extra={
-          <Button
-            icon={<ReloadOutlined />}
-            loading={detailLoading}
-            onClick={() => { if (detailRecordRef.current) openDetail(detailRecordRef.current, true); }}
-          >
-            {t('refresh')}
-          </Button>
-        }
-        size={screens.md ? '60vw' : '100vw'}
-      >
-        {detailView}
-      </Drawer>
+      <ProductStockDrawer detail={stockDetail} />
     </PageContainer>
   );
 };

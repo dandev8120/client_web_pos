@@ -192,7 +192,13 @@
 }
 
 /* Tree connectors for the sidebar's nested navigation. */
+.pos-sidebar-menu.ant-menu,
+.dark-theme .pos-sidebar-menu.ant-menu {
+  background: transparent !important;
+}
+
 .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu {
+  background: transparent !important;
   --tree-line-color: color-mix(in srgb, currentColor 18%, transparent);
   --tree-item-height: 40px;
   --tree-indent: 12px; /* khoảng cách từ đường dọc tới item */
@@ -296,7 +302,7 @@
     min-width: 0 !important;
   }
   .ant-picker-range .ant-picker-input > input {
-    font-size: 12px !important;
+    font-size: 16px !important;
     padding: 0 !important;
   }
   .ant-picker-range .ant-picker-separator {
@@ -308,13 +314,19 @@
 
   /* Dropdown popup panel responsiveness */
   .ant-picker-dropdown {
+    position: fixed !important;
+    top: max(8px, env(safe-area-inset-top)) !important;
+    bottom: auto !important;
     max-width: calc(100vw - 16px) !important;
     left: 8px !important;
   }
 
   .ant-picker-dropdown .ant-picker-panel-container {
-    max-width: calc(100vw - 16px) !important;
-    overflow-x: auto !important;
+    width: calc(100vw - 16px) !important;
+    max-width: 100% !important;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+    overflow: auto !important;
+    overscroll-behavior: contain;
   }
 
   .ant-picker-dropdown .ant-picker-panel-layout {
@@ -323,12 +335,19 @@
   }
 
   .ant-picker-dropdown .ant-picker-presets {
-    max-width: 100% !important;
+    flex: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
     border-right: none !important;
     border-bottom: 1px solid rgba(5, 5, 5, 0.06) !important;
   }
 
   .ant-picker-dropdown .ant-picker-presets ul {
+    height: auto !important;
+    flex: none !important;
+    overflow: visible !important;
+    border-inline-end: none !important;
     display: flex !important;
     flex-wrap: wrap !important;
     gap: 4px !important;

@@ -1,3 +1,4 @@
+import { CopyButton } from '../components/CopyButton';
 import { useTranslation } from 'react-i18next';
 import { ApplicationLogPanel } from '../components/audit/ApplicationLogPanel';
 import { copyToClipboard } from '../utils/clipboard';
@@ -387,9 +388,10 @@ const AuditLogs: React.FC = () => {
       render: (_, log) => (
         <div>
           <div className="font-semibold text-slate-800">{getModuleLabel(log.path)}</div>
-          <Paragraph className="!mb-0 text-xs" copyable={{ text: log.meta.locationHref || log.path }} ellipsis={{ rows: 1 }}>
-            {log.path}
-          </Paragraph>
+          <div className="flex min-w-0 items-center">
+            <Paragraph className="!mb-0 min-w-0 text-xs" ellipsis={{ rows: 1 }}>{log.path}</Paragraph>
+            <CopyButton value={log.meta.locationHref || log.path} />
+          </div>
         </div>
       ),
     },
@@ -436,9 +438,10 @@ const AuditLogs: React.FC = () => {
             <Tag color={auditStatusColor(log)}>
               {!isApiLog(log) ? 'UI' : status || 'ERROR'}
             </Tag>
-            <Paragraph className="!mb-0 max-w-44 font-mono text-xs" copyable={{ text: log.meta.traceId || '' }} ellipsis>
-              {log.meta.traceId || 'no-trace'}
-            </Paragraph>
+            <div className="flex max-w-44 items-center">
+              <Paragraph className="!mb-0 min-w-0 font-mono text-xs" ellipsis>{log.meta.traceId || 'no-trace'}</Paragraph>
+              <CopyButton value={log.meta.traceId || ''} />
+            </div>
           </Space>
         );
       },
@@ -573,7 +576,7 @@ const AuditLogs: React.FC = () => {
             <Button
               onClick={() => {
                 if (!selectedLog) return;
-                void copyToClipboard(JSON.stringify(selectedLog.toJSON(), null, 2), 'Đã copy JSON audit log.');
+                void copyToClipboard(JSON.stringify(selectedLog.toJSON(), null, 2));
               }}
             >
               Copy JSON

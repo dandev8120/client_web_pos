@@ -1,3 +1,4 @@
+import { CopyButton } from '../CopyButton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Col, DatePicker, Form, Input, Row, Space, Tag, Typography } from 'antd';
 import { DownloadOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
@@ -12,7 +13,7 @@ import { message } from '../../services/toastMessage';
 interface LogFilters { eventName?: string; keyword?: string; range: [Dayjs, Dayjs] }
 
 function renderDetails(row: ApplicationLogEntryDto) {
-  return <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', margin: 0 }} copyable>{row.message}</Typography.Paragraph>;
+  return <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{row.message}<CopyButton value={row.message} /></Typography.Paragraph>;
 }
 
 export function ApplicationLogPanel({ active, canExport }: Readonly<{ active: boolean; canExport: boolean }>) {

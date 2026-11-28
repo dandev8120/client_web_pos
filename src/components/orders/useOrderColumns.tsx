@@ -77,7 +77,7 @@ function QuickCopy({ value }: Readonly<{ value: string }>) {
       aria-label={`${label}: ${value}`}
       onClick={event => {
         event.stopPropagation();
-        void copyToClipboard(value, t('otc_copied', { value }));
+        void copyToClipboard(value);
       }} />
   </Tooltip>;
 }
@@ -257,7 +257,7 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
       }
       case 'copy_row': {
         const rowText = formatOrderRowToText(record, i18n?.language);
-        void copyToClipboard(rowText, i18n.t('otm_row_copied', { id: record.id }));
+        void copyToClipboard(rowText);
         break;
       }
       case 'delete': {

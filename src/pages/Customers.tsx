@@ -1,3 +1,4 @@
+import { CopyButton } from '../components/CopyButton';
 import {
 DeleteOutlined,
 EditOutlined,
@@ -120,7 +121,7 @@ const Customers: React.FC = () => {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', marginBottom: 4 }}>
             <MailOutlined style={{ marginRight: 8, color: '#8c8c8c' }} />
-            <Text copyable style={{ fontSize: 13 }}>{record.email}</Text>
+            <Text style={{ fontSize: 13 }}>{record.email}<CopyButton value={record.email} /></Text>
           </div>
           <div style={{ display: 'flex', alignItems: 'center' }}>
             <PhoneOutlined style={{ marginRight: 8, color: '#8c8c8c' }} />

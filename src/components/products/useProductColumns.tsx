@@ -1,3 +1,4 @@
+import type { SmartTableColumn } from '../SmartTable';
 import '../salesTableCells.css';
 import {
 CopyOutlined,
@@ -24,6 +25,7 @@ export const fmtMoney = (val: number) => `${(Number(val) || 0).toLocaleString('v
 export const fmtQty = (val: number | null | undefined) => (val === null || val === undefined ? '—' : Number(val).toLocaleString('vi-VN'));
 
 export interface UseProductColumnsProps {
+  compact?: boolean;
   productsUiAccess: Record<string, boolean>;
   openDetail: (record: StockItemDto) => void;
   handleExportRowCsv: (record: StockItemDto) => void;
@@ -76,7 +78,7 @@ const ProductActionCell: React.FC<ProductActionCellProps> = React.memo(({
         setSyncing(false);
       }
     } else if (key === 'copy_row') {
-      void copyToClipboard(JSON.stringify(record, null, 2), i18n.t('sp_row_copied', { id: record.maHH }));
+      void copyToClipboard(JSON.stringify(record, null, 2));
     } else if (key === 'export_excel') {
       handleExportRowCsv(record);
     } else if (key === 'delete') {
@@ -137,14 +139,15 @@ const ProductActionCell: React.FC<ProductActionCellProps> = React.memo(({
 });
 
 export const useProductColumns = ({
-  productsUiAccess, openDetail, handleExportRowCsv, handleSyncSap,
+  compact = false, productsUiAccess, openDetail, handleExportRowCsv, handleSyncSap,
   setItems, setTotalCount, modal, i18n
-}: UseProductColumnsProps) => {
+}: UseProductColumnsProps): SmartTableColumn<StockItemDto>[] => {
   return [
     {
       title: i18n.t('sp_col_site'),
       dataIndex: 'maKho',
       key: 'site',
+      responsive: ['md'],
       width: 150,
       align: 'center' as const,
       searchable: true,
@@ -159,7 +162,7 @@ export const useProductColumns = ({
       dataIndex: 'maHH',
       key: 'maHH',
       fixed: 'left' as const,
-      width: 190,
+      width: compact ? 140 : 190,
       align: 'center' as const,
       searchable: true,
       searchFields: ['maBC', 'tenHH'],
@@ -179,7 +182,7 @@ export const useProductColumns = ({
                 className="cursor-pointer hover:text-blue-600 shrink-0 sales-cell-secondary"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void copyToClipboard(record.maHH, i18n.t('sp_copied_sku', { code: record.maHH }));
+                  void copyToClipboard(record.maHH);
                 }}
               />
             )}
@@ -193,7 +196,7 @@ export const useProductColumns = ({
                 className="cursor-pointer hover:text-blue-600 sales-cell-secondary"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void copyToClipboard(record.maBC, i18n.t('sp_copied_bc', { code: record.maBC }));
+                  void copyToClipboard(record.maBC);
                 }}
               />
             )}
@@ -205,6 +208,7 @@ export const useProductColumns = ({
       title: i18n.t('sp_col_name'),
       dataIndex: 'tenHH',
       key: 'tenHH',
+      responsive: ['md'],
       width: 250,
       align: 'center' as const,
       searchable: true,
@@ -223,6 +227,7 @@ export const useProductColumns = ({
       title: i18n.t('sp_col_sap'),
       dataIndex: 'luongSap',
       key: 'luongSap',
+      responsive: ['md'],
       width: 110,
       align: 'center' as const,
       sorter: (a: StockItemDto, b: StockItemDto) => (a.luongSap ?? 0) - (b.luongSap ?? 0),
@@ -234,6 +239,7 @@ export const useProductColumns = ({
       title: i18n.t('sp_col_price'),
       dataIndex: 'donGia',
       key: 'donGia',
+      responsive: ['md'],
       width: 130,
       align: 'center' as const,
       sorter: (a: StockItemDto, b: StockItemDto) => a.donGia - b.donGia,
@@ -242,9 +248,9 @@ export const useProductColumns = ({
       )
     },
     {
-      title: i18n.t('actions'),
+      title: compact ? <MoreOutlined aria-label={i18n.t('actions')} /> : i18n.t('actions'),
       key: 'actions',
-      width: 90,
+      width: compact ? 48 : 90,
       align: 'center' as const,
       fixed: 'right' as const,
       render: (_: any, record: StockItemDto) => (

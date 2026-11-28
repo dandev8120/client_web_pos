@@ -1,3 +1,4 @@
+import { copyToClipboard } from '../utils/clipboard';
 /**
  * Cổng VAT dùng chung cho trang Orders:
  * - Nút "Mở cổng VAT" trong OrderDetailView (quyền SALES_ORDERS_DETAIL_VAT_PORTAL_OPEN)
@@ -24,14 +25,10 @@ type VatOrderInput = Pick<DataType, 'storeId' | 'id' | 'total'>;
 const STR = {
   vi: {
     invalidLink: 'Liên kết VAT không hợp lệ.',
-    copied: 'Đã sao chép liên kết VAT.',
-    opened: 'Đã sao chép liên kết và mở cổng VAT.',
     failed: 'Không tạo được liên kết VAT.',
   },
   en: {
     invalidLink: 'Invalid VAT link.',
-    copied: 'VAT link copied.',
-    opened: 'VAT link copied and portal opened.',
     failed: 'Could not create VAT link.',
   },
 } as const;
@@ -81,33 +78,13 @@ export function resolveVatHref(link: string, lang?: string): VatPortalLinks {
   return { href: parsed.toString(), absolute: parsed.toString() };
 }
 
-async function copyTextWithFallback(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return;
-  } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand('copy');
-    } finally {
-      ta.remove();
-    }
-  }
-}
-
 /** Chỉ sao chép liên kết cổng VAT (chuột phải / giữ lâu trên nút). */
 export async function copyVatPortalLink(order: VatOrderInput, lang?: string): Promise<string | null> {
   const locale = langOf(lang);
   try {
     const link = await buildOrderVatUrl(order);
     const { absolute } = resolveVatHref(link, lang);
-    await copyTextWithFallback(absolute);
-    message.success(STR[locale].copied);
+    if (!await copyToClipboard(absolute)) return null;
     return absolute;
   } catch (err: unknown) {
     message.error(vatErrorMessage(locale, err));
@@ -121,13 +98,8 @@ export async function openVatPortal(order: VatOrderInput, lang?: string): Promis
   try {
     const link = await buildOrderVatUrl(order);
     const { href, absolute } = resolveVatHref(link, lang);
-    try {
-      await copyTextWithFallback(absolute);
-    } catch {
-      /* clipboard có thể bị chặn; vẫn mở cổng */
-    }
+    await copyToClipboard(absolute);
     window.open(href, '_blank', 'noopener');
-    message.success(STR[locale].opened);
     return absolute;
   } catch (err: unknown) {
     message.error(vatErrorMessage(locale, err));
