@@ -1,13 +1,13 @@
 import { beginSessionCache, resetSessionCaches, getAccessTokenSid, TOKEN_STORAGE_KEY } from "@/utils/authStorage";
 import { useEffect, useMemo, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import { Result } from 'antd';
+import { Alert, Button, Result } from 'antd';
 import { useAuth } from 'react-oidc-context';
 import { extractOidcUser } from "@/utils/oidcConfig";
 import i18n from "@/i18n/index";
 import { Error401 } from "@/app/routes/ErrorPages";
 import { ApiResponseError } from "@/api/apiResponse";
-import { type ErrorCode, type ForbiddenRecovery } from "@/utils/errorRoutes";
+import { errorPageCode, type ErrorCode, type ForbiddenRecovery } from "@/utils/errorRoutes";
 import { initAuditLogger } from "@/services/auditLogger";
 import { auditWorker } from "@/workers/auditWorkerClient";
 import { siteService } from "@/services/siteService";
@@ -80,7 +80,8 @@ export function AuthenticatedApplication({ themeMode, setThemeMode, layout, setL
   // sid không gate lại (key giữ nguyên), phiên/tài khoản mới thì gate lại.
   const authzKey = user ? `${sessionKey}||${(user.roles || []).join(',')}` : null;
   const [authzReadyFor, setAuthzReadyFor] = useState<string | null>(null);
-  const [authzFailure, setAuthzFailure] = useState<{ identityKey: string; code: ErrorCode }>();
+  const [authzFailure, setAuthzFailure] = useState<{ identityKey: string; code?: ErrorCode; message: string }>();
+  const [authzAttempt, setAuthzAttempt] = useState(0);
   const [forbiddenRecovery, setForbiddenRecovery] = useState<ForbiddenRecovery>();
 
   useEffect(() => {
@@ -143,6 +144,8 @@ export function AuthenticatedApplication({ themeMode, setThemeMode, layout, setL
 
     const key = authzKey;
     setForbiddenRecovery(undefined);
+    setAuthzReadyFor(null);
+    setAuthzFailure(undefined);
     let active = true;
 
     // Session setup above clears caches and installs the current token before this load.
@@ -169,12 +172,14 @@ export function AuthenticatedApplication({ themeMode, setThemeMode, layout, setL
     }).catch((err) => {
       if (!active) return;
       console.warn('Cannot sync authorization function codes', err);
-      const code = err instanceof ApiResponseError && (err.code === 401 || err.code === 403) ? err.code : 500;
-      setAuthzFailure({ identityKey: key, code });
+      const code = errorPageCode(err instanceof ApiResponseError ? err.code : 500);
+      const failureMessage = err instanceof Error ? err.message : i18n.t('error_500_subtitle');
+      if (code === undefined) message.error(failureMessage);
+      setAuthzFailure({ identityKey: key, code, message: failureMessage });
       setAuthzReadyFor(key);
     });
     return () => { active = false; };
-  }, [auth.isAuthenticated, authzKey]);
+  }, [auth.isAuthenticated, authzKey, authzAttempt]);
 
   const handleLogout = async () => {
     resetSessionCaches();
@@ -230,6 +235,16 @@ export function AuthenticatedApplication({ themeMode, setThemeMode, layout, setL
   // Login xong nhưng fetchMe chưa xong -> spinner thay vì vẽ layout thiếu quyền.
   if (user && authzKey && authzReadyFor !== authzKey) {
     return <FullScreenLoading />;
+  }
+
+  if (user && authzFailure?.identityKey === authzKey && authzFailure.code === undefined) {
+    return <div className="p-4">
+      <Alert type="error" showIcon title={authzFailure.message} action={
+        <Button onClick={() => setAuthzAttempt(attempt => attempt + 1)}>
+          {i18n.t('error_refresh_button', 'Làm mới')}
+        </Button>
+      } />
+    </div>;
   }
 
   return <AppRoutes user={user} onLogout={handleLogout}

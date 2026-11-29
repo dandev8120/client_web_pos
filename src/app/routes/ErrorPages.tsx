@@ -5,24 +5,10 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 import { useTranslation } from 'react-i18next';
 import { accessControlService } from "@/services/accessControlService";
 
-
-
-
-
-
-
-
-
-/** Trang hiện tại (path + query) — dùng làm returnUrl khi điều hướng sang trang lỗi. */
-
-
-/** Đường dẫn trang lỗi kèm returnUrl (nằm trong layout để giữ sidebar). */
-
-
 export const ErrorRouteGate: React.FC<{ bootstrapError?: ErrorCode; children: React.ReactNode }> = ({ bootstrapError, children }) => {
   const location = useLocation();
   const match = /^\/error\/(401|403|404|500|503)$/.exec(location.pathname);
-  const code = bootstrapError ?? (match ? Number(match[1]) as ErrorCode : undefined);
+  const code = match ? Number(match[1]) as ErrorCode : bootstrapError;
   if (code) {
     const target = errorPath(code, `${location.pathname}${location.search}${location.hash}`);
     if (`${location.pathname}${location.search}${location.hash}` !== target) return <Navigate to={target} replace />;

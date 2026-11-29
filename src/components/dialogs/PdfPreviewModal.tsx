@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Spin } from 'antd';
+import { Button, Modal, Spin, Typography } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import * as pdfjsLib from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -102,8 +102,8 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
 
   if (canDownload && onDownload) {
     footerButtons.push(
-      <Button key="download" type="primary" icon={<DownloadOutlined />} onClick={onDownload}>
-        Tải {fileName}
+      <Button key="download" type="primary" icon={<DownloadOutlined />} onClick={onDownload} title={fileName}>
+        Tải PDF
       </Button>
     );
   }
@@ -115,7 +115,12 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
       width={width}
       centered
       zIndex={1200}
-      title={<span className="font-bold">Xem trước hóa đơn VAT ({pageCount > 0 ? `${pageCount} trang` : '...'})</span>}
+      title={<div style={{ minWidth: 0, paddingInlineEnd: 24 }}>
+        <span className="font-bold">Xem trước hóa đơn VAT ({pageCount > 0 ? `${pageCount} trang` : '...'})</span>
+        <Typography.Text type="secondary" ellipsis={{ tooltip: fileName }} style={{ display: 'block', maxWidth: '100%' }}>
+          {fileName}
+        </Typography.Text>
+      </div>}
       footer={footerButtons}
     >
       {isRendering && (

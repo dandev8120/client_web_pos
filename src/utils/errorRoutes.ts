@@ -5,6 +5,20 @@ export interface ForbiddenRecovery {
 
 export type ErrorCode = 401 | 403 | 404 | 500 | 503;
 
+/** Only a blocking page/bootstrap failure chooses an error route; action errors stay with their caller. */
+export function errorPageCode(status: number): ErrorCode | undefined {
+  switch (status) {
+    case 401:
+    case 403:
+    case 404:
+    case 500:
+    case 503:
+      return status;
+    default:
+      return status === 0 || status >= 500 ? 500 : undefined;
+  }
+}
+
 const BLOCKED_PREFIXES = [
   '/login',
   '/signin',

@@ -1,6 +1,7 @@
 import { getAccessTokenSid, TOKEN_STORAGE_KEY } from "@/utils/authStorage";
 import { subscribeLocalStorage } from "@/utils/subscribeLocalStorage";
 import { appConfigEndpoints } from "@/api/endpoints";
+import { toApiResponseError } from "@/api/apiResponse";
 import { STORAGE_KEYS } from "@/constants/storageKeys";
 import type {
   RuntimeSettingsAdminDto,
@@ -129,6 +130,8 @@ export const appConfigService = {
     const startedAt = performance.now();
     const task = (async () => {
       const response = await appConfigEndpoints.get();
+      if (requestId !== latestRequest || userId !== currentUserId) return null;
+      if (!response.success) throw toApiResponseError(response);
       const config = unwrap<AppConfigDto>(response);
       if (requestId !== latestRequest || userId !== currentUserId || config?.userId !== userId || !matchesTokenSession(config)) return null;
       if (config.serverTime) syncServerClock(config.serverTime, startedAt, performance.now());

@@ -131,9 +131,6 @@ export function createHttpClient(config: AxiosRequestConfig = {}) {
 }
 
 type BackendErrorResponse<T = unknown> = {
-  success?: boolean;
-  isSuccess?: boolean;
-  code?: unknown;
   message?: unknown;
   data?: T;
   errors?: unknown;
@@ -142,21 +139,6 @@ type BackendErrorResponse<T = unknown> = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function toStatusCode(value: unknown, fallback: number) {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value;
-  }
-
-  if (typeof value === 'string') {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
-
-  return fallback;
 }
 
 function toMessage(value: unknown, fallback: string) {
@@ -172,7 +154,8 @@ export function getAxiosErrorMessage<T = unknown>(
   }
 
   const axiosError = error as AxiosError<any>;
-  const statusCode = axiosError.response?.status || 500;
+  // No response (network/CORS/timeout) has no readable HTTP status.
+  const statusCode = axiosError.response?.status ?? 0;
   const body = axiosError.response?.data as unknown;
 
   if (!isRecord(body)) {
@@ -180,7 +163,6 @@ export function getAxiosErrorMessage<T = unknown>(
   }
 
   const responseBody = body as BackendErrorResponse<T>;
-  const code = toStatusCode(responseBody.code, statusCode);
   const message = toMessage(
     responseBody.message,
     toMessage(responseBody.error, axiosError.message || fallback)
@@ -195,10 +177,10 @@ export function getAxiosErrorMessage<T = unknown>(
   }
 
   return new ApiResponse<T>(
-    responseBody.success === true || responseBody.isSuccess === true,
+    false,
     (data ?? null) as T,
     message,
-    code
+    statusCode
   );
 }
 
