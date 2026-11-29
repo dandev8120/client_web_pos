@@ -60,6 +60,52 @@ interface AppRoutesProps extends Omit<AppPreferencesContext, 'applyPreferences'>
   forbiddenRecovery?: ForbiddenRecovery;
 }
 
+function PortalPageRoutes({ href, user, forbiddenRecovery }: Readonly<{ href: string; user: UserSession | null; forbiddenRecovery?: ForbiddenRecovery }>) {
+  return <Routes location={href}>
+    <Route index element={<Home />} />
+    <Route path="home" element={<Home />} />
+    <Route path="dashboard" element={<Dashboard />} />
+    <Route path="reports">
+      <Route index element={<Navigate to="/reports/summary" replace />} />
+      <Route path="summary" element={<Reports />} />
+      <Route path="schedules" element={<ReportSchedules />} />
+    </Route>
+    <Route path="sales">
+      <Route path="orders" element={<Orders />} />
+      <Route path="orders/detail/:site/:receipt" element={<Orders />} />
+      <Route path="orders/detail/:site" element={<Orders />} />
+      <Route path="orders/detail/*" element={<Orders />} />
+      <Route path="products" element={<Products />} />
+      <Route path="customers" element={<Customers />} />
+      <Route path="promotions" element={<Promotions />} />
+      <Route path="reports" element={<Navigate to="/reports/summary" replace />} />
+    </Route>
+    <Route path="system">
+      <Route path="access-control" element={<AccessControlManagement />} />
+      <Route path="app-config" element={<AppConfig />} />
+      <Route path="vat-config" element={<VatConfig />} />
+      <Route path="audit-logs" element={<AuditLogs />} />
+      <Route path="email" element={<EmailConfig />} />
+      {import.meta.env.DEV && <Route path="forms" element={<Navigate to="/library/forms" replace />} />}
+      {import.meta.env.DEV && <Route path="icons" element={<Navigate to="/library/icons" replace />} />}
+    </Route>
+    {import.meta.env.DEV && <Route path="library">
+      <Route index element={<Navigate to="forms" replace />} />
+      <Route path="forms" element={<Forms />} />
+      <Route path="icons" element={<Icons />} />
+    </Route>}
+    {/* Trang lỗi nằm trong layout để giữ sidebar + header. */}
+    <Route path="error">
+      <Route path="401" element={<Error401 />} />
+      <Route path="403" element={<Error403 recovery={forbiddenRecovery} userRoles={user?.roles} />} />
+      <Route path="404" element={<Error404 />} />
+      <Route path="500" element={<Error500 />} />
+      <Route path="503" element={<Error503 />} />
+    </Route>
+    <Route path="*" element={<ErrorRedirect code={404} />} />
+  </Routes>;
+}
+
 export function AppRoutes({ user, onLogout, authorizationError, forbiddenRecovery, themeMode, setThemeMode, layout, setLayout, setLanguage }: Readonly<AppRoutesProps>) {
   return (
     <Router>
@@ -79,7 +125,7 @@ export function AppRoutes({ user, onLogout, authorizationError, forbiddenRecover
           <Route path="/upgrading" element={<Upgrading />} />
 
           <Route
-            path="/"
+            path="/*"
             element={
               <RequireAuthenticatedLayout user={user}>
                 <ErrorRouteGate bootstrapError={authorizationError}>
@@ -91,53 +137,12 @@ export function AppRoutes({ user, onLogout, authorizationError, forbiddenRecover
                     layout={layout}
                     setLayout={setLayout}
                     setLanguage={setLanguage}
+                    renderPage={href => <PortalPageRoutes href={href} user={user} forbiddenRecovery={forbiddenRecovery} />}
                   />
                 </ErrorRouteGate>
               </RequireAuthenticatedLayout>
             }
-          >
-            <Route index element={<Home />} />
-            <Route path="home" element={<Home />} />
-            <Route path="dashboard" element={<Dashboard />} />
-            <Route path="reports">
-              <Route index element={<Navigate to="/reports/summary" replace />} />
-              <Route path="summary" element={<Reports />} />
-              <Route path="schedules" element={<ReportSchedules />} />
-            </Route>
-            <Route path="sales">
-              <Route path="orders" element={<Orders />} />
-              <Route path="orders/detail/:site/:receipt" element={<Orders />} />
-              <Route path="orders/detail/:site" element={<Orders />} />
-              <Route path="orders/detail/*" element={<Orders />} />
-              <Route path="products" element={<Products />} />
-              <Route path="customers" element={<Customers />} />
-              <Route path="promotions" element={<Promotions />} />
-              <Route path="reports" element={<Navigate to="/reports/summary" replace />} />
-            </Route>
-            <Route path="system">
-              <Route path="access-control" element={<AccessControlManagement />} />
-              <Route path="app-config" element={<AppConfig />} />
-              <Route path="vat-config" element={<VatConfig />} />
-              <Route path="audit-logs" element={<AuditLogs />} />
-              <Route path="email" element={<EmailConfig />} />
-              {import.meta.env.DEV && <Route path="forms" element={<Navigate to="/library/forms" replace />} />}
-              {import.meta.env.DEV && <Route path="icons" element={<Navigate to="/library/icons" replace />} />}
-            </Route>
-            {import.meta.env.DEV && <Route path="library">
-              <Route index element={<Navigate to="forms" replace />} />
-              <Route path="forms" element={<Forms />} />
-              <Route path="icons" element={<Icons />} />
-            </Route>}
-            {/* Trang lỗi nằm trong layout để giữ sidebar + header. */}
-            <Route path="error">
-              <Route path="401" element={<Error401 />} />
-              <Route path="403" element={<Error403 recovery={forbiddenRecovery} userRoles={user?.roles} />} />
-              <Route path="404" element={<Error404 />} />
-              <Route path="500" element={<Error500 />} />
-              <Route path="503" element={<Error503 />} />
-            </Route>
-            <Route path="*" element={<ErrorRedirect code={404} />} />
-          </Route>
+          />
         </Routes>
       </React.Suspense>
     </Router>

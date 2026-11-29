@@ -779,6 +779,7 @@ export default {
       "layout_mobile_menu_settings": "Cấu hình hệ thống",
       "layout_user_info_title": "Thông tin người dùng",
       "od_sync": "Đồng bộ",
+      "od_vat_invoice": "Hóa đơn VAT",
       "od_vat_portal": "Cổng VAT",
       "od_print_invoice": "In Hóa Đơn",
       "od_invoice_info": "Thông tin hóa đơn chứng từ",

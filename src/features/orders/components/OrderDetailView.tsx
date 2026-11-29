@@ -2,6 +2,9 @@ import { ProductStockDrawer, useProductStockDetail } from "@/features/products/c
 import { keyedEntries } from "@/utils/text";
 import { workflowStrokeWidth } from "@/utils/workflow";
 import { copyToClipboard } from "@/utils/clipboard";
+import { downloadBlob } from '@/utils/fileDownload';
+import { parseInvoiceReference } from '@/utils/invoiceReference';
+import { orderService } from '@/services/orderService';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Divider, Tooltip, theme } from 'antd';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
@@ -9,6 +12,7 @@ import { getBezierPath, Position } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
   FileTextOutlined,
+  FilePdfOutlined,
   CopyOutlined,
   PrinterOutlined,
   UpOutlined,
@@ -41,6 +45,7 @@ import {
   SALES_ORDERS_DETAIL_ACTIVITY_LOGS,
   SALES_ORDERS_DETAIL_DATA,
   SALES_ORDERS_DETAIL_PRINT,
+  SALES_ORDERS_DETAIL_VAT_DOWNLOAD,
   SALES_PRODUCTS_DETAIL,
 } from "@/constants/functionCodes";
 
@@ -48,6 +53,8 @@ interface OrderDetailViewProps {
   order: OrderSummaryRow;
   onPrint: (order: OrderSummaryRow) => void;
 }
+
+const PdfPreviewModal = React.lazy(() => import('@/components/dialogs/PdfPreviewModal').then(module => ({ default: module.PdfPreviewModal })));
 
 // Workflow activity log: số node, thời gian chạy mỗi node và thời gian tín hiệu đi qua dây nối (ms).
 const WORKFLOW_STEP_COUNT = 5;
@@ -83,6 +90,14 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
   const detail = getOrderDetailFull(order);
   const stockDetail = useProductStockDetail();
   const [stockTrigger, setStockTrigger] = useState<'sku' | 'barcode'>('sku');
+  const [invoiceLoading, setInvoiceLoading] = useState<'current' | 'original' | 'download' | null>(null);
+  const [invoicePreview, setInvoicePreview] = useState<{ blob: Blob; fileName: string } | null>(null);
+  const invoiceRequest = useRef(0);
+  useEffect(() => {
+    setInvoiceLoading(null);
+    setInvoicePreview(null);
+    return () => { invoiceRequest.current++; };
+  }, [order.key]);
   const closeStockDetail = stockDetail.closeDetail;
   useEffect(() => { closeStockDetail(); }, [order.key, closeStockDetail]);
 
@@ -90,9 +105,35 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
   const detailAccess = useFunctionAccessSet([
     SALES_PRODUCTS_DETAIL,
     SALES_ORDERS_DETAIL, SALES_ORDERS_DETAIL_SYNC, SALES_ORDERS_DETAIL_VAT_PORTAL_OPEN,
+    SALES_ORDERS_DETAIL_VAT_DOWNLOAD,
     SALES_ORDERS_DETAIL_INVOICE_INFO, SALES_ORDERS_DETAIL_PRODUCTS,
     SALES_ORDERS_DETAIL_SHIFT_INFO, SALES_ORDERS_DETAIL_ACTIVITY_LOGS, SALES_ORDERS_DETAIL_DATA,
   ]);
+
+  const handleVatInvoice = async (action: 'current' | 'original' | 'download') => {
+    if (invoiceLoading) return;
+    const requestId = ++invoiceRequest.current;
+    const reference = action === 'original' ? detail.receiptVoucher.originalUuid : detail.receiptVoucher.uuid;
+    setInvoiceLoading(action);
+    try {
+      const file = await orderService.downloadVatByReference(reference);
+      if (requestId !== invoiceRequest.current) return;
+      if (action === 'download') downloadBlob(file.blob, file.fileName);
+      else setInvoicePreview(file);
+    } catch (error) {
+      if (requestId === invoiceRequest.current) message.error(t('otm_vat_download_fail', { msg: error instanceof Error ? error.message : t('otm_unknown_error') }));
+    } finally {
+      if (requestId === invoiceRequest.current) setInvoiceLoading(null);
+    }
+  };
+
+  const invoiceValue = (value: string, action: 'current' | 'original') => {
+    const reference = action === 'original' ? detail.receiptVoucher.originalUuid : detail.receiptVoucher.uuid;
+    return detailAccess[SALES_ORDERS_DETAIL_VAT_DOWNLOAD] && parseInvoiceReference(reference)
+      ? <Button type="link" size="small" className="font-mono" style={{ padding: 0, height: 'auto' }} loading={invoiceLoading === action}
+          disabled={invoiceLoading !== null && invoiceLoading !== action} onClick={() => void handleVatInvoice(action)}>{value}</Button>
+      : <span className="font-mono font-bold text-slate-800">{value}</span>;
+  };
 
   const handleSyncData = () => {
     searchParams.set('forceRefresh', 'true');
@@ -562,6 +603,13 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
               {getFunctionTitleByCode(SALES_ORDERS_DETAIL_PRINT, t('od_print_invoice'), lang)}
             </Button>
           </FunctionGate>
+          <FunctionGate functionCode={SALES_ORDERS_DETAIL_VAT_DOWNLOAD}>
+            <Button icon={<FilePdfOutlined />} loading={invoiceLoading === 'download'}
+              disabled={!parseInvoiceReference(detail.receiptVoucher.uuid) || (invoiceLoading !== null && invoiceLoading !== 'download')}
+              onClick={() => void handleVatInvoice('download')}>
+              {getFunctionTitleByCode(SALES_ORDERS_DETAIL_VAT_DOWNLOAD, t('od_vat_invoice'), lang)}
+            </Button>
+          </FunctionGate>
         </div>
       </div>
 
@@ -650,11 +698,11 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                         </div>
                         <div className="flex justify-between text-xs">
                           <span className="text-slate-500">{t('od_inv_out')}</span>
-                          <span className="font-mono font-bold text-slate-800">{detail.order.invoiceNo || t('od_not_issued')}</span>
+                          {invoiceValue(detail.order.invoiceNo || t('od_not_issued'), 'current')}
                         </div>
                         <div className="flex justify-between text-xs">
                           <span className="text-slate-500">{t('od_inv_in')}</span>
-                          <span className="font-mono font-bold text-slate-800">{detail.order.invoiceId}</span>
+                          {invoiceValue(detail.order.invoiceId, 'original')}
                         </div>
                         <div className="flex justify-between text-xs">
                           <span className="text-slate-500">{t('od_channel')}</span>
@@ -1254,6 +1302,12 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
         </div>
       </div>
       <ProductStockDrawer detail={stockDetail} />
+      {invoicePreview && <React.Suspense fallback={null}>
+        <PdfPreviewModal open blob={invoicePreview.blob} fileName={invoicePreview.fileName} onClose={() => setInvoicePreview(null)}
+          onDownload={() => {
+            if (detailAccess[SALES_ORDERS_DETAIL_VAT_DOWNLOAD]) downloadBlob(invoicePreview.blob, invoicePreview.fileName);
+          }} />
+      </React.Suspense>}
     </div>
   );
 };

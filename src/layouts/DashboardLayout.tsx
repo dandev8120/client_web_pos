@@ -64,7 +64,9 @@ import {
 } from 'antd';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { WorkspaceTabs } from '@/components/common/WorkspaceTabs';
+import { clearWorkspaceTabs } from '@/utils/workspaceTabs';
 import { oidcAuthority } from "@/utils/oidcConfig";
 import { trimTrailingSlashes } from "@/utils/text";
 
@@ -87,6 +89,7 @@ const { Header, Content, Sider, Footer } = Layout;
 const { Title, Text } = Typography;
 
 interface DashboardLayoutProps {
+  renderPage: (href: string) => React.ReactNode;
   user: { name: string; role?: string; [key: string]: any };
   onLogout: () => void;
   themeMode: 'light' | 'dark' | 'system';
@@ -217,6 +220,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   layout, 
   setLayout,
   setLanguage,
+  renderPage,
 }) => {
   const [collapsed, setCollapsed] = useState(true);
   const [mobileMenuVisible, setMobileMenuVisible] = useState(false);
@@ -282,6 +286,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   }, []);
 
   const handleLogout = () => {
+    clearWorkspaceTabs();
     onLogout();
   };
 
@@ -407,14 +412,16 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
    *                 (Không Cấp Quyền) -> 403.
    *   allowed    -> granted (or the URL is not ACL-managed).
    */
-  const routeAccess = useMemo(() => {
-    if (/^\/error\/(401|403|404|500|503)$/.test(location.pathname)) return 'allowed';
-    if (location.pathname === '/library' || location.pathname.startsWith('/library/')
-      || location.pathname === '/system/forms' || location.pathname === '/system/icons') {
+  const getRouteAccess = React.useCallback((pathname: string) => {
+    if (/^\/error\/(401|403|404|500|503)$/.test(pathname)) return 'allowed';
+    if (pathname === '/library' || pathname.startsWith('/library/')
+      || pathname === '/system/forms' || pathname === '/system/icons') {
       return import.meta.env.DEV ? 'allowed' : 'notFound';
     }
-    return accessControlService.resolveRouteAccess(location.pathname, userRoles);
-  }, [location.pathname, userRoles, aclRevision]);
+    return accessControlService.resolveRouteAccess(pathname, userRoles);
+  }, [userRoles, aclRevision]);
+  const routeAccess = getRouteAccess(location.pathname);
+  const canOpenWorkspacePage = React.useCallback((pathname: string) => getRouteAccess(pathname) === 'allowed', [getRouteAccess]);
 
   // Flatten menu for search
   const searchableModules = useMemo(() => {
@@ -1028,11 +1035,19 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {renderHeader()}
         <TopLoadingBar />
         <Content style={{ margin: isMobile ? '12px 12px 0' : '16px 20px 0', overflow: 'initial' }}>
-          <div key={location.pathname} style={{ minHeight: 'calc(100vh - 160px)' }}>
+          <div style={{ minHeight: 'calc(100vh - 160px)', minWidth: 0 }}>
             <ErrorBoundary>
               {routeAccess === 'notFound' && <Navigate to={errorPath(404)} replace />}
               {routeAccess === 'forbidden' && <Navigate to={errorPath(403, `${location.pathname}${location.search}${location.hash}`)} replace />}
-              {routeAccess === 'allowed' && (<React.Suspense fallback={<RouteSkeletonFallback />}><Outlet /></React.Suspense>)}
+              {routeAccess === 'allowed' && <WorkspaceTabs key={String(user.sub || '')} owner={String(user.sub || '')}
+                canOpen={canOpenWorkspacePage} fallback={<RouteSkeletonFallback />} renderPage={renderPage}
+                getTitle={href => {
+                  const pathname = new URL(href, 'https://portal.invalid').pathname;
+                  if (pathname === '/' || pathname === '/home') return t('home');
+                  const module = searchableModules.filter(item => pathname === item.path || pathname.startsWith(`${item.path}/`)).sort((a, b) => b.path.length - a.path.length)[0];
+                  const receipt = /^\/sales\/orders\/detail\/[^/]+\/([^/]+)/.exec(pathname)?.[1];
+                  return receipt ? `${module?.label || t('orders')} · ${receipt}` : (module?.label || pathname);
+                }} />}
             </ErrorBoundary>
           </div>
         </Content>

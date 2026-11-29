@@ -779,6 +779,7 @@ export default {
       "layout_mobile_menu_settings": "System settings",
       "layout_user_info_title": "User information",
       "od_sync": "Sync",
+      "od_vat_invoice": "VAT invoice",
       "od_vat_portal": "VAT portal",
       "od_print_invoice": "Print invoice",
       "od_invoice_info": "Invoice voucher info",

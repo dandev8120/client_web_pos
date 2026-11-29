@@ -73,7 +73,9 @@ export function installDevToolsShortcutGuard(
   const listenerOptions = { capture: true };
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.isComposing) return;
-    const key = (event.code.startsWith('Key') ? event.code.slice(3) : event.key).toLowerCase();
+    const code = event.code ?? '';
+    const key = (code.startsWith('Key') ? code.slice(3) : (event.key || code)).toLowerCase();
+    if (!key) return;
     const toolKey = ['i', 'j', 'c', 'k', 'e'].includes(key);
     const windowsShortcut = event.ctrlKey && event.shiftKey && !event.metaKey
       && ((toolKey && !event.altKey) || (key === 'i' && event.altKey));

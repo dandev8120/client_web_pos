@@ -15,6 +15,7 @@ export const STORAGE_KEYS = {
   USER_PERMISSION_LIST: 'userPermissionList',
   FUNCTION: 'functionTree',
   APP_CONFIG: 'appConfig',
+  WORKSPACE_TABS: 'workspaceTabs',
   TENANT_BRANCHES: 'tenantBranches',
   STOCK_MAHH_BC: 'stockMaHhBc',
   STOCK_MAKHO: 'stockMaKho',
