@@ -1,11 +1,13 @@
 import { apiPos, apiSap, apiSf } from "@/api/apiClient";
 import { ApiResponse } from "@/api/apiResponse";
 import { OrderResponseDto, OrderRequestDto, OrderSearchPayloadDto } from "@/types/orderContracts";
-import { InvoiceRepresentationRequestDto } from "@/types/invoiceContracts";
+import type { InvoiceRepresentationFile, InvoiceRepresentationRequestDto } from "@/types/invoiceContracts";
+import { readInvoiceRepresentation } from '@/utils/invoiceRepresentation';
 import type { ReceiptSearchWireResponse } from "@/types/receiptSearchResponse";
 
 const RECEIPTS_API_PATH = '/api/receipts-center';
 const ORDERS_API_PATH = '/api/v1/orders';
+const INVOICE_REPRESENTATION_PATH = '/api/v2/invoice/getinvoicerepresentation';
 
 export const receiptEndpoints = {
   search: (payload: OrderSearchPayloadDto): Promise<ApiResponse<ReceiptSearchWireResponse>> => {
@@ -35,11 +37,17 @@ export const orderEndpoints = {
 };
 
 export const invoiceEndpoints = {
-  getRepresentationFile: (payload: InvoiceRepresentationRequestDto): Promise<ApiResponse<any>> => {
-    return apiSf.post<any, InvoiceRepresentationRequestDto>(
-      '/api/v2/invoice/getinvoicerepresentationtofile',
+  getRepresentationFile: async (payload: InvoiceRepresentationRequestDto): Promise<ApiResponse<InvoiceRepresentationFile>> => {
+    let disposition = '';
+    const result = await apiSf.post<Blob, InvoiceRepresentationRequestDto>(
+      INVOICE_REPRESENTATION_PATH,
       payload,
-      { responseType: 'blob' }
+      { responseType: 'blob', transformResponse: [(content: Blob, headers) => {
+        disposition = String(headers['content-disposition'] || '');
+        return content;
+      }] }
     );
+    if (!result.success) return ApiResponse.error(result.message, result.code);
+    return ApiResponse.success(await readInvoiceRepresentation(result.data, disposition));
   },
 };

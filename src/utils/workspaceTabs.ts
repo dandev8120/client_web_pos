@@ -6,7 +6,8 @@ export function workspaceTab(href: unknown): WorkspaceTab | null {
   const url = new URL(href, 'https://portal.invalid');
   if (url.origin !== 'https://portal.invalid' || /^\/(?:error|login|signin[^/]*|signout[^/]*|maintenance|upgrading|api|oidc-proxy|vat)(?:\/|$)/.test(url.pathname)) return null;
   const pathname = url.pathname.replace(/\/+$/, '') || '/';
-  return { key: pathname === '/home' ? '/' : pathname, href: `${url.pathname}${url.search}${url.hash}` };
+  if (pathname === '/' || pathname === '/home' || pathname === '/dashboard') return null;
+  return { key: pathname, href: `${url.pathname}${url.search}${url.hash}` };
 }
 
 export function updateWorkspaceTab(state: WorkspaceTabsState, href: string): WorkspaceTabsState {

@@ -9,8 +9,9 @@ import {
 import { OrderSummaryRow } from "@/types/orderModels";
 import { OrderMapper as OrderHelperMapper, cleanSiteCode } from "@/utils/orderMapping";
 import { cleanPayload } from "@/utils/cleanPayload";
-import { InvoiceRepresentationRequestDto } from "@/types/invoiceContracts";
+import type { InvoiceRepresentationFile, InvoiceRepresentationRequestDto } from "@/types/invoiceContracts";
 import { parseInvoiceReference } from '@/utils/invoiceReference';
+import { invoiceRepresentationFileName } from '@/utils/invoiceRepresentation';
 import { extractErrorMessage, toApiResponseError } from "@/api/apiResponse";
 import { receiptEndpoints, invoiceEndpoints } from "@/api/endpoints";
 import { accessControlService } from "./accessControlService";
@@ -187,10 +188,9 @@ export class OrderService {
   }
 
   /**
-   * Flow: POST {sfHost}/api/v2/invoice/getinvoicerepresentationtofile
-   * Response: File (PDF binary) with Content-Disposition header
+   * Invoice API group normalizes JSON/Base64 and direct PDF responses.
    */
-  public async downLoadVAT(siteNo: string, receiptNo: string, permission: typeof SALES_ORDERS_TABLE_VAT_DOWNLOAD | typeof SALES_ORDERS_DETAIL_VAT_DOWNLOAD = SALES_ORDERS_TABLE_VAT_DOWNLOAD): Promise<{ blob: Blob; fileName: string }> {
+  public async downLoadVAT(siteNo: string, receiptNo: string, permission: typeof SALES_ORDERS_TABLE_VAT_DOWNLOAD | typeof SALES_ORDERS_DETAIL_VAT_DOWNLOAD = SALES_ORDERS_TABLE_VAT_DOWNLOAD): Promise<InvoiceRepresentationFile> {
     accessControlService.requireAccess(permission);
     const payload: InvoiceRepresentationRequestDto = { siteNo, receiptNo };
     try {
@@ -198,15 +198,15 @@ export class OrderService {
       if (!result.success || !result.data) {
         throw new Error(result.message || 'Không tải được hóa đơn VAT');
       }
-      const fileName = `invoice_${siteNo}_${receiptNo}.pdf`;
-      return { blob: result.data as Blob, fileName };
+      const fileName = invoiceRepresentationFileName(result.data.fileName, siteNo, receiptNo);
+      return { blob: result.data.blob, fileName };
     } catch (err: any) {
       const axiosError = getAxiosErrorMessage(err, 'Lỗi kết nối API lấy hóa đơn VAT');
       throw new Error(axiosError.message || 'Tải hóa đơn VAT thất bại');
     }
   }
 
-  public async downloadVatByReference(reference: string): Promise<{ blob: Blob; fileName: string }> {
+  public async downloadVatByReference(reference: string): Promise<InvoiceRepresentationFile> {
     const payload = parseInvoiceReference(reference);
     if (!payload) throw new Error('Mã chứng từ hóa đơn không hợp lệ.');
     return this.downLoadVAT(payload.siteNo, payload.receiptNo, SALES_ORDERS_DETAIL_VAT_DOWNLOAD);

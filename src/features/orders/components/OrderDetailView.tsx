@@ -26,6 +26,7 @@ import {
   CheckOutlined,
 } from '@ant-design/icons';
 import { OrderSummaryRow } from "@/types/orderModels";
+import type { InvoiceRepresentationFile } from '@/types/invoiceContracts';
 import { cleanSiteCode, getOrderDetailFull, parseDiscountCodesToLines } from "@/utils/orderMapping";
 import { openVatPortal, copyVatPortalLink } from "@/services/vatPortalService";
 import { StatusIndicator } from './StatusIndicator';
@@ -90,8 +91,8 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
   const detail = getOrderDetailFull(order);
   const stockDetail = useProductStockDetail();
   const [stockTrigger, setStockTrigger] = useState<'sku' | 'barcode'>('sku');
-  const [invoiceLoading, setInvoiceLoading] = useState<'current' | 'original' | 'download' | null>(null);
-  const [invoicePreview, setInvoicePreview] = useState<{ blob: Blob; fileName: string } | null>(null);
+  const [invoiceLoading, setInvoiceLoading] = useState<'current' | 'original' | 'preview' | null>(null);
+  const [invoicePreview, setInvoicePreview] = useState<InvoiceRepresentationFile | null>(null);
   const invoiceRequest = useRef(0);
   useEffect(() => {
     setInvoiceLoading(null);
@@ -110,7 +111,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
     SALES_ORDERS_DETAIL_SHIFT_INFO, SALES_ORDERS_DETAIL_ACTIVITY_LOGS, SALES_ORDERS_DETAIL_DATA,
   ]);
 
-  const handleVatInvoice = async (action: 'current' | 'original' | 'download') => {
+  const handleVatInvoice = async (action: 'current' | 'original' | 'preview') => {
     if (invoiceLoading) return;
     const requestId = ++invoiceRequest.current;
     const reference = action === 'original' ? detail.receiptVoucher.originalUuid : detail.receiptVoucher.uuid;
@@ -118,8 +119,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
     try {
       const file = await orderService.downloadVatByReference(reference);
       if (requestId !== invoiceRequest.current) return;
-      if (action === 'download') downloadBlob(file.blob, file.fileName);
-      else setInvoicePreview(file);
+      setInvoicePreview(file);
     } catch (error) {
       if (requestId === invoiceRequest.current) message.error(t('otm_vat_download_fail', { msg: error instanceof Error ? error.message : t('otm_unknown_error') }));
     } finally {
@@ -604,9 +604,9 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
             </Button>
           </FunctionGate>
           <FunctionGate functionCode={SALES_ORDERS_DETAIL_VAT_DOWNLOAD}>
-            <Button icon={<FilePdfOutlined />} loading={invoiceLoading === 'download'}
-              disabled={!parseInvoiceReference(detail.receiptVoucher.uuid) || (invoiceLoading !== null && invoiceLoading !== 'download')}
-              onClick={() => void handleVatInvoice('download')}>
+            <Button icon={<FilePdfOutlined />} loading={invoiceLoading === 'preview'}
+              disabled={!parseInvoiceReference(detail.receiptVoucher.uuid) || (invoiceLoading !== null && invoiceLoading !== 'preview')}
+              onClick={() => void handleVatInvoice('preview')}>
               {getFunctionTitleByCode(SALES_ORDERS_DETAIL_VAT_DOWNLOAD, t('od_vat_invoice'), lang)}
             </Button>
           </FunctionGate>

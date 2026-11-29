@@ -9,27 +9,18 @@ export function useWorkspaceTabs(owner: string, canOpen: (pathname: string) => b
   const href = `${location.pathname}${location.search}${location.hash}`;
   const [state, setState] = useState<WorkspaceTabsState>(() => {
     const cached = readWorkspaceTabs(owner);
-    return href === '/' && cached?.tabs.length ? cached : updateWorkspaceTab(cached ?? { tabs: [], activeKey: '/' }, href);
+    return updateWorkspaceTab(cached ?? { tabs: [], activeKey: '/' }, href);
   });
-  const initialized = useRef(false);
   const visited = useRef(new Set<string>());
   const current = workspaceTab(href);
 
   useEffect(() => {
-    if (!initialized.current) {
-      initialized.current = true;
-      const restored = state.tabs.find(tab => tab.key === state.activeKey);
-      if (href === '/' && restored && restored.href !== '/' && canOpen(new URL(restored.href, 'https://portal.invalid').pathname)) {
-        void navigate(restored.href, { replace: true });
-        return;
-      }
-    }
     setState(previous => {
       const tabs = previous.tabs.filter(tab => canOpen(new URL(tab.href, 'https://portal.invalid').pathname));
       const cleaned = tabs.length === previous.tabs.length ? previous : { ...previous, tabs };
       return current && canOpen(location.pathname) ? updateWorkspaceTab(cleaned, href) : cleaned;
     });
-  }, [href, canOpen, navigate]);
+  }, [href, canOpen]);
 
   useEffect(() => { if (current) visited.current.add(current.key); }, [current?.key]);
   useEffect(() => { saveWorkspaceTabs(owner, state); }, [owner, state]);
