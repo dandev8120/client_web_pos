@@ -15,7 +15,7 @@ import { buildOrderSearchParams } from "@/utils/orderSearchParams";
 
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
 
 import type { TableProps } from 'antd';
 import { API_CONFIG } from "@/api/config";
@@ -133,7 +133,8 @@ const ordersUiAccess = useFunctionAccessSet([
   const canCancelOrder = ordersUiAccess[SALES_ORDERS_TABLE_DELETE];
   const canPrintInvoice = ordersUiAccess[SALES_ORDERS_TABLE_PRINT];
 
-  const routeParams = useParams<{ site?: string; receipt?: string; '*': string }>();
+  const detailRoute = useMatch('/sales/orders/detail/:site/:receipt?');
+  const detailWildcardRoute = useMatch('/sales/orders/detail/*');
   const navigate = useNavigate();
 
   // Derived search params
@@ -157,7 +158,7 @@ const ordersUiAccess = useFunctionAccessSet([
   const pageSize = Number.parseInt(searchParams.get('pageSize') || '10', 10);
 
 
-  const { siteParam, receiptParam } = resolveOrderDetailRoute(routeParams, searchParams);
+  const { siteParam, receiptParam } = resolveOrderDetailRoute(detailRoute?.params ?? detailWildcardRoute?.params ?? {}, searchParams);
 
   // Check if URL has query parameters for search (excluding detail view only params)
   const searchParamKeys = [
