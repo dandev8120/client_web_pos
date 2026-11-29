@@ -15,7 +15,6 @@ export const STORAGE_KEYS = {
   USER_PERMISSION_LIST: 'userPermissionList',
   FUNCTION: 'functionTree',
   APP_CONFIG: 'appConfig',
-  WORKSPACE_TABS: 'workspaceTabs',
   TENANT_BRANCHES: 'tenantBranches',
   STOCK_MAHH_BC: 'stockMaHhBc',
   STOCK_MAKHO: 'stockMaKho',
@@ -82,6 +81,7 @@ export function migrateStorageKeys(): void {
       'layout',
       'i18nextLng',
       'appPreferences',
+      'workspaceTabs',
     ]) localStorage.removeItem(dead);
   } catch {
     // private mode / storage bị chặn -> bỏ qua, app chạy với login mới.
