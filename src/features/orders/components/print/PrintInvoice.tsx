@@ -615,121 +615,39 @@ center('Cam on Quy khach!')
 
   const renderPrintStyles = () => (
     <style>{`
-          @media screen { .print-root { display: none !important; } }
-          @media print {
-            /* Chỉ in đúng bản preview trong .print-root, ẩn toàn bộ web + modal + bản xem trên màn hình */
-            body > *:not(.print-root) { display: none !important; }
-            #root, .ant-modal-root, .ant-modal-mask, .ant-modal-wrap { display: none !important; }
-            .print-document-wrapper { display: none !important; }
-            .ant-modal-close { display: none !important; }
-
-            .print-root {
-              display: block !important;
-              position: static !important;
-              left: auto !important;
-              top: auto !important;
-              z-index: auto !important;
-              width: auto !important;
-              height: auto !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              overflow: visible !important;
-              background: #fff !important;
-            }
-
-            .print-root-content {
-              padding: 0 !important;
-              background: #fff !important;
-            }
-
-            @page { size: ${isVatPrint ? 'A4' : ''.concat(String(paperMm), 'mm auto')}; margin: 0; }
-            html, body {
-               height: auto !important;
-               overflow: visible !important;
-               margin: 0 !important;
-               padding: 0 !important;
-               background: #fff !important;
-            }
-
-            /* Hide main app */
-            #root { display: none !important; }
-
-            /* Reset modal layout */
-            .ant-modal-mask { display: none !important; }
-            .ant-modal-wrap {
-                position: static !important;
-                display: block !important;
-                overflow: visible !important;
-            }
-            .ant-modal {
-                position: static !important;
-                transform: none !important;
-                top: 0 !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                width: auto !important;
-                max-width: none !important;
-            }
-            .ant-modal-content {
-                box-shadow: none !important;
-                padding: 0 !important;
-                background: transparent !important;
-                border: none !important;
-                height: auto !important;
-                max-height: none !important;
-                overflow: visible !important;
-            }
-            .ant-modal-body {
-                padding: 0 !important;
-                height: auto !important;
-                max-height: none !important;
-                overflow: visible !important;
-            }
-
-            .no-print { display: none !important; }
-
-            .print-content {
-                display: block !important;
-                position: static !important;
-                margin: 0 !important;
-                padding: 0 !important;
-            }
-
-            ${
-              isVatPrint
-                ? `
-            .print-a4 {
-              width: 210mm !important;
-              max-width: none !important;
-              margin: 0 auto !important;
-              padding: 10mm !important;
-              box-shadow: none !important;
-              border: 0 !important;
-            }
-            `
-                : '\n        .print-receipt {\n          width: '
-                    .concat(String(PRINT_MM[paperWidth]), 'mm !important;\n          max-width: ')
-                    .concat(
-                      String(PRINT_MM[paperWidth]),
-                      'mm !important;\n          margin: 0 auto !important;\n          padding: 2mm !important;\n          box-shadow: none !important;\n          border: 0 !important;\n          font-size: 11px !important;\n        }\n        .print-receipt > section, .print-receipt > header, .print-receipt > footer {\n          break-inside: avoid;\n          page-break-inside: avoid;\n        }\n        .receipt-copy + .receipt-copy {\n          break-before: page;\n          page-break-before: always;\n        }\n        '
-                    )
-            }
-          }
-
-          /* preview = mm thật cả trên màn hình -> WYSIWYG trước khi mở hộp thoại in */
-          ${
-            isVatPrint
-              ? `
-          .print-a4 { width: 210mm; max-width: 100%; }
-          `
-              : '\n      .print-receipt { width: '.concat(
-                  String(PRINT_MM[paperWidth]),
-                  'mm; max-width: 100%; }\n      @media screen { .receipt-copy + .receipt-copy { display: none; } } /* bản 2..N chỉ hiện khi in */\n      '
-                )
-          }
-        `}</style>
+      @media screen {
+        .print-root { display: none; }
+        .print-a4 { width: 210mm; max-width: 100%; }
+        .print-receipt { width: ${PRINT_MM[paperWidth]}mm; max-width: 100%; }
+        .receipt-copy + .receipt-copy { display: none; }
+      }
+      @media print {
+        /* Isolate the body portal; these overrides also beat modal scroll-lock inline styles. */
+        body > *:not(.print-root) { display: none !important; }
+        html, body {
+          height: auto;
+          overflow: visible !important;
+          margin: 0;
+          padding: 0 !important;
+          background: #fff !important;
+        }
+        @page { size: ${isVatPrint ? "A4" : `${paperMm}mm auto`}; margin: 0; }
+        .print-root { display: block; margin: 0; padding: 0; background: #fff; }
+        .print-root .print-content.bg-white { display: block; position: static; margin: 0; padding: 0; background: #fff; }
+        .print-root .print-a4, .print-root .print-receipt { margin: 0 auto; box-shadow: none; border: 0; }
+        .print-root .print-a4.bg-white { width: 210mm; max-width: none; padding: 10mm; background: #fff; }
+        .print-root .print-receipt {
+          width: ${PRINT_MM[paperWidth]}mm;
+          max-width: ${PRINT_MM[paperWidth]}mm;
+          padding: 2mm;
+          font-size: 11px;
+        }
+        .print-receipt > section, .print-receipt > header, .print-receipt > footer { break-inside: avoid; page-break-inside: avoid; }
+        .receipt-copy + .receipt-copy { break-before: page; page-break-before: always; }
+      }
+    `}</style>
   );
-      const printStyles = renderPrintStyles();
+  const printStyles = renderPrintStyles();
 
   const { printDay, printMonth, printYear } = readPrintDateParts(raw.receiptInfo?.receiptTime || detail.order?.createdAt);
 

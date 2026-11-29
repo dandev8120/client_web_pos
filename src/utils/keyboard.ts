@@ -58,6 +58,16 @@ export function installDevToolsDetection(onChange: (open: boolean) => void): () 
   };
 }
 
+function isDevToolsShortcut(event: KeyboardEvent, key: string): boolean {
+  const toolKey = ['i', 'j', 'c', 'k', 'e'].includes(key);
+  const windowsShortcut = event.ctrlKey && event.shiftKey && !event.metaKey
+    && ((toolKey && !event.altKey) || (key === 'i' && event.altKey));
+  const macShortcut = event.metaKey && !event.ctrlKey
+    && ((event.altKey && toolKey) || (event.shiftKey && !event.altKey && key === 'c'));
+  const f12 = key === 'f12' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+  return f12 || windowsShortcut || macShortcut;
+}
+
 /** Activate custom controls once, without intercepting keys from their nested inputs. */
 export function activateOnKeyboard(event: ReactKeyboardEvent<HTMLElement>): void {
   if (event.target !== event.currentTarget || event.repeat || event.nativeEvent.isComposing) return;
@@ -76,13 +86,7 @@ export function installDevToolsShortcutGuard(
     const code = event.code ?? '';
     const key = (code.startsWith('Key') ? code.slice(3) : (event.key || code)).toLowerCase();
     if (!key) return;
-    const toolKey = ['i', 'j', 'c', 'k', 'e'].includes(key);
-    const windowsShortcut = event.ctrlKey && event.shiftKey && !event.metaKey
-      && ((toolKey && !event.altKey) || (key === 'i' && event.altKey));
-    const macShortcut = event.metaKey && !event.ctrlKey
-      && ((event.altKey && toolKey) || (event.shiftKey && !event.altKey && key === 'c'));
-    const f12 = key === 'f12' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
-    if (!f12 && !windowsShortcut && !macShortcut) return;
+    if (!isDevToolsShortcut(event, key)) return;
 
     if (blockEnabled) {
       event.preventDefault();

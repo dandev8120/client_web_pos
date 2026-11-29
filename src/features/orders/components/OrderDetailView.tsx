@@ -129,10 +129,11 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
 
   const invoiceValue = (value: string, action: 'current' | 'original') => {
     const reference = action === 'original' ? detail.receiptVoucher.originalUuid : detail.receiptVoucher.uuid;
+    const content = <span className="font-mono font-bold text-slate-800">{value}</span>;
     return detailAccess[SALES_ORDERS_DETAIL_VAT_DOWNLOAD] && parseInvoiceReference(reference)
-      ? <Button type="link" size="small" className="font-mono" style={{ padding: 0, height: 'auto' }} loading={invoiceLoading === action}
-          disabled={invoiceLoading !== null && invoiceLoading !== action} onClick={() => void handleVatInvoice(action)}>{value}</Button>
-      : <span className="font-mono font-bold text-slate-800">{value}</span>;
+      ? <Button type="link" size="small" style={{ padding: 0, height: 'auto', border: 0, fontSize: 'inherit', lineHeight: 'inherit' }} loading={invoiceLoading === action}
+          disabled={invoiceLoading !== null && invoiceLoading !== action} onClick={() => void handleVatInvoice(action)}>{content}</Button>
+      : content;
   };
 
   const handleSyncData = () => {

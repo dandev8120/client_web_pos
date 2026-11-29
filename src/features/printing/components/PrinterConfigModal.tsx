@@ -191,7 +191,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
     const mergedErrors: Record<string, string> = { ...rowErrors };
     const toTest = next.devices.filter(d => merged[d.id] !== 'online');
     setIsSaving(true);
-    for (const device of toTest) {
+    await Promise.all(toTest.map(async device => {
       setTestingIds(prev => [...prev, device.id]);
       try {
         await testPrinterConnection(device, autoCut);
@@ -203,7 +203,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
       } finally {
         setTestingIds(prev => prev.filter(id => id !== device.id));
       }
-    }
+    }));
     setRowStatus(merged);
     setRowErrors(mergedErrors);
     setIsSaving(false);
@@ -364,8 +364,9 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({
           </div>
         )}
 
-        <style>{`.printer-dup-row > td { background: #fef2f2 !important; }`}</style>
+        <style>{`:root .printer-config-table .ant-table-tbody > .printer-dup-row > td { background: #fef2f2; }`}</style>
         <Table
+          className="printer-config-table"
           size="small"
           rowKey="id"
           pagination={false}

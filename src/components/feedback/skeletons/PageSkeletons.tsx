@@ -1,3 +1,4 @@
+import { skeletonSlots } from '@/utils/skeletonSlots';
 import React from 'react';
 import { Card, Col, Row, Skeleton } from 'antd';
 
@@ -10,8 +11,8 @@ const PageHeaderSkeleton: React.FC<{ actions?: number }> = ({ actions = 2 }) => 
       </div>
     </div>
     <div className="flex flex-wrap gap-2">
-      {Array.from({ length: actions }).map((_, index) => (
-        <Skeleton.Button key={index} active size="small" />
+      {skeletonSlots(actions).map(slot => (
+        <Skeleton.Button key={slot} active size="small" />
       ))}
     </div>
   </div>
@@ -29,8 +30,8 @@ const SectionSkeleton: React.FC<{
         <Skeleton.Input active size="small" style={{ width: titleWidth, maxWidth: '100%' }} />
       </div>
       <div className="flex gap-2">
-        {Array.from({ length: extra }).map((_, index) => (
-          <Skeleton.Button key={index} active size="small" />
+        {skeletonSlots(extra).map(slot => (
+          <Skeleton.Button key={slot} active size="small" />
         ))}
         <Skeleton.Button active size="small" style={{ width: 28 }} />
       </div>
@@ -41,8 +42,8 @@ const SectionSkeleton: React.FC<{
 
 const StatsCards: React.FC<{ count?: number }> = ({ count = 4 }) => (
   <Row gutter={[12, 12]}>
-    {Array.from({ length: count }).map((_, index) => (
-      <Col key={index} xs={24} sm={12} xl={6}>
+    {skeletonSlots(count).map(slot => (
+      <Col key={slot} xs={24} sm={12} xl={6}>
         <Card size="small" className="h-full">
           <div className="flex gap-3">
             <Skeleton.Avatar active shape="square" size={38} />
@@ -65,8 +66,8 @@ const StatsCards: React.FC<{ count?: number }> = ({ count = 4 }) => (
 
 const FilterFormSkeleton: React.FC<{ fields?: number }> = ({ fields = 5 }) => (
   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-    {Array.from({ length: fields }).map((_, index) => (
-      <div key={index} className="space-y-2">
+    {skeletonSlots(fields).map(slot => (
+      <div key={slot} className="space-y-2">
         <Skeleton.Input active size="small" style={{ width: 105 }} />
         <Skeleton.Input active size="small" block />
       </div>
@@ -77,20 +78,20 @@ const FilterFormSkeleton: React.FC<{ fields?: number }> = ({ fields = 5 }) => (
 const SmartTableSkeleton: React.FC<{ rows?: number; cols?: number }> = ({ rows = 8, cols = 8 }) => (
   <div className="overflow-hidden rounded-lg border border-slate-100 bg-white">
     <div className="grid border-b border-slate-100 bg-slate-50" style={{ gridTemplateColumns: `repeat(${cols}, minmax(96px, 1fr))` }}>
-      {Array.from({ length: cols }).map((_, index) => (
-        <div key={index} className="border-r border-slate-100 p-3 last:border-r-0">
+      {skeletonSlots(cols).map(slot => (
+        <div key={slot} className="border-r border-slate-100 p-3 last:border-r-0">
           <Skeleton.Input active size="small" block />
         </div>
       ))}
     </div>
-    {Array.from({ length: rows }).map((_, rowIndex) => (
+    {skeletonSlots(rows).map(rowSlot => (
       <div
-        key={rowIndex}
+        key={rowSlot}
         className="grid border-b border-slate-100 last:border-b-0"
         style={{ gridTemplateColumns: `repeat(${cols}, minmax(96px, 1fr))` }}
       >
-        {Array.from({ length: cols }).map((_, colIndex) => (
-          <div key={colIndex} className="border-r border-slate-100 p-3 last:border-r-0">
+        {skeletonSlots(cols).map(columnSlot => (
+          <div key={columnSlot} className="border-r border-slate-100 p-3 last:border-r-0">
             <Skeleton.Input active size="small" block />
           </div>
         ))}
@@ -102,13 +103,13 @@ const SmartTableSkeleton: React.FC<{ rows?: number; cols?: number }> = ({ rows =
 const TabsHeaderSkeleton: React.FC<{ tabs?: number; actions?: number }> = ({ tabs = 3, actions = 2 }) => (
   <div className="mb-3 flex flex-col gap-3 border-b border-slate-100 pb-3 lg:flex-row lg:items-center lg:justify-between">
     <div className="flex flex-wrap gap-2">
-      {Array.from({ length: tabs }).map((_, index) => (
-        <Skeleton.Button key={index} active size="small" />
+      {skeletonSlots(tabs).map(slot => (
+        <Skeleton.Button key={slot} active size="small" />
       ))}
     </div>
     <div className="flex flex-wrap gap-2">
-      {Array.from({ length: actions }).map((_, index) => (
-        <Skeleton.Button key={index} active size="small" />
+      {skeletonSlots(actions).map(slot => (
+        <Skeleton.Button key={slot} active size="small" />
       ))}
     </div>
   </div>
@@ -171,8 +172,8 @@ export const CustomersSkeleton: React.FC = () => (
     <Card size="small">
       <TabsHeaderSkeleton tabs={0} actions={2} />
       <div className="grid gap-3">
-        {Array.from({ length: 8 }).map((_, index) => (
-          <div key={index} className="grid items-center gap-3 border-t border-slate-100 py-3 md:grid-cols-[280px_1fr_150px_150px]">
+        {skeletonSlots(8).map(slot => (
+          <div key={slot} className="grid items-center gap-3 border-t border-slate-100 py-3 md:grid-cols-[280px_1fr_150px_150px]">
             <Skeleton active avatar paragraph={{ rows: 1 }} title={false} />
             <Skeleton.Input active size="small" block />
             <Skeleton.Button active size="small" />
@@ -193,8 +194,8 @@ export const PromotionsSkeleton: React.FC = () => (
           <Card size="small">
             <Skeleton.Input active size="small" style={{ width: 150 }} />
             <div className="mt-4 grid gap-3">
-              {Array.from({ length: 12 }).map((_, index) => (
-                <Skeleton.Input key={index} active size="small" style={{ width: `${96 - (index % 4) * 8}%` }} />
+              {skeletonSlots(12).map((slot, index) => (
+                <Skeleton.Input key={slot} active size="small" style={{ width: `${96 - (index % 4) * 8}%` }} />
               ))}
             </div>
           </Card>
@@ -221,8 +222,8 @@ export const AccessControlSkeleton: React.FC = () => (
         <Card size="small">
           <Skeleton.Input active size="small" style={{ width: 180 }} />
           <div className="mt-4 grid gap-3">
-            {Array.from({ length: 10 }).map((_, index) => (
-              <Skeleton.Input key={index} active size="small" style={{ width: `${92 - (index % 5) * 7}%` }} />
+            {skeletonSlots(10).map((slot, index) => (
+              <Skeleton.Input key={slot} active size="small" style={{ width: `${92 - (index % 5) * 7}%` }} />
             ))}
           </div>
         </Card>
@@ -312,8 +313,8 @@ export const IconsSkeleton: React.FC = () => (
       <FilterFormSkeleton fields={4} />
     </Card>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
-      {Array.from({ length: 24 }).map((_, index) => (
-        <Card key={index} size="small">
+      {skeletonSlots(24).map(slot => (
+        <Card key={slot} size="small">
           <div className="flex items-center gap-3">
             <Skeleton.Avatar active shape="square" size={42} />
             <Skeleton.Input active size="small" style={{ width: 92 }} />

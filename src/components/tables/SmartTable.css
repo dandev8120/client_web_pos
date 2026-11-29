@@ -5,6 +5,7 @@
 }
 
 .smart-table-user-sized .ant-table-container table {
+  /* rc-table writes inline widths; user-resized columns must take precedence. */
   width: var(--smart-table-width) !important;
   min-width: var(--smart-table-width) !important;
 }
@@ -45,17 +46,17 @@
 }
 
 .smart-table .ant-table-selection-column {
-  width: 48px !important;
-  min-width: 48px !important;
-  max-width: 48px !important;
-  text-align: center !important;
+  width: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  text-align: center;
 }
 
 .smart-table .ant-table-row-expand-icon-cell {
-  width: 44px !important;
-  min-width: 44px !important;
-  max-width: 44px !important;
-  text-align: center !important;
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  text-align: center;
 }
 
 .smart-table-expanded-grid {
@@ -99,7 +100,7 @@
 }
 
 .smart-table .ant-table-expanded-row > .ant-table-cell {
-  padding: 0 !important;
+  padding: 0;
   overflow: visible;
   background: #ffffff;
 }

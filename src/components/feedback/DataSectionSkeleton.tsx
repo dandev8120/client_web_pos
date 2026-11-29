@@ -1,3 +1,4 @@
+import { skeletonSlots } from '@/utils/skeletonSlots';
 import React from 'react';
 import { Skeleton } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -32,9 +33,9 @@ export const DataSectionSkeleton: React.FC<DataSectionSkeletonProps> = ({
       </div>
 
       <div className="grid gap-3">
-        {Array.from({ length: rows }).map((_, index) => (
+        {skeletonSlots(rows).map(slot => (
           <div
-            key={index}
+            key={slot}
             className="grid gap-3 rounded-md border border-slate-100 p-3 md:grid-cols-[90px_1fr_1fr_1fr_120px]"
           >
             <Skeleton.Input active size="small" block />

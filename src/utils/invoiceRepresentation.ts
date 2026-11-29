@@ -28,8 +28,8 @@ export async function readInvoiceRepresentation(content: Blob, disposition = '')
 }
 
 export function invoiceRepresentationFileName(fileName: string, siteNo: string, receiptNo: string): string {
-  const original = fileName.split(/[\\/]/).pop()?.trim().replace(/[\u0000-\u001f<>:"|?*]/g, '-') || 'invoice.pdf';
+  const original = fileName.split(/[\\/]/).pop()?.trim().replace(/[\u0000-\u001f<>:"|?*]/g, '_') || 'invoice.pdf';
   const stem = original.replace(/\.pdf$/i, '');
-  const suffix = `${siteNo}_${receiptNo}`.replace(/[\\/\u0000-\u001f<>:"|?*]/g, '_');
-  return `${stem}_${suffix}.pdf`;
+  const suffix = `${siteNo}-${receiptNo}`.replace(/[\\/\u0000-\u001f<>:"|?*]/g, '_');
+  return `${stem}-${suffix}.pdf`;
 }

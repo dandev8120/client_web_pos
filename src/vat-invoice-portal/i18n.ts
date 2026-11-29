@@ -69,25 +69,29 @@ const resources = {
 
 const vatInvoicePortalI18n = createInstance();
 
-vatInvoicePortalI18n
-  .use(LanguageDetector)
-  .use(initReactI18next)
-  .init({
-    resources,
-    fallbackLng: 'vi',
-    supportedLngs: ['vi', 'en'],
-    ns: ['vat'],
-    defaultNS: 'vat',
-    detection: {
-      order: ['querystring', 'localStorage', 'navigator'],
-      lookupQuerystring: 'lang',
-      lookupLocalStorage: 'i18nextLngVatInvoicePortal',
-      caches: ['localStorage'],
-    },
-    interpolation: {
-      escapeValue: false
-    }
-  }).catch(error => console.error("vatInvoicePortalI18n: Không nạp được ngôn ngữ.", error));
+try {
+  await vatInvoicePortalI18n
+    .use(LanguageDetector)
+    .use(initReactI18next)
+    .init({
+      resources,
+      fallbackLng: 'vi',
+      supportedLngs: ['vi', 'en'],
+      ns: ['vat'],
+      defaultNS: 'vat',
+      detection: {
+        order: ['querystring', 'localStorage', 'navigator'],
+        lookupQuerystring: 'lang',
+        lookupLocalStorage: 'i18nextLngVatInvoicePortal',
+        caches: ['localStorage'],
+      },
+      interpolation: {
+        escapeValue: false
+      }
+    });
+} catch (error) {
+  console.error("vatInvoicePortalI18n: Không nạp được ngôn ngữ.", error);
+}
 
 export const setVatInvoicePortalLanguage = (lang: 'vi' | 'en') => {
   if (vatInvoicePortalI18n.language !== lang) void vatInvoicePortalI18n.changeLanguage(lang)

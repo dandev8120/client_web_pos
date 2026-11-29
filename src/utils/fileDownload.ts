@@ -10,7 +10,7 @@ interface BlobDownloadOptions {
 }
 
 export function base64ToBlob(content: string, mimeType: string): Blob {
-  const bytes = Uint8Array.from(atob(content), character => character.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(content), character => character.codePointAt(0) ?? 0);
   return new Blob([bytes], { type: mimeType });
 }
 

@@ -13,7 +13,7 @@
 }
 
 /* Make Tailwind dark: utilities follow the app preference, not OS preference. */
-.dark-theme {
+:root .dark-theme {
   color-scheme: dark;
   --dark-canvas: #080f1e;
   --dark-surface: #111d31;
@@ -26,92 +26,93 @@
   color: var(--dark-text);
 }
 
-.dark-theme,
-.dark-theme .bg-gray-50 { background-color: var(--dark-canvas) !important; }
-.dark-theme .bg-white { background-color: var(--dark-surface) !important; }
-.dark-theme .bg-slate-100,
-.dark-theme .bg-gray-100,
-.dark-theme [class*="bg-slate-50"],
-.dark-theme [class~="bg-[#f8fafc]"] { background-color: var(--dark-raised) !important; }
-.dark-theme [class*="bg-blue-50"] { background-color: #142d4c !important; }
-.dark-theme .text-slate-900,
-.dark-theme .text-slate-800,
-.dark-theme .text-slate-700,
-.dark-theme .text-gray-900 { color: var(--dark-text) !important; }
-.dark-theme .text-slate-600,
-.dark-theme .text-slate-500,
-.dark-theme .text-gray-600 { color: var(--dark-muted) !important; }
-.dark-theme .border-slate-100,
-.dark-theme .border-slate-200,
-.dark-theme .border-gray-200 { border-color: var(--dark-border) !important; }
+:root .dark-theme,
+:root .dark-theme .bg-gray-50 { background-color: var(--dark-canvas); }
+:root .dark-theme .bg-white { background-color: var(--dark-surface); }
+:root .dark-theme .bg-slate-100,
+:root .dark-theme .bg-gray-100,
+:root .dark-theme [class*="bg-slate-50"],
+:root .dark-theme [class~="bg-[#f8fafc]"] { background-color: var(--dark-raised); }
+:root .dark-theme [class*="bg-blue-50"] { background-color: #142d4c; }
+:root .dark-theme .text-slate-900,
+:root .dark-theme .text-slate-800,
+:root .dark-theme .text-slate-700,
+:root .dark-theme .text-gray-900 { color: var(--dark-text); }
+:root .dark-theme .text-slate-600,
+:root .dark-theme .text-slate-500,
+:root .dark-theme .text-gray-600 { color: var(--dark-muted); }
+:root .dark-theme .border-slate-100,
+:root .dark-theme .border-slate-200,
+:root .dark-theme .border-gray-200 { border-color: var(--dark-border); }
 
 /* Keep panels, controls, and table headers on one rich slate palette. */
-.dark-theme .ant-layout { background: var(--dark-canvas) !important; }
-.dark-theme .ant-layout-sider { background: #0b1930 !important; }
-.dark-theme .ant-layout-header {
+:root .dark-theme .ant-layout { background: var(--dark-canvas); }
+:root .dark-theme .ant-layout-sider { background: #0b1930; }
+:root .dark-theme .ant-layout-header {
+  /* Header and Drawer use inline token backgrounds; preserve the existing dark palette. */
   background: #111d31 !important;
   border-bottom: 1px solid var(--dark-border);
 }
-.dark-theme .ant-layout-content,
-.dark-theme .ant-card,
-.dark-theme .ant-drawer-content,
-.dark-theme .ant-modal-content,
-.dark-theme .ant-popover-inner { background: var(--dark-surface) !important; }
-.dark-theme .ant-menu,
-.dark-theme .ant-menu-sub,
-.dark-theme .ant-menu-submenu-popup,
-.dark-theme .ant-dropdown-menu,
-.dark-theme .ant-select-dropdown,
-.dark-theme .ant-picker-dropdown .ant-picker-panel-container { background: var(--dark-raised) !important; }
-.dark-theme .ant-menu-item:hover,
-.dark-theme .ant-menu-submenu-title:hover,
-.dark-theme .ant-dropdown-menu-item:hover,
-.dark-theme .ant-select-item-option-active { background: var(--dark-raised-hover) !important; }
-.dark-theme .ant-menu-item-selected { background: #173b66 !important; color: #8fc2ff !important; }
-.dark-theme .ant-typography,
-.dark-theme .ant-form-item-label > label,
-.dark-theme .ant-breadcrumb,
-.dark-theme .ant-menu-title-content { color: var(--dark-text); }
-.dark-theme .ant-input,
-.dark-theme .ant-input-affix-wrapper,
-.dark-theme .ant-input-number,
-.dark-theme .ant-select .ant-select-selector,
-.dark-theme .ant-picker {
-  background: #0c1729 !important;
-  border-color: var(--dark-border) !important;
-  color: var(--dark-text) !important;
+:root .dark-theme .ant-layout-content,
+:root .dark-theme .ant-card,
+:root .dark-theme .ant-modal-content,
+:root .dark-theme .ant-popover-inner { background: var(--dark-surface); }
+:root .dark-theme .ant-drawer-content { background: var(--dark-surface) !important; }
+:root .dark-theme .ant-menu,
+:root .dark-theme .ant-menu-sub,
+:root .dark-theme .ant-menu-submenu-popup,
+:root .dark-theme .ant-dropdown-menu,
+:root .dark-theme .ant-select-dropdown,
+:root .dark-theme .ant-picker-dropdown .ant-picker-panel-container { background: var(--dark-raised); }
+:root .dark-theme .ant-menu-item:hover,
+:root .dark-theme .ant-menu-submenu-title:hover,
+:root .dark-theme .ant-dropdown-menu-item:hover,
+:root .dark-theme .ant-select-item-option-active { background: var(--dark-raised-hover); }
+:root .dark-theme .ant-menu-item-selected { background: #173b66; color: #8fc2ff; }
+:root .dark-theme .ant-typography,
+:root .dark-theme .ant-form-item-label > label,
+:root .dark-theme .ant-breadcrumb,
+:root .dark-theme .ant-menu-title-content { color: var(--dark-text); }
+:root .dark-theme .ant-input,
+:root .dark-theme .ant-input-affix-wrapper,
+:root .dark-theme .ant-input-number,
+:root .dark-theme .ant-select .ant-select-selector,
+:root .dark-theme .ant-picker {
+  background: #0c1729;
+  border-color: var(--dark-border);
+  color: var(--dark-text);
 }
-.dark-theme .ant-input::placeholder,
-.dark-theme .ant-select-selection-placeholder,
-.dark-theme .ant-picker-input > input::placeholder { color: #91a7c3 !important; }
-.dark-theme .ant-btn-default,
-.dark-theme .ant-btn-text { color: #dceaff; }
-.dark-theme .ant-btn-default { background: #16243a; border-color: #3a5272; }
-.dark-theme .ant-btn-default:hover { background: #203550; border-color: #65a9ff; color: #fff; }
-.dark-theme .ant-tabs-tab { color: var(--dark-muted); }
-.dark-theme .ant-tabs-tab-active .ant-tabs-tab-btn { color: #73b2ff !important; }
-.dark-theme .ant-divider { border-color: var(--dark-border); }
+:root .dark-theme .ant-input::placeholder,
+:root .dark-theme .ant-select-selection-placeholder,
+:root .dark-theme .ant-picker-input > input::placeholder { color: #91a7c3; }
+:root .dark-theme .ant-btn-default,
+:root .dark-theme .ant-btn-text { color: #dceaff; }
+:root .dark-theme .ant-btn-default { background: #16243a; border-color: #3a5272; }
+:root .dark-theme .ant-btn-default:hover { background: #203550; border-color: #65a9ff; color: #fff; }
+:root .dark-theme .ant-tabs-tab { color: var(--dark-muted); }
+:root .dark-theme .ant-tabs-tab-active .ant-tabs-tab-btn { color: #73b2ff; }
+:root .dark-theme .ant-divider { border-color: var(--dark-border); }
 
-.dark-theme .smart-table .ant-table-thead > tr > th,
-.dark-theme .smart-table .ant-table-thead .ant-table-cell-fix-left,
-.dark-theme .smart-table .ant-table-thead .ant-table-cell-fix-right {
-  background: #1d304a !important;
-  color: #edf5ff !important;
-  border-color: #3a5272 !important;
+:root .dark-theme .smart-table .ant-table.ant-table-bordered .ant-table-container .ant-table-thead > tr > th,
+:root .dark-theme .smart-table .ant-table-thead .ant-table-cell-fix-left,
+:root .dark-theme .smart-table .ant-table-thead .ant-table-cell-fix-right {
+  background: #1d304a;
+  color: #edf5ff;
+  border-color: #3a5272;
 }
-.dark-theme .smart-table .ant-table-cell-fix-left,
-.dark-theme .smart-table .ant-table-cell-fix-right,
-.dark-theme .smart-table .ant-table-expanded-row > .ant-table-cell,
-.dark-theme .smart-table-expanded-grid,
-.dark-theme .smart-table-expanded-item {
-  background: var(--dark-surface) !important;
-  border-color: var(--dark-border) !important;
+:root .dark-theme .smart-table .ant-table-cell-fix-left,
+:root .dark-theme .smart-table .ant-table-cell-fix-right,
+:root .dark-theme .smart-table .ant-table-expanded-row > .ant-table-cell,
+:root .dark-theme .smart-table-expanded-grid,
+:root .dark-theme .smart-table-expanded-item {
+  background: var(--dark-surface);
+  border-color: var(--dark-border);
 }
-.dark-theme .smart-table-expanded-value { color: #dce6f3; }
-.dark-theme .smart-table-expanded-label { color: #9eacc0; }
-.dark-theme .ant-table-tbody > tr > td { color: #dce6f3; }
-.dark-theme .ant-table-tbody > tr.ant-table-row:hover > td,
-.dark-theme .ant-table-tbody > tr > td.ant-table-cell-row-hover { background: #203550 !important; }
+:root .dark-theme .smart-table-expanded-value { color: #dce6f3; }
+:root .dark-theme .smart-table-expanded-label { color: #9eacc0; }
+:root .dark-theme .ant-table-tbody > tr > td { color: #dce6f3; }
+:root .dark-theme .ant-table-tbody > tr.ant-table-row:hover > td,
+:root .dark-theme .ant-table-tbody > tr > td.ant-table-cell-row-hover { background: #203550; }
 
 /* Custom scrollbar for some containers */
 .custom-scrollbar::-webkit-scrollbar {
@@ -131,83 +132,84 @@
   background: #bfbfbf;
 }
 
-.dark-theme .custom-scrollbar::-webkit-scrollbar-thumb {
+:root .dark-theme .custom-scrollbar::-webkit-scrollbar-thumb {
   background: #434343;
 }
 
-.dark-theme .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+:root .dark-theme .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #595959;
 }
 
 /* Shadow for cards */
-.shadow-sm {
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px 0 rgba(0, 0, 0, 0.02) !important;
+:root .shadow-sm {
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px 0 rgba(0, 0, 0, 0.02);
 }
 
 /* Fix mobile layout breaking for ant-pagination ul and ant-tabs-nav-list ul */
-.ant-pagination {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  gap: 6px 8px !important;
-  align-items: center !important;
-  justify-content: flex-end !important;
-  max-width: 100% !important;
+:root .ant-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  justify-content: flex-end;
+  max-width: 100%;
 }
 
 @media (max-width: 640px) {
-  .ant-pagination {
-    justify-content: center !important;
-    width: 100% !important;
-    margin: 12px 0 !important;
+  :root .ant-pagination,
+  :root .ant-table-wrapper .ant-pagination.ant-table-pagination {
+    justify-content: center;
+    width: 100%;
+    margin: 12px 0;
   }
 
-  .ant-pagination li {
-    margin-inline-end: 4px !important;
+  :root .ant-pagination li {
+    margin-inline-end: 4px;
   }
 
-  .ant-pagination-total-text {
-    width: 100% !important;
-    text-align: center !important;
-    margin-right: 0 !important;
-    margin-bottom: 6px !important;
-    display: flex !important;
-    justify-content: center !important;
+  :root .ant-pagination-total-text {
+    width: 100%;
+    text-align: center;
+    margin-right: 0;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: center;
   }
 
-  .ant-pagination-options {
-    margin-left: 0 !important;
-    display: flex !important;
-    flex-wrap: wrap !important;
-    justify-content: center !important;
-    gap: 4px !important;
+  :root .ant-pagination-options {
+    margin-left: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
   }
 
-  .ant-pagination-options-quick-jumper {
-    margin-left: 0 !important;
+  :root .ant-pagination-options-quick-jumper {
+    margin-left: 0;
   }
 }
 
-.ant-tabs-nav-list {
-  max-width: 100% !important;
+:root .ant-tabs-nav-list {
+  max-width: 100%;
 }
 
 /* Tree connectors for the sidebar's nested navigation. */
-.pos-sidebar-menu.ant-menu,
-.dark-theme .pos-sidebar-menu.ant-menu {
-  background: transparent !important;
+:root .pos-sidebar-menu.ant-menu,
+:root .dark-theme .pos-sidebar-menu.ant-menu {
+  background: transparent;
 }
 
-.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu {
-  background: transparent !important;
+:root .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu {
+  background: transparent;
   --tree-line-color: color-mix(in srgb, currentColor 18%, transparent);
   --tree-item-height: 40px;
   --tree-indent: 12px; /* khoảng cách từ đường dọc tới item */
   --tree-radius: 10px; /* độ mềm của góc cong (tối đa 20px) */
 
   position: relative;
-  margin-inline-start: 20px !important;
-  padding-inline-start: 0 !important;
-  border-inline-start: 0 !important;
+  margin-inline-start: 20px;
+  padding-inline-start: 0;
+  border-inline-start: 0;
 }
 
 /* Each child owns its vertical segment, including inside the mobile drawer. */
@@ -215,8 +217,8 @@
   content: none;
 }
 
-.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item::after,
-.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu::after {
+:root .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item::after,
+:root .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu::after {
   content: '';
   position: absolute;
   inset-block: 0;
@@ -224,8 +226,8 @@
   inset-inline-end: auto;
   width: 0;
   border-inline-start: 1px solid var(--tree-line-color);
-  border-inline-end: 0 !important;
-  transform: none !important;
+  border-inline-end: 0;
+  transform: none;
   opacity: 1;
   pointer-events: none;
 }
@@ -242,22 +244,23 @@
 }
 
 /* Item con */
-.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item,
-.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu > .ant-menu-submenu-title {
+:root .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item,
+:root .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu > .ant-menu-submenu-title {
   position: relative;
-  overflow: visible !important; /* để nhánh ngang không bị cắt */
-  height: var(--tree-item-height) !important;
-  line-height: var(--tree-item-height) !important;
-  margin-block: 0 !important;
-  margin-inline: var(--tree-indent) 0 !important;
-  width: calc(100% - var(--tree-indent)) !important;
+  overflow: visible; /* để nhánh ngang không bị cắt */
+  height: var(--tree-item-height);
+  line-height: var(--tree-item-height);
+  margin-block: 0;
+  margin-inline: var(--tree-indent) 0;
+  width: calc(100% - var(--tree-indent));
+  /* Ant Menu sets per-level indentation inline. */
   padding-inline-start: 16px !important;
 }
 
 /* Giữ ellipsis cho chữ sau khi bỏ overflow của item */
-.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu > .ant-menu-submenu-title {
-  margin-inline-start: 0 !important;
-  width: 100% !important;
+:root .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu > .ant-menu-submenu-title {
+  margin-inline-start: 0;
+  width: 100%;
 }
 
 .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item .ant-menu-title-content {
@@ -289,149 +292,149 @@
 }
 
 /* Antd DatePicker / RangePicker Mobile Responsive Fixes */
-.ant-picker-range {
-  max-width: 100% !important;
+:root .ant-picker-range {
+  max-width: 100%;
 }
 
 @media (max-width: 640px) {
   /* Input box responsiveness */
-  .ant-picker-range {
-    padding: 4px 6px !important;
+  :root .ant-picker-range {
+    padding: 4px 6px;
   }
-  .ant-picker-range .ant-picker-input {
-    min-width: 0 !important;
+  :root .ant-picker-range .ant-picker-input {
+    min-width: 0;
   }
-  .ant-picker-range .ant-picker-input > input {
-    font-size: 16px !important;
-    padding: 0 !important;
+  :root .ant-picker-range .ant-picker-input > input {
+    font-size: 16px;
+    padding: 0;
   }
-  .ant-picker-range .ant-picker-separator {
-    padding: 0 2px !important;
+  :root .ant-picker-range .ant-picker-separator {
+    padding: 0 2px;
   }
-  .ant-picker-range .ant-picker-suffix {
-    margin-left: 2px !important;
+  :root .ant-picker-range .ant-picker-suffix {
+    margin-left: 2px;
   }
 
-  /* Dropdown popup panel responsiveness */
-  .ant-picker-dropdown {
+  /* rc-trigger aligns the popup inline; keep it inside the mobile viewport. */
+  :root .ant-picker-dropdown {
     position: fixed !important;
     top: max(8px, env(safe-area-inset-top)) !important;
-    bottom: auto !important;
-    max-width: calc(100vw - 16px) !important;
+    bottom: auto;
+    max-width: calc(100vw - 16px);
     left: 8px !important;
   }
 
-  .ant-picker-dropdown .ant-picker-panel-container {
-    width: calc(100vw - 16px) !important;
-    max-width: 100% !important;
-    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
-    overflow: auto !important;
+  :root .ant-picker-dropdown .ant-picker-panel-container {
+    width: calc(100vw - 16px);
+    max-width: 100%;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow: auto;
     overscroll-behavior: contain;
   }
 
-  .ant-picker-dropdown .ant-picker-panel-layout {
-    flex-direction: column !important;
-    max-width: 100% !important;
+  :root .ant-picker-dropdown .ant-picker-panel-layout {
+    flex-direction: column;
+    max-width: 100%;
   }
 
-  .ant-picker-dropdown .ant-picker-presets {
-    flex: none !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: none !important;
-    border-right: none !important;
-    border-bottom: 1px solid rgba(5, 5, 5, 0.06) !important;
+  :root .ant-picker-dropdown .ant-picker-panel-container .ant-picker-presets {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    border-right: none;
+    border-bottom: 1px solid rgba(5, 5, 5, 0.06);
   }
 
-  .ant-picker-dropdown .ant-picker-presets ul {
-    height: auto !important;
-    flex: none !important;
-    overflow: visible !important;
-    border-inline-end: none !important;
-    display: flex !important;
-    flex-wrap: wrap !important;
-    gap: 4px !important;
-    padding: 6px 8px !important;
+  :root .ant-picker-dropdown .ant-picker-panel-container .ant-picker-presets ul {
+    height: auto;
+    flex: none;
+    overflow: visible;
+    border-inline-end: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 8px;
   }
 
-  .ant-picker-dropdown .ant-picker-presets li {
-    font-size: 11px !important;
-    padding: 2px 6px !important;
-    border: 1px solid #e2e8f0 !important;
-    border-radius: 4px !important;
-    margin: 0 !important;
+  :root .ant-picker-dropdown .ant-picker-panel-container .ant-picker-presets li {
+    font-size: 11px;
+    padding: 2px 6px;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    margin: 0;
   }
 
-  .ant-picker-dropdown .ant-picker-panels {
-    flex-direction: column !important;
-    max-width: 100% !important;
+  :root .ant-picker-dropdown .ant-picker-panels {
+    flex-direction: column;
+    max-width: 100%;
   }
 
-  .ant-picker-dropdown .ant-picker-panel {
-    max-width: 100% !important;
-    width: 100% !important;
+  :root .ant-picker-dropdown .ant-picker-panel {
+    max-width: 100%;
+    width: 100%;
   }
 
-  .ant-picker-dropdown .ant-picker-panel .ant-picker-content {
-    width: 100% !important;
+  :root .ant-picker-dropdown .ant-picker-panel .ant-picker-content {
+    width: 100%;
   }
 
-  .ant-picker-dropdown .ant-picker-cell {
-    padding: 2px 0 !important;
+  :root .ant-picker-dropdown .ant-picker-cell {
+    padding: 2px 0;
   }
 }
 
 /* Antd Table Empty State & Dropdown Responsiveness */
-.ant-table-placeholder {
-  background: transparent !important;
-  color: #94a3b8 !important;
+:root .ant-table-placeholder {
+  background: transparent;
+  color: #94a3b8;
 }
 
-.ant-table-placeholder > td {
-  border-bottom: none !important;
+:root .ant-table-placeholder > td {
+  border-bottom: none;
 }
 
-.ant-table-placeholder .ant-empty {
-  margin: 16px 0 !important;
+:root .ant-table-placeholder .ant-empty {
+  margin: 16px 0;
 }
 
-.ant-table-placeholder .ant-empty-description {
-  color: #64748b !important;
-  font-size: 13px !important;
+:root .ant-table-placeholder .ant-empty-description {
+  color: #64748b;
+  font-size: 13px;
 }
 
-.ant-table-placeholder:hover > td,
-.ant-table-placeholder:hover,
-.ant-table-placeholder .ant-table-cell-row-hover,
-.ant-table-placeholder:hover .ant-table-cell {
-  background: transparent !important;
-  color: #94a3b8 !important;
+:root .ant-table-placeholder:hover > td,
+:root .ant-table-placeholder:hover,
+:root .ant-table-placeholder .ant-table-cell-row-hover,
+:root .ant-table-placeholder:hover .ant-table-cell {
+  background: transparent;
+  color: #94a3b8;
 }
 
-.ant-table-wrapper {
-  max-width: 100% !important;
-  width: 100% !important;
+:root .ant-table-wrapper {
+  max-width: 100%;
+  width: 100%;
 }
 
-.ant-table-container {
-  max-width: 100% !important;
+:root .ant-table-container {
+  max-width: 100%;
   border-radius: 8px;
 }
 
 
 /* Floating Label styling */
-.floating-label-wrap {
+:root .floating-label-wrap {
   position: relative;
   margin-top: 10px;
-  margin-bottom: 8px !important;
+  margin-bottom: 8px;
 }
 
-.floating-label-wrap .ant-form-item-label {
+:root .floating-label-wrap .ant-form-item-label {
   position: absolute;
   top: 6px;
   left: 10px;
   z-index: 10;
-  padding: 0 !important;
+  padding: 0;
   pointer-events: none;
   transition: top 0.2s ease-out, transform 0.2s ease-out, color 0.2s ease-out, background-color 0.2s ease-out;
 }
@@ -447,74 +450,74 @@
 /* Hide original placeholders so they don't overlap the resting label.
    antd 6 đổi DOM Select: placeholder là .ant-select-placeholder,
    input search là .ant-select-input (giữ selector cũ cho antd 5). */
-.floating-label-wrap .ant-input::placeholder,
-.floating-label-wrap .ant-select-placeholder,
-.floating-label-wrap .ant-select-selection-placeholder,
-.floating-label-wrap .ant-select-input::placeholder,
-.floating-label-wrap .ant-select-selection-search-input::placeholder,
-.floating-label-wrap .ant-picker-input > input::placeholder,
-.floating-label-wrap .ant-input-number-input::placeholder {
-  color: transparent !important;
-  opacity: 0 !important;
+:root .floating-label-wrap .ant-input::placeholder,
+:root .floating-label-wrap .ant-select-placeholder,
+:root .floating-label-wrap .ant-select-selection-placeholder,
+:root .floating-label-wrap .ant-select-input::placeholder,
+:root .floating-label-wrap .ant-select-selection-search-input::placeholder,
+:root .floating-label-wrap .ant-picker-input > input::placeholder,
+:root .floating-label-wrap .ant-input-number-input::placeholder {
+  color: transparent;
+  opacity: 0;
 }
 
 /* When focused or has value: float the label up.
    antd 6: tags/multiple render .ant-select-selection-item,
    select đơn render .ant-select-content-has-value. */
 .floating-label-wrap:has(
-  .ant-input:focus,
-  .ant-input-number-input:focus,
-  .ant-select-focused,
-  .ant-picker-focused,
-  .ant-input:not(:placeholder-shown),
-  .ant-input-number-input:not(:placeholder-shown),
-  .ant-select-selection-item,
-  .ant-select-content-has-value,
-  .ant-picker-input > input:not(:placeholder-shown),
-  .ant-picker-input > input:not([value=""])
+.ant-input:focus,
+.ant-input-number-input:focus,
+.ant-select-focused,
+.ant-picker-focused,
+.ant-input:not(:placeholder-shown),
+.ant-input-number-input:not(:placeholder-shown),
+.ant-select-selection-item,
+.ant-select-content-has-value,
+.ant-picker-input > input:not(:placeholder-shown),
+.ant-picker-input > input:not([value=""])
 ) .ant-form-item-label {
   top: -10px;
   left: 10px;
 }
 
-.floating-label-wrap:has(
-  .ant-input:focus,
-  .ant-input-number-input:focus,
-  .ant-select-focused,
-  .ant-picker-focused,
-  .ant-input:not(:placeholder-shown),
-  .ant-input-number-input:not(:placeholder-shown),
-  .ant-select-selection-item,
-  .ant-select-content-has-value,
-  .ant-picker-input > input:not(:placeholder-shown),
-  .ant-picker-input > input:not([value=""])
+:root .floating-label-wrap:has(
+.ant-input:focus,
+.ant-input-number-input:focus,
+.ant-select-focused,
+.ant-picker-focused,
+.ant-input:not(:placeholder-shown),
+.ant-input-number-input:not(:placeholder-shown),
+.ant-select-selection-item,
+.ant-select-content-has-value,
+.ant-picker-input > input:not(:placeholder-shown),
+.ant-picker-input > input:not([value=""])
 ) .ant-form-item-label label > span {
-  font-size: 11px !important;
+  font-size: 11px;
 }
 
 /* Base state when resting (larger) */
-.floating-label-wrap:not(:has(
-  .ant-input:focus,
-  .ant-input-number-input:focus,
-  .ant-select-focused,
-  .ant-picker-focused,
-  .ant-input:not(:placeholder-shown),
-  .ant-input-number-input:not(:placeholder-shown),
-  .ant-select-selection-item,
-  .ant-select-content-has-value,
-  .ant-picker-input > input:not(:placeholder-shown),
-  .ant-picker-input > input:not([value=""])
+:root .floating-label-wrap:not(:has(
+.ant-input:focus,
+.ant-input-number-input:focus,
+.ant-select-focused,
+.ant-picker-focused,
+.ant-input:not(:placeholder-shown),
+.ant-input-number-input:not(:placeholder-shown),
+.ant-select-selection-item,
+.ant-select-content-has-value,
+.ant-picker-input > input:not(:placeholder-shown),
+.ant-picker-input > input:not([value=""])
 )) .ant-form-item-label label > span {
-  font-size: 13px !important;
-  color: #94a3b8 !important; /* slate-400 */
+  font-size: 13px;
+  color: #94a3b8; /* slate-400 */
   /* Remove background when resting inside */
-  background: transparent !important;
+  background: transparent;
 }
 
 /* Remove label colon */
-.floating-label-wrap .ant-form-item-label label::after {
-  content: none !important;
-  display: none !important;
+:root .floating-label-wrap .ant-form-item-label label::after {
+  content: none;
+  display: none;
 }
 
 .floating-label-wrap .ant-form-item-control {
@@ -522,8 +525,8 @@
 }
 
 /* Ẩn dòng attribution/link góc canvas của @xyflow/react (không dùng gói Pro). */
-.react-flow__attribution {
-  display: none !important;
+:root .react-flow__attribution {
+  display: none;
 }
 
 /* Preserve existing clickable-control appearance after using native buttons. */
@@ -534,27 +537,32 @@
 }
 
 @media (hover: none) and (pointer: coarse) {
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  textarea, select,
-  .ant-select .ant-select-input,
-  .ant-select .ant-select-selection-search-input {
-    font-size: max(16px, 1em) !important;
+  :root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  :root textarea,
+  :root select,
+  :root .ant-select .ant-select-input,
+  :root .ant-select .ant-select-selection-search-input {
+    font-size: max(16px, 1em);
   }
 }
 
 @media (max-width: 991px) {
-  .mobile-utility-popover, .mobile-inbox-popover {
+  :root .mobile-utility-popover,
+  :root .mobile-inbox-popover {
+    /* rc-trigger supplies an inline left offset, including inside the mobile drawer. */
     left: auto !important;
     right: 8px !important;
-    max-width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px);
   }
 }
 
 .mobile-sidebar-utilities > .ant-space-item,
 .mobile-sidebar-utilities .ant-badge { width: 100%; }
 @media (max-width: 991px), (pointer: coarse) {
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select {
-    font-size: max(16px, 1em) !important;
+  :root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  :root textarea,
+  :root select {
+    font-size: max(16px, 1em);
   }
   .ant-select-multiple input.ant-select-input:not([readonly]),
   .ant-select-multiple .ant-select-selection-search-input:not([readonly]) {
