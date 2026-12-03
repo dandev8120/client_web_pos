@@ -39,7 +39,7 @@ import dayjs from 'dayjs';
 import PageContainer from "@/components/common/PageContainer";
 import { errorPath } from "@/utils/errorRoutes";
 import { useFunctionAccessSet } from "@/features/access-control/components/FunctionGate";
-import { DASHBOARD_VIEW, DASHBOARD_FILTER } from "@/constants/functionCodes";
+import { OVERVIEW_VIEW, OVERVIEW_FILTER } from "@/constants/functionCodes";
 import { Revenue3D, Order3D, User3D, Product3D } from "@/components/common/Interactive3DIcon";
 import { siteService, TENANT_BRANCHES_STORAGE_KEY, TENANT_BRANCHES_UPDATED_EVENT, TenantBranch } from "@/services/siteService";
 
@@ -48,7 +48,7 @@ function formatRevenueAxis(this: Highcharts.AxisLabelsFormatterContextObject) {
   return value >= 1_000_000 ? (value / 1_000_000).toFixed(0) + 'M' : value.toLocaleString('vi-VN');
 }
 
-function handleDashboardPointClick(this: Highcharts.Point) {
+function handleOverviewPointClick(this: Highcharts.Point) {
   if (this.category !== undefined && this.y !== undefined)
     console.log(`Selected data point: ${this.category}, Value: ${this.y}`);
 }
@@ -83,7 +83,7 @@ const AnimatedProgressBar: React.FC<{
   );
 };
 
-interface DashboardData {
+interface OverviewData {
   revenue: number;
   revenueVsLast: number;
   orders: number;
@@ -103,7 +103,7 @@ interface DashboardData {
   ratingMetrics: { average: number; totalBills: number; ratedBillsPercent: number; distribution: { rate: number; count: number; percent: number }[] };
 }
 
-function resolveDashboardScenario(from: string | null, to: string | null): 'today' | 'week' | 'month' | 'quarter' | 'year' {
+function resolveOverviewScenario(from: string | null, to: string | null): 'today' | 'week' | 'month' | 'quarter' | 'year' {
   if (!from || !to) return 'month';
   const days = dayjs(to).diff(dayjs(from), 'day');
   if (days <= 1) return 'today';
@@ -113,14 +113,14 @@ function resolveDashboardScenario(from: string | null, to: string | null): 'toda
   return 'year';
 }
 
-function DashboardTrend({ value }: Readonly<{ value: number }>) {
+function OverviewTrend({ value }: Readonly<{ value: number }>) {
   return <span className={`flex items-center gap-0.5 font-bold ${value >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
     {value >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
     {Math.abs(value)}%
   </span>;
 }
 
-function dashboardStoreMultiplier(store: string): number {
+function overviewStoreMultiplier(store: string): number {
   switch (store) {
     case 'ST-HN-01': return 0.35;
     case 'ST-HN-02': return 0.20;
@@ -132,7 +132,7 @@ function dashboardStoreMultiplier(store: string): number {
   }
 }
 
-const DashboardPage: React.FC = () => {
+const OverviewPage: React.FC = () => {
   const { t } = useTranslation();
   const { token } = theme.useToken();
 
@@ -142,9 +142,9 @@ const DashboardPage: React.FC = () => {
   const lastSignature = useRef('');
   const [tenantBranches, setTenantBranches] = useState<TenantBranch[]>(() => siteService.getTenantBranches());
 
-  // Gate phân quyền trang (DASHBOARD_*): VIEW cả trang, FILTER thanh lọc.
-  // (DASHBOARD_EXPORT chưa có nút export tương ứng trên trang nên chưa gắn.)
-  const acAccess = useFunctionAccessSet([DASHBOARD_VIEW, DASHBOARD_FILTER]);
+  // Gate phân quyền trang (OVERVIEW_*): VIEW cả trang, FILTER thanh lọc.
+  // (OVERVIEW_EXPORT chưa có nút export tương ứng trên trang nên chưa gắn.)
+  const acAccess = useFunctionAccessSet([OVERVIEW_VIEW, OVERVIEW_FILTER]);
 
   
   
@@ -221,16 +221,16 @@ const DashboardPage: React.FC = () => {
   }, [searchParams, form]);
 
   // 1. Generate realistic data based on filters dynamically
-  const dashboardData = useMemo<DashboardData>(() => {
+  const overviewData = useMemo<OverviewData>(() => {
     // Derive store multiplier from URL storeId (comma-separated → first store)
     const storeId = searchParams.get('storeId');
     const firstStore = storeId ? storeId.split(',')[0].trim() : 'All';
-    const storeMult = dashboardStoreMultiplier(firstStore);
+    const storeMult = overviewStoreMultiplier(firstStore);
 
     // Derive scenario from date range
     const fd = searchParams.get('fromDate');
     const td = searchParams.get('toDate');
-    const scenario = resolveDashboardScenario(fd, td);
+    const scenario = resolveOverviewScenario(fd, td);
 
     // Time ranges statistics
     if (scenario === 'today') {
@@ -503,7 +503,7 @@ const DashboardPage: React.FC = () => {
     },
     title: { text: '' },
     xAxis: { 
-      categories: dashboardData.chartCategories,
+      categories: overviewData.chartCategories,
       labels: { style: { color: '#64748b', fontSize: '11px' } },
       gridLineWidth: 0,
       lineColor: '#cbd5e1'
@@ -550,7 +550,7 @@ const DashboardPage: React.FC = () => {
         name: t('dash_series_actual'),
         type: 'column',
         yAxis: 0,
-        data: dashboardData.chartRevenueData,
+        data: overviewData.chartRevenueData,
         color: token.colorPrimary,
         borderRadius: 4,
         maxPointWidth: 35,
@@ -559,7 +559,7 @@ const DashboardPage: React.FC = () => {
         name: t('dash_series_orders'),
         type: 'spline',
         yAxis: 1,
-        data: dashboardData.chartOrderData,
+        data: overviewData.chartOrderData,
         color: '#f59e0b',
         lineWidth: 3,
         marker: {
@@ -580,7 +580,7 @@ const DashboardPage: React.FC = () => {
         cursor: 'pointer',
         point: {
           events: {
-            click: handleDashboardPointClick
+            click: handleOverviewPointClick
           }
         }
       }
@@ -617,7 +617,7 @@ const DashboardPage: React.FC = () => {
     series: [{
         name: t('dash_pie_title'),
       type: 'pie',
-      data: dashboardData.pieData
+      data: overviewData.pieData
     }],
     credits: { enabled: false },
     accessibility: { enabled: false }
@@ -637,8 +637,8 @@ const DashboardPage: React.FC = () => {
   };
 
   return (
-    <PageContainer title={t('dashboard')} subtitle={t('welcome')}>
-      {!acAccess[DASHBOARD_VIEW] ? (
+    <PageContainer title={t('overview')} subtitle={t('welcome')}>
+      {!acAccess[OVERVIEW_VIEW] ? (
         <Navigate to={errorPath(403)} replace />
       ) : (
       <motion.div variants={container} initial="hidden" animate="show" className="space-y-6">
@@ -651,7 +651,7 @@ const DashboardPage: React.FC = () => {
         `}} />
 
         {/* Top Search & Filter Bar similar to Orders page (No ID, no status) */}
-        {acAccess[DASHBOARD_FILTER] && (
+        {acAccess[OVERVIEW_FILTER] && (
         <motion.div variants={item} className="bg-white rounded-xl border border-slate-100 p-5 shadow-sm">
           <Form
             form={form}
@@ -750,17 +750,17 @@ const DashboardPage: React.FC = () => {
                   <div className="space-y-1">
                     <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">{t('revenue')}</span>
                     <div className="text-xl font-extrabold text-slate-800 tracking-tight">
-                      {dashboardData.revenue.toLocaleString('vi-VN')} đ
+                      {overviewData.revenue.toLocaleString('vi-VN')} đ
                     </div>
                   </div>
                   {/* Dynamic 3D SVG Icon replacement */}
                   <Revenue3D />
                 </div>
                 <div className="mt-4 flex items-center gap-1.5 text-xs">
-                  <DashboardTrend value={dashboardData.revenueVsLast} />
+                  <OverviewTrend value={overviewData.revenueVsLast} />
                   <span className="text-slate-400">{t('dash_vs_prev')}</span>
                 </div>
-                <AnimatedProgressBar percent={Math.min(100, Math.round(75 + dashboardData.revenueVsLast))} strokeColor={token.colorPrimary} className="mt-2.5" />
+                <AnimatedProgressBar percent={Math.min(100, Math.round(75 + overviewData.revenueVsLast))} strokeColor={token.colorPrimary} className="mt-2.5" />
               </Card>
             </motion.div>
           </Col>
@@ -773,17 +773,17 @@ const DashboardPage: React.FC = () => {
                   <div className="space-y-1">
                     <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">{t('new_orders')}</span>
                     <div className="text-xl font-extrabold text-slate-800 tracking-tight">
-                      {dashboardData.orders.toLocaleString('vi-VN')} {t('ost_orders_unit')}
+                      {overviewData.orders.toLocaleString('vi-VN')} {t('ost_orders_unit')}
                     </div>
                   </div>
                   {/* Dynamic 3D SVG Icon replacement */}
                   <Order3D />
                 </div>
                 <div className="mt-4 flex items-center gap-1.5 text-xs">
-                  <DashboardTrend value={dashboardData.ordersVsLast} />
+                  <OverviewTrend value={overviewData.ordersVsLast} />
                   <span className="text-slate-400">{t('dash_txn_freq')}</span>
                 </div>
-                <AnimatedProgressBar percent={Math.min(100, Math.round(68 + dashboardData.ordersVsLast))} strokeColor="#faad14" className="mt-2.5" />
+                <AnimatedProgressBar percent={Math.min(100, Math.round(68 + overviewData.ordersVsLast))} strokeColor="#faad14" className="mt-2.5" />
               </Card>
             </motion.div>
           </Col>
@@ -796,17 +796,17 @@ const DashboardPage: React.FC = () => {
                   <div className="space-y-1">
                     <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">{t('active_users') || 'Khách hàng mới'}</span>
                     <div className="text-xl font-extrabold text-slate-800 tracking-tight">
-                      {dashboardData.customers.toLocaleString('vi-VN')} {t('dash_members')}
+                      {overviewData.customers.toLocaleString('vi-VN')} {t('dash_members')}
                     </div>
                   </div>
                   {/* Dynamic 3D SVG Icon replacement */}
                   <User3D />
                 </div>
                 <div className="mt-4 flex items-center gap-1.5 text-xs">
-                  <DashboardTrend value={dashboardData.customersVsLast} />
+                  <OverviewTrend value={overviewData.customersVsLast} />
                   <span className="text-slate-400">{t('dash_signup')}</span>
                 </div>
-                <AnimatedProgressBar percent={Math.min(100, Math.round(82 + dashboardData.customersVsLast))} strokeColor="#52c41a" className="mt-2.5" />
+                <AnimatedProgressBar percent={Math.min(100, Math.round(82 + overviewData.customersVsLast))} strokeColor="#52c41a" className="mt-2.5" />
               </Card>
             </motion.div>
           </Col>
@@ -819,7 +819,7 @@ const DashboardPage: React.FC = () => {
                   <div className="space-y-1">
                     <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">{t('total_products')}</span>
                     <div className="text-xl font-extrabold text-slate-800 tracking-tight">
-                      {dashboardData.activeProducts.toLocaleString('vi-VN')} SKU
+                      {overviewData.activeProducts.toLocaleString('vi-VN')} SKU
                     </div>
                   </div>
                   {/* Dynamic 3D SVG Icon replacement */}
@@ -869,8 +869,8 @@ const DashboardPage: React.FC = () => {
                     <Text type="secondary">{t('dash_quarter_target')}</Text>
                     <Text strong>{t('dash_target_value')}</Text>
                   </div>
-                  <AnimatedProgressBar percent={Math.min(100, Math.round((dashboardData.revenue / 1200000000) * 100))} strokeColor={token.colorPrimary} height={8} className="mt-2" />
-                  <div className="text-[10px] text-slate-400 italic text-center mt-1">{t('dash_progress_done', { pct: ((dashboardData.revenue / 1200000000) * 100).toFixed(1) })}</div>
+                  <AnimatedProgressBar percent={Math.min(100, Math.round((overviewData.revenue / 1200000000) * 100))} strokeColor={token.colorPrimary} height={8} className="mt-2" />
+                  <div className="text-[10px] text-slate-400 italic text-center mt-1">{t('dash_progress_done', { pct: ((overviewData.revenue / 1200000000) * 100).toFixed(1) })}</div>
                 </Space>
               </Card>
             </motion.div>
@@ -893,7 +893,7 @@ const DashboardPage: React.FC = () => {
                   <div>
                     <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">{t('dash_store_perf')}</div>
                     <div className="space-y-3.5">
-                      {dashboardData.topStores.map((store, _i) => (
+                      {overviewData.topStores.map((store, _i) => (
                         <div key={store.id} className="space-y-1">
                           <div className="flex justify-between text-xs font-semibold">
                             <span className="text-slate-700">{store.name}</span>
@@ -911,7 +911,7 @@ const DashboardPage: React.FC = () => {
                   <div>
                     <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">{t('dash_top_staff')}</div>
                     <List
-                      dataSource={dashboardData.topEmployees}
+                      dataSource={overviewData.topEmployees}
                       renderItem={(emp, _idx) => (
                         <List.Item className="border-b border-slate-50 last:border-0 py-2">
                           <List.Item.Meta
@@ -955,7 +955,7 @@ const DashboardPage: React.FC = () => {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-slate-600 font-semibold">
-                          {dashboardData.bestSellers.map((prod) => (
+                          {overviewData.bestSellers.map((prod) => (
                             <tr key={prod.name} className="hover:bg-slate-50/50">
                               <td className="p-2.5 font-bold text-slate-800">{prod.name}</td>
                               <td className="p-2.5 text-center font-bold text-amber-600">{prod.sales} {t('dash_pcs')}</td>
@@ -976,18 +976,18 @@ const DashboardPage: React.FC = () => {
                   <div>
                     <div className="flex justify-between items-center mb-3">
                       <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t('dash_rating_title')}</span>
-                      <Tag color="purple" className="font-bold text-[10px]">{t('dash_rated', { n: dashboardData.ratingMetrics.ratedBillsPercent })}</Tag>
+                      <Tag color="purple" className="font-bold text-[10px]">{t('dash_rated', { n: overviewData.ratingMetrics.ratedBillsPercent })}</Tag>
                     </div>
 
                     <Row gutter={16} className="items-center">
                       <Col span={8} className="text-center">
-                        <div className="text-4xl font-extrabold text-slate-800">{dashboardData.ratingMetrics.average}</div>
-                        <Rate disabled allowHalf defaultValue={dashboardData.ratingMetrics.average} style={{ fontSize: 11 }} />
-                        <div className="text-[9px] text-slate-400 mt-1">{t('dash_based_on', { n: dashboardData.ratingMetrics.totalBills })}</div>
+                        <div className="text-4xl font-extrabold text-slate-800">{overviewData.ratingMetrics.average}</div>
+                        <Rate disabled allowHalf defaultValue={overviewData.ratingMetrics.average} style={{ fontSize: 11 }} />
+                        <div className="text-[9px] text-slate-400 mt-1">{t('dash_based_on', { n: overviewData.ratingMetrics.totalBills })}</div>
                       </Col>
                       
                       <Col span={16} className="space-y-1.5">
-                        {dashboardData.ratingMetrics.distribution.map((d, _i) => (
+                        {overviewData.ratingMetrics.distribution.map((d, _i) => (
                           <div key={d.rate} className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
                             <span className="w-8 shrink-0">{d.rate} {t('dash_star')}</span>
                             <AnimatedProgressBar percent={d.percent} strokeColor="#facc15" height={5} className="flex-1 mt-1" />
@@ -1013,7 +1013,7 @@ const DashboardPage: React.FC = () => {
                 className="shadow-sm border border-slate-100 rounded-xl"
               >
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {dashboardData.newCustomers.map((cust) => (
+                  {overviewData.newCustomers.map((cust) => (
                     <div key={cust.email} className="bg-slate-50/50 hover:bg-slate-50 border border-slate-100 p-4 rounded-xl flex items-center justify-between gap-4 transition-all">
                       <div className="flex items-center gap-3">
                         <Avatar src={cust.avatar} size={48} className="border border-blue-100 shrink-0" />
@@ -1049,4 +1049,4 @@ const DashboardPage: React.FC = () => {
   );
 };
 
-export default DashboardPage;
+export default OverviewPage;

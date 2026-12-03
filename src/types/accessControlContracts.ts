@@ -116,6 +116,11 @@ export interface UserGrantRowDto {
   grantsCount: number;
 }
 
+export interface UserGrantTransferRow {
+  username: string;
+  functionCodes: string[];
+}
+
 export class AccessControlMapper {
   static toRoleResponseDto(raw: any, index?: number): RoleResponseDto {
     return {

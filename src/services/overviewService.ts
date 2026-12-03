@@ -1,14 +1,14 @@
-import seedDashboard from "@/seed/seedDashboard.json";
+import seedOverview from "@/seed/seedOverview.json";
 
-export interface DashboardQuery {
+export interface OverviewQuery {
   maSites: string[];
   fromDate?: string;
   toDate?: string;
 }
 
-export type DashboardScenario = 'today' | 'week' | 'month' | 'quarter' | 'year';
+export type OverviewScenario = 'today' | 'week' | 'month' | 'quarter' | 'year';
 
-export interface DashboardData {
+export interface OverviewData {
   revenue: number;
   revenueVsLast: number;
   orders: number;
@@ -40,7 +40,7 @@ const STORE_MULT: Record<string, number> = {
 const SEED_FALLBACK_ORDERS = 12;
 const SEED_FALLBACK_CUSTOMERS = 8;
 
-export function buildDashboardPayload(query: DashboardQuery) {
+export function buildOverviewPayload(query: OverviewQuery) {
   return {
     maSites: query.maSites,
     fromDate: query.fromDate,
@@ -68,7 +68,7 @@ type SeedScenario = {
   rating: { average: number; totalBills: number; ratedBillsPercent: number; distribution: { rate: number; count: number; percent: number }[] };
 };
 
-function applyStoreMultiplier(base: SeedScenario, storeMult: number, primaryColor: string): DashboardData {
+function applyStoreMultiplier(base: SeedScenario, storeMult: number, primaryColor: string): OverviewData {
   const r = (v: number) => Math.round(v * storeMult);
   const ro = (v: number) => Math.max(1, Math.round(v * storeMult));
   return {
@@ -100,16 +100,16 @@ function applyStoreMultiplier(base: SeedScenario, storeMult: number, primaryColo
   };
 }
 
-export async function fetchDashboardData(
-  query: DashboardQuery,
-  options?: { scenario?: DashboardScenario; primaryColor?: string },
-): Promise<DashboardData> {
+export async function fetchOverviewData(
+  query: OverviewQuery,
+  options?: { scenario?: OverviewScenario; primaryColor?: string },
+): Promise<OverviewData> {
   const scenario = options?.scenario || 'month';
   const primaryColor = options?.primaryColor || '#1677ff';
 
   // Giả lập latency API với seed cứng.
   await new Promise(resolve => setTimeout(resolve, 350));
   const storeMult = query.maSites.length === 1 ? (STORE_MULT[query.maSites[0]] ?? 1.0) : 1.0;
-  const base = (seedDashboard as Record<string, SeedScenario>)[scenario] as SeedScenario;
+  const base = (seedOverview as Record<string, SeedScenario>)[scenario] as SeedScenario;
   return applyStoreMultiplier(base, storeMult, primaryColor);
 }

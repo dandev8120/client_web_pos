@@ -15,7 +15,7 @@ const ORDER_STATUS_LABELS = new Map<unknown, 'Đã hoàn thành' | 'Đã hủy'>
 ]);
 
 
-export function cleanSiteCode(rawSite?: any): string {
+export function cleanSiteCode(rawSite?: unknown): string {
   if (!rawSite || rawSite === 'null' || rawSite === 'undefined') return 'null';
   const str = String(rawSite).trim();
   if (/^\d{3,6}$/.test(str)) return str;
@@ -401,10 +401,10 @@ export function parsePaymentDetails(record: OrderSummaryRow): {
     return record.parsedPayment;
   }
 
-  let pm = toDisplayText(record.paymentInfo?.paymentMethod || (record as any).paymentMethod || record.rawJsonb?.paymentMethod || record.rawJsonb?.payment?.paymentMethod);
-  let bc = toDisplayText(record.paymentInfo?.bankCode || (record as any).bankCode || record.rawJsonb?.bankCode || record.rawJsonb?.payment?.bankCode);
-  let tc = toDisplayText(record.paymentInfo?.transactionCode || (record as any).transactionCode || record.rawJsonb?.transactionCode || record.rawJsonb?.payment?.transactionCode);
-  let st = toDisplayText(record.paymentInfo?.transactionStatus || (record as any).transactionStatus || (record as any).paymentStatus || record.rawJsonb?.transactionStatus || record.rawJsonb?.payment?.transactionStatus);
+  let pm = toDisplayText(record.paymentInfo?.paymentMethod || record.paymentMethod || record.rawJsonb?.paymentMethod || record.rawJsonb?.payment?.paymentMethod);
+  let bc = toDisplayText(record.paymentInfo?.bankCode || record.bankCode || record.rawJsonb?.bankCode || record.rawJsonb?.payment?.bankCode);
+  let tc = toDisplayText(record.paymentInfo?.transactionCode || record.transactionCode || record.rawJsonb?.transactionCode || record.rawJsonb?.payment?.transactionCode);
+  let st = toDisplayText(record.paymentInfo?.transactionStatus || record.transactionStatus || record.paymentStatus || record.rawJsonb?.transactionStatus || record.rawJsonb?.payment?.transactionStatus);
   const rawList: string[] = [];
 
   const fields = { paymentMethod: pm, bankCode: bc, transactionCode: tc, transactionStatus: st };
@@ -499,7 +499,7 @@ export function formatOrderRowToText(record: OrderSummaryRow, lang?: string): st
   ].join('\n');
 }
 
-export function renderValue(val: any, fallback = 'Không có dữ liệu'): string {
+export function renderValue(val: unknown, fallback = 'Không có dữ liệu'): string {
   if (val === null || val === undefined) return fallback;
   if (typeof val === 'string') {
     const trimmed = val.trim();
@@ -593,7 +593,7 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
   }
 
   const raw: any = order.rawJsonb || {};
-  const v = (val: any, fallback = 'Không có dữ liệu') => renderValue(val, fallback);
+  const v = (val: unknown, fallback = 'Không có dữ liệu') => renderValue(val, fallback);
 
   // Sub-objects in Backend JSON
   const sellerInfo = raw.sellerInfo || {};
@@ -734,7 +734,7 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
       invoiceCode: invoiceSeries,
       vatPercentage: vatPercentage,
       legalName: sellerLegalName,
-      logo: (metadata as any)?.logoUrlStore,
+      logo: metadata?.logoUrlStore,
       cashier: `${empName} (${empCode})`,
       seller: `${empName} (${empCode})`,
     },

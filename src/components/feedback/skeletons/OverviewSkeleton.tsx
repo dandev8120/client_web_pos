@@ -1,7 +1,7 @@
-﻿import React from 'react';
+import React from 'react';
 import { Skeleton, Row, Col, Card } from 'antd';
 
-export const DashboardSkeleton: React.FC = () => {
+export const OverviewSkeleton: React.FC = () => {
   return (
     <div className="p-6">
       <Skeleton active paragraph={{ rows: 1 }} title={{ width: 200 }} className="mb-6" />

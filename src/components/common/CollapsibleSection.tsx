@@ -10,12 +10,13 @@ interface CollapsibleSectionProps {
   children: ReactNode;
   extra?: ReactNode;
   keepMounted?: boolean;
+  tourTarget?: string;
 }
 
-export function CollapsibleSection({ title, icon, isOpen, onToggle, children, extra, keepMounted = false }: Readonly<CollapsibleSectionProps>) {
+export function CollapsibleSection({ title, icon, isOpen, onToggle, children, extra, tourTarget, keepMounted = false }: Readonly<CollapsibleSectionProps>) {
   const contentId = useId();
   return <div className="bg-white rounded-xl border border-slate-100 shadow-sm mb-4 transition-all duration-200 hover:border-slate-200">
-    <div className="flex justify-between items-center px-4 py-3 bg-slate-50/50 rounded-t-xl">
+    <div data-tour={tourTarget} className="flex justify-between items-center px-4 py-3 bg-slate-50/50 rounded-t-xl">
       <button type="button" aria-expanded={isOpen} aria-controls={contentId} onClick={onToggle}
         className="flex flex-1 min-w-0 items-center gap-2.5 bg-transparent border-0 p-0 text-left cursor-pointer select-none">
         <Tooltip title={title} placement="right">

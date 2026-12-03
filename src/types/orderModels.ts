@@ -172,7 +172,8 @@ export interface ParsedPaymentInfo {
   transactionStatus?: string;
 }
 
-export interface OrderSummaryRow {
+export interface OrderSummaryRow extends ParsedPaymentInfo {
+  paymentStatus?: string;
   key: string;
   id: string; // Số chứng từ
   storeId: string; // Mã cửa hàng

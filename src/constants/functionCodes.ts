@@ -14,7 +14,7 @@
  *   - status:   1 = active (hiển thị), 0 = vô hiệu (ẩn + ẩn toàn bộ subtree)
  *   - sortOrder: thứ tự node con (đã có sortFunctionTree trong service)
  *   - type:     node thuộc MODULE/MENU/PAGE/ROUTE mới hiển thị trên nav
- *   - icon:     tên icon string → resolve thành Ant icon ở DashboardLayout
+ *   - icon:     tên icon string → resolve thành Ant icon ở OverviewLayout
  *
  * roleFunctionCodes map: roleCode -> functionCode[] (hoặc ['*'] = full quyền).
  */
@@ -42,6 +42,10 @@ export const NAV_TYPES: ReadonlySet<string> = new Set([
 
 /** Wildcard grant = toàn quyền (từ roleFunctionCodes.json: ['*']). */
 export const WILDCARD_GRANT = '*';
+// Persisted grant codes remain stable; Overview replaces the display name and route.
+export const OVERVIEW = 'DASHBOARD';
+export const OVERVIEW_PATH = '/overview';
+export const LEGACY_OVERVIEW_PATH = '/dashboard';
 
 /**
  * Icon registry: tên icon (string lưu trong functionTree.json) → không map ở đây
@@ -51,6 +55,7 @@ export const WILDCARD_GRANT = '*';
 export const ICON_NAMES: ReadonlySet<string> = new Set([
   'home',
   'dashboard',
+  'overview',
   'rise',
   'shopping-cart',
   'appstore',
@@ -273,11 +278,11 @@ export const SYSTEM_EMAIL_DELETE    = 'SYSTEM_EMAIL_DELETE';
 export const SYSTEM_EMAIL_SEND_TEST = 'SYSTEM_EMAIL_SEND_TEST';
 
 // ============================================================
-// Mã UI Dashboard
+// Mã UI Overview. Giá trị lưu DB được giữ để bảo toàn các quyền đã cấp.
 // ============================================================
-export const DASHBOARD_VIEW            = 'DASHBOARD_VIEW';
-export const DASHBOARD_FILTER          = 'DASHBOARD_FILTER';
-export const DASHBOARD_EXPORT          = 'DASHBOARD_EXPORT';
+export const OVERVIEW_VIEW            = 'DASHBOARD_VIEW';
+export const OVERVIEW_FILTER          = 'DASHBOARD_FILTER';
+export const OVERVIEW_EXPORT          = 'DASHBOARD_EXPORT';
 
 
 export const SYSTEM_ACCESS_CONTROL_ROLE_VIEW = 'SYSTEM_ACCESS_CONTROL_ROLE_VIEW';

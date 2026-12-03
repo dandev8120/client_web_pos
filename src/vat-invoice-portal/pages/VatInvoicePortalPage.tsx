@@ -192,20 +192,18 @@ const VatInvoicePortalPageInner: React.FC = () => {
     });
   };
 
+  const siteParameter = searchParams.get('site');
+  const receiptParameter = searchParams.get('receipt');
+  const amountParameter = searchParams.get('amount');
+  const orderParameter = searchParams.get('o');
+  const signatureParameter = searchParams.get('sig');
   const linkParams = useMemo(() => ({
-    site: searchParams.get('site') || '',
-    receipt: searchParams.get('receipt') || '',
-    amount: searchParams.get('amount') || '',
-    o: searchParams.get('o') || '',
-    sig: searchParams.get('sig') || '',
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [
-    searchParams.get('site'),
-    searchParams.get('receipt'),
-    searchParams.get('amount'),
-    searchParams.get('o'),
-    searchParams.get('sig'),
-  ]);
+    site: siteParameter || '',
+    receipt: receiptParameter || '',
+    amount: amountParameter || '',
+    o: orderParameter || '',
+    sig: signatureParameter || '',
+  }), [siteParameter, receiptParameter, amountParameter, orderParameter, signatureParameter]);
 
   /* Flow link 2 chặng:
      - URL chỉ có 3 para (site/receipt/amount) → đổi lấy URL 5 para qua BE,

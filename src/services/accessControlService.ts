@@ -10,12 +10,17 @@ import {
   RoleSearchPayload,
   UserGrantSearchPayload,
   UserGrantRowDto,
+  UserGrantTransferRow,
   RoleOwnerUpgradeResponseDto,
   RoleOwnerDowngradeResponseDto,
 } from "@/types/accessControlContracts";
+import type { BatchResult } from '@/types/batchOperations';
+import { runBatchOperations } from '@/utils/batchOperations';
+import { UserGrantCsvError } from '@/utils/userGrantCsv';
 import { STORAGE_KEYS, STORAGE_KEY_PREFIXES } from "@/constants/storageKeys";
 import {
   FUNCTION_STATUS,
+  OVERVIEW, OVERVIEW_PATH, LEGACY_OVERVIEW_PATH,
   SYSTEM_ACCESS_CONTROL_ROLE_VIEW,
   SYSTEM_ACCESS_CONTROL_USER_VIEW,
   SYSTEM_ACCESS_CONTROL_ROLE_CREATE,
@@ -33,6 +38,7 @@ import {
   SYSTEM_ACCESS_CONTROL_FUNCTION_EXPORT,
   SYSTEM_ACCESS_CONTROL_FUNCTION_IMPORT,
   SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT,
+  SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT,
 } from "@/constants/functionCodes";
 
 import { accessControlEndpoints } from "@/api/endpoints";
@@ -41,6 +47,9 @@ import { cleanPayload } from "@/utils/cleanPayload";
 import * as TreeUtils from "@/utils/aclTreeUtils";
 import * as Grants from "@/utils/aclGrants";
 import { FunctionNodeEntity, RoleEntity } from "@/utils/accessControlModels";
+
+const USER_GRANT_EXPORT_PAGE_SIZE = 1000;
+const USER_GRANT_READ_CONCURRENCY = 4;
 
 export class AccessControlService {
   private authorizationGeneration = 0;
@@ -163,6 +172,15 @@ export class AccessControlService {
    */
   public saveFunctionTree(tree: FunctionNodeDto[]): void {
     const cloned = TreeUtils.cloneTree(tree);
+    const normalizeOverview = (nodes: FunctionNodeDto[]) => nodes.forEach(node => {
+      if (node.functionCode === OVERVIEW) {
+        if (node.url === LEGACY_OVERVIEW_PATH) node.url = OVERVIEW_PATH;
+        if (node.titleKey === 'dashboard') node.titleKey = 'overview';
+        if (node.titleName?.en === 'Dashboard') node.titleName.en = 'Overview';
+      }
+      if (node.children) normalizeOverview(node.children);
+    });
+    normalizeOverview(cloned);
     const errors = TreeUtils.validateFunctionTree(cloned);
     if (errors.length > 0) {
       console.warn('[accessControl] Tree validation issues:', errors);
@@ -269,7 +287,38 @@ export class AccessControlService {
       this.userGrantsCache.set(key, clean);
       return [...clean];
     }
-    return [];
+    if (!response.success) throw toApiResponseError(response);
+    throw toApiResponseError(ApiResponse.error('Invalid user grants response.', 500));
+  }
+
+  public async exportUserGrants(filters: Omit<UserGrantSearchPayload, 'pageIndex' | 'pageSize'>): Promise<UserGrantTransferRow[]> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT);
+    const rows: UserGrantTransferRow[] = [];
+    let pageIndex = 1;
+    let totalPages: number;
+    do {
+      const page = await this.searchUsers({ ...filters, pageIndex, pageSize: USER_GRANT_EXPORT_PAGE_SIZE });
+      const batch = await runBatchOperations(page.items, async user => ({
+        username: user.username,
+        functionCodes: await this.fetchUserGrants(user.username),
+      }), USER_GRANT_READ_CONCURRENCY);
+      if (batch.failed.length) throw batch.failed[0].error;
+      rows.push(...batch.succeeded.map(item => item.value));
+      totalPages = page.totalPages;
+      pageIndex++;
+    } while (pageIndex <= totalPages);
+    return rows;
+  }
+
+  public async importUserGrants(rows: readonly UserGrantTransferRow[]): Promise<BatchResult<UserGrantTransferRow, void>> {
+    this.requireAccess(SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT);
+    const tree = await this.fetchFunctionTree();
+    for (const row of rows) {
+      for (const code of row.functionCodes) {
+        if (!TreeUtils.findNodeByCode(tree, code)) throw new UserGrantCsvError('function', code);
+      }
+    }
+    return runBatchOperations(rows, row => this.setUserGrants(row.username, row.functionCodes));
   }
 
   /**

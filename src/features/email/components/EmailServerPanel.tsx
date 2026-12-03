@@ -1,5 +1,5 @@
 import { isEmailAddress } from "@/utils/text";
-﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Form, Input, InputNumber, Select, Button, Space, Tooltip, Modal, App } from 'antd';
 import { EditOutlined, DeleteOutlined, SendOutlined, PlusOutlined, MailOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';

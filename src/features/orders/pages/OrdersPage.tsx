@@ -11,6 +11,8 @@ import {
 import { Alert, App, Button, Divider, Empty, Form, Input, Space, Tooltip } from 'antd';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CollapsibleSection } from "@/components/common/CollapsibleSection";
+import { PageTour } from '@/components/common/PageTour';
+import { ORDER_TOUR_STEPS, PAGE_TOUR_TARGETS } from '@/constants/pageTours';
 import { buildOrderSearchParams } from "@/utils/orderSearchParams";
 
 import dayjs from 'dayjs';
@@ -59,7 +61,7 @@ import { OrderFilterBar } from "../components/OrderFilterBar";
 import { cleanSiteCode, getOrderDetailFull, resolveOrderDetailRoute } from "@/utils/orderMapping";
 import { OrderStatsOverview } from "../components/OrderStatsOverview";
 import { OrderSummaryRow } from "@/types/orderModels";
-import { useOrderColumns } from "../hooks/useOrderColumns";
+import { createOrderColumns } from '../components/orderColumns';
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { message } from "@/components/feedback/toastMessage";
 
@@ -89,6 +91,13 @@ export const OrdersPage: React.FC = () => {
 
   const [isSearchOpen, setIsSearchOpen] = useState(true);
   const [isStatsOpen, setIsStatsOpen] = useState(false);
+  const tourScopeRef = useRef<HTMLDivElement>(null);
+  const prepareTour = useCallback(() => {
+    const wasSearchOpen = isSearchOpen;
+    setIsSearchOpen(true);
+    return () => setIsSearchOpen(wasSearchOpen);
+  }, [isSearchOpen]);
+  const pageTour = <PageTour scopeRef={tourScopeRef} steps={ORDER_TOUR_STEPS} prepare={prepareTour} />;
 
   const [isAdvancedSearchOpen, setIsAdvancedSearchOpen] = useState(false);
 
@@ -561,7 +570,7 @@ const ordersUiAccess = useFunctionAccessSet([
     }
   }, [t]);
 
-  const columns = useMemo(() => useOrderColumns({
+  const columns = useMemo(() => createOrderColumns({
     page,
     pageSize,
     ordersUiAccess,
@@ -647,8 +656,9 @@ const ordersUiAccess = useFunctionAccessSet([
   const tableContent = (
     <div className="bg-white space-y-4">
       {/* Action Bar & Quick Controls */}
-      <div className="flex flex-wrap justify-end items-center gap-3 pb-2 border-b border-slate-100">
+      <div data-tour={PAGE_TOUR_TARGETS.tools} className="flex flex-wrap justify-end items-center gap-3 pb-2 border-b border-slate-100">
         <Space size={8} wrap>
+          {!ordersUiAccess[SALES_ORDERS_SEARCH_PANEL] && !ordersUiAccess[SALES_ORDERS_STATS] && pageTour}
           <Input
             placeholder={t('search_placeholder')}
             prefix={<SearchOutlined className="hover:border-slate-400 whitespace-nowrap" />}
@@ -840,10 +850,12 @@ const ordersUiAccess = useFunctionAccessSet([
     <PageContainer
       noCard={true}
     >
-      <div className="space-y-4 sm:space-y-6">
+      <div ref={tourScopeRef} className="space-y-4 sm:space-y-6">
         {/* 1. Collapsible Stats Section (Topmost) — gate CARD SALES_ORDERS_STATS */}
         {ordersUiAccess[SALES_ORDERS_STATS] && (
         <CollapsibleSection
+          tourTarget={PAGE_TOUR_TARGETS.statistics}
+          extra={!ordersUiAccess[SALES_ORDERS_SEARCH_PANEL] ? pageTour : undefined}
           title={getFunctionTitleByCode(SALES_ORDERS_STATS, t('statistics'), i18n.language)}
           icon={<BarChartOutlined />}
           isOpen={isStatsOpen}
@@ -859,6 +871,8 @@ const ordersUiAccess = useFunctionAccessSet([
         {/* 2. Collapsible Search Section — gate CARD SALES_ORDERS_SEARCH_PANEL */}
         {ordersUiAccess[SALES_ORDERS_SEARCH_PANEL] && (
         <CollapsibleSection
+          tourTarget={PAGE_TOUR_TARGETS.search}
+          extra={pageTour}
           title={getFunctionTitleByCode(SALES_ORDERS_SEARCH_PANEL, t('search'), i18n.language)}
           icon={<SearchOutlined />}
           isOpen={isSearchOpen}
@@ -882,7 +896,7 @@ const ordersUiAccess = useFunctionAccessSet([
         {ordersUiAccess[SALES_ORDERS_LIST] && (
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-3.5 sm:p-5">
           <div className="pt-2 sm:pt-4 space-y-3">
-            <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+            <div data-tour={PAGE_TOUR_TARGETS.list} className="flex justify-between items-center pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm">
                   <TableOutlined />

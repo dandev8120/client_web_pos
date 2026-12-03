@@ -1,5 +1,6 @@
 import { downloadBlob } from "@/utils/fileDownload";
 import { keyedEntries } from "@/utils/text";
+import { PAGE_TOUR_TARGETS } from '@/constants/pageTours';
 import {
   CheckCircleOutlined,
   CopyOutlined,
@@ -15,6 +16,8 @@ import {
 } from '@ant-design/icons';
 import { App, Button, Dropdown, Flex, MenuProps, Tag, Tooltip, Typography } from 'antd';
 import React, { useRef, useState, useTransition } from 'react';
+import type { i18n as I18n } from 'i18next';
+import type { SmartTableColumn } from '@/components/tables/SmartTable';
 import { useTranslation } from 'react-i18next';
 import {
   SALES_ORDERS_TABLE_COLUMN_INVOICE,
@@ -42,7 +45,7 @@ import { getFunctionTitleByCode } from "@/utils/accessControlSelectors";
 import { copyToClipboard } from "@/utils/clipboard";
 import { formatOrderRowToText, parseDiscountCodesToLines, parsePaymentDetails } from "@/utils/orderMapping";
 import { OrderSummaryRow } from "@/types/orderModels";
-import { StatusIndicator, statusKey } from "../components/StatusIndicator";
+import { StatusIndicator, statusKey } from './StatusIndicator';
 
 const { Text } = Typography;
 
@@ -57,7 +60,7 @@ const clippedText: React.CSSProperties = { minWidth: 0, maxWidth: '100%', overfl
 function ReceiptLink({ record, onOpen }: Readonly<{ record: OrderSummaryRow; onOpen: (record: OrderSummaryRow) => void }>) {
   const [opening, startOpening] = useTransition();
   const value = `${record.storeId}/${record.id}`;
-  return <Button type="link" size="small" loading={opening} disabled={opening} title={value}
+  return <Button data-tour={PAGE_TOUR_TARGETS.detail} type="link" size="small" loading={opening} disabled={opening} title={value}
     onClick={event => { event.preventDefault(); startOpening(() => onOpen(record)); }}>
     <Tag color="blue" variant="outlined">{value}</Tag>
   </Button>;
@@ -88,7 +91,7 @@ function QuickCopy({ value }: Readonly<{ value: string }>) {
   </Tooltip>;
 }
 
-export interface UseOrderColumnsProps {
+export interface OrderColumnsOptions {
   onRefreshRow: (record: OrderSummaryRow, permission: typeof SALES_ORDERS_TABLE_RECEIPT_SYNC | typeof SALES_ORDERS_TABLE_SAP_SYNC) => Promise<void>;
   page: number;
   pageSize: number;
@@ -101,12 +104,12 @@ export interface UseOrderColumnsProps {
   setIsPrintModalOpen: (open: boolean) => void;
   handleOpenDetail: (record: OrderSummaryRow) => void;
   modal: ReturnType<typeof App.useApp>['modal'];
-  i18n: any;
+  i18n: I18n;
   onPreviewVat?: (record: OrderSummaryRow) => void;
 }
 
 interface OrderActionCellProps {
-  onRefreshRow: UseOrderColumnsProps['onRefreshRow'];
+  onRefreshRow: OrderColumnsOptions['onRefreshRow'];
   record: OrderSummaryRow;
   ordersUiAccess: Record<string, boolean>;
   canPrintInvoice: boolean;
@@ -117,7 +120,7 @@ interface OrderActionCellProps {
   setIsPrintModalOpen: (open: boolean) => void;
   handleOpenDetail: (record: OrderSummaryRow) => void;
   modal: ReturnType<typeof App.useApp>['modal'];
-  i18n: any;
+  i18n: I18n;
 }
 
 function buildOrderMenuItems({
@@ -246,7 +249,7 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
           downloadBlob(blob, fileName);
           message.success(i18n.t('otm_vat_downloaded', { id: record.id }));
         })
-        .catch((err: any) => {
+        .catch((err: Error) => {
           message.error(i18n.t('otm_vat_download_fail', { msg: err.message || i18n.t('otm_unknown_error') }));
         })
         .finally(() => {
@@ -335,6 +338,7 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
         loading={syncing}
         disabled={syncing}
         icon={<MoreOutlined />}
+        data-tour={PAGE_TOUR_TARGETS.actions}
         onClick={(e) => {
           e.stopPropagation();
           setOpen(true);
@@ -363,16 +367,16 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(({
         }
       }}
     >
-      <Button type="text" size="small" shape="circle" icon={<MoreOutlined />} />
+      <Button data-tour={PAGE_TOUR_TARGETS.actions} type="text" size="small" shape="circle" icon={<MoreOutlined />} />
     </Dropdown>
   );
 });
 
-export const useOrderColumns = ({
+export const createOrderColumns = ({
   page, pageSize, ordersUiAccess, canPrintInvoice, canCancelOrder,
   downloadingVatKey, setDownloadingVatKey, setPrintOrder, setIsPrintModalOpen,
   handleOpenDetail, modal, i18n, onPreviewVat, onRefreshRow
-}: UseOrderColumnsProps) => {
+}: OrderColumnsOptions): SmartTableColumn<OrderSummaryRow>[] => {
   return [
     {
       title: 'STT',
@@ -382,7 +386,7 @@ export const useOrderColumns = ({
       fixed: 'left' as const,
       align: 'center' as const,
       resizable: false,
-      render: (_: any, __: any, index: number) => (
+      render: (_: unknown, __: OrderSummaryRow, index: number) => (
         <OrderCell><Text type="secondary">
           {(page - 1) * pageSize + index + 1}
         </Text></OrderCell>
@@ -458,7 +462,7 @@ export const useOrderColumns = ({
       align: 'center' as const,
       searchFields: ['paymentMethod', 'bankCode', 'transactionCode', 'transactionStatus'],
       resizable: true,
-      render: (_: any, record: OrderSummaryRow) => {
+      render: (_: unknown, record: OrderSummaryRow) => {
         const payment = parsePaymentDetails(record);
 
         const { paymentMethod, bankCode, transactionCode, transactionStatus, rawList } = payment;
@@ -647,7 +651,7 @@ export const useOrderColumns = ({
       fixed: 'right' as const,
       align: 'center' as const,
       width: 90,
-      render: (_: any, record: OrderSummaryRow) => (
+      render: (_: unknown, record: OrderSummaryRow) => (
         <OrderCell><OrderActionCell
           record={record}
           ordersUiAccess={ordersUiAccess}

@@ -1,4 +1,5 @@
 import type { SmartTableColumn } from "@/components/tables/SmartTable";
+import { PAGE_TOUR_TARGETS } from '@/constants/pageTours';
 import "@/components/tables/salesTableCells.css";
 import {
   CopyOutlined,
@@ -11,6 +12,7 @@ import {
 } from '@ant-design/icons';
 import { App, Button, Dropdown, MenuProps } from 'antd';
 import React, { useRef, useState } from 'react';
+import type { i18n as I18n } from 'i18next';
 import {
   SALES_PRODUCTS_DELETE,
   SALES_PRODUCTS_DETAIL,
@@ -26,7 +28,7 @@ import { copyToClipboard } from "@/utils/clipboard";
 export const fmtMoney = (val: number) => `${(Number(val) || 0).toLocaleString('vi-VN')} ₫`;
 export const fmtQty = (val: number | null | undefined) => (val === null || val === undefined ? '—' : Number(val).toLocaleString('vi-VN'));
 
-export interface UseProductColumnsProps {
+export interface ProductColumnsOptions {
   compact?: boolean;
   productsUiAccess: Record<string, boolean>;
   openDetail: (record: StockItemDto) => void;
@@ -35,7 +37,7 @@ export interface UseProductColumnsProps {
   setItems: React.Dispatch<React.SetStateAction<StockItemDto[]>>;
   setTotalCount: React.Dispatch<React.SetStateAction<number>>;
   modal: ReturnType<typeof App.useApp>['modal'];
-  i18n: any;
+  i18n: I18n;
 }
 
 interface ProductActionCellProps {
@@ -47,7 +49,7 @@ interface ProductActionCellProps {
   setItems: React.Dispatch<React.SetStateAction<StockItemDto[]>>;
   setTotalCount: React.Dispatch<React.SetStateAction<number>>;
   modal: ReturnType<typeof App.useApp>['modal'];
-  i18n: any;
+  i18n: I18n;
 }
 
 const ProductActionCell: React.FC<ProductActionCellProps> = React.memo(({
@@ -105,6 +107,7 @@ const ProductActionCell: React.FC<ProductActionCellProps> = React.memo(({
         type="text"
         shape="circle"
         loading={syncing}
+        data-tour={PAGE_TOUR_TARGETS.actions}
         disabled={syncing}
         icon={<MoreOutlined className="text-slate-600" />}
         onClick={(e) => {
@@ -135,15 +138,15 @@ const ProductActionCell: React.FC<ProductActionCellProps> = React.memo(({
       classNames={{ root: "smart-table-action-dropdown" }}
       styles={{ root: { zIndex: 1200, maxHeight: 'min(280px, calc(100vh - 24px))', overflowY: 'auto' } }}
     >
-      <Button type="text" shape="circle" icon={<MoreOutlined className="text-slate-600" />} />
+      <Button data-tour={PAGE_TOUR_TARGETS.actions} type="text" shape="circle" icon={<MoreOutlined className="text-slate-600" />} />
     </Dropdown>
   );
 });
 
-export const useProductColumns = ({
+export const createProductColumns = ({
   compact = false, productsUiAccess, openDetail, handleExportRowCsv, handleSyncSap,
   setItems, setTotalCount, modal, i18n
-}: UseProductColumnsProps): SmartTableColumn<StockItemDto>[] => {
+}: ProductColumnsOptions): SmartTableColumn<StockItemDto>[] => {
   return [
     {
       title: i18n.t('sp_col_site'),
@@ -172,7 +175,7 @@ export const useProductColumns = ({
       render: (text: string, record: StockItemDto) => (
         <div className="space-y-1 py-0.5">
           <div className="flex items-center justify-center gap-1">
-            <button type="button"   
+            <button data-tour={PAGE_TOUR_TARGETS.detail} type="button"
               onClick={(e) => { e.preventDefault(); openDetail(record); }}
               className="native-action-inline text-blue-600 hover:text-blue-800 hover:underline cursor-pointer block truncate sales-cell-link"
             >
@@ -255,7 +258,7 @@ export const useProductColumns = ({
       width: compact ? 48 : 90,
       align: 'center' as const,
       fixed: 'right' as const,
-      render: (_: any, record: StockItemDto) => (
+      render: (_: unknown, record: StockItemDto) => (
         <ProductActionCell
           record={record}
           productsUiAccess={productsUiAccess}

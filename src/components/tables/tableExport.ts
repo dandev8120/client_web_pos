@@ -1,4 +1,5 @@
 import { downloadBlob, DOWNLOAD_REVOKE_DELAY_MS } from "@/utils/fileDownload";
+import { stringifyCsvRows } from '@/utils/csv';
 import React from 'react';
 import type { ColumnType, FilterValue, SorterResult } from 'antd/es/table/interface';
 
@@ -45,11 +46,7 @@ export function tableText(value: unknown): string {
 }
 
 export function tableCsv(rows: unknown[][]): string {
-  return '\uFEFF' + rows.map(row => row.map(value => {
-    let text = tableText(value);
-    if (/^\s*[=+\-@]/.test(text)) text = "'" + text;
-    return `"${text.replaceAll('"', '""')}"`;
-  }).join(',')).join('\r\n');
+  return stringifyCsvRows(rows.map(row => row.map(tableText)));
 }
 
 export function downloadTableCsv(rows: unknown[][], fileName: string) {

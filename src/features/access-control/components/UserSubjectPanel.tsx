@@ -1,4 +1,3 @@
-import { downloadBlob } from "@/utils/fileDownload";
 import React, { useState, useEffect, useRef } from 'react';
 import { Button, Input, Tag, Modal, Dropdown, App } from 'antd';
 import type { ColumnsType, TableProps } from 'antd/es/table';
@@ -14,7 +13,6 @@ import {
   MoreOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { message } from "@/components/feedback/toastMessage";
 import { getFunctionTitleByCode } from "@/utils/accessControlSelectors";
 import {
   SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE,
@@ -42,9 +40,10 @@ interface UserSubjectPanelProps {
   onSelect: (subject: string | null) => void;
   onAdd: (subject: string) => void;
   onDelete: (subject: string) => void;
-  onBulkDelete: (subjects: string[]) => void;
+  onBulkDelete: (subjects: string[]) => Promise<string[]>;
   onRefresh: () => void;
-  onExportUser?: () => void;
+  onExportUser: () => Promise<void>;
+  transferLoading?: boolean;
   onImport?: () => void;
 }
 
@@ -79,6 +78,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
   onBulkDelete,
   onRefresh,
   onExportUser,
+  transferLoading = false,
   onImport,
 }) => {
   const { t, i18n } = useTranslation();
@@ -117,19 +117,6 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
     setIsAddOpen(false);
   };
 
-  const handleExportCsv = () => {
-    if (subjects.length === 0) {
-      message.warning(t('access_control_user_no_data_to_export'));
-      return;
-    }
-    // Xuất theo count đã lưu trên BE (codes chi tiết chỉ load khi click dòng).
-    const rows = subjects.map(s => [`"${s}"`, `"${grantsCountMap[s] ?? 0}"`]);
-    const csvContent = '\ufeff' + [['"username"', '"grants_count"'], ...rows].map(r => r.join(',')).join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    downloadBlob(blob, `UserGrants_${new Date().toISOString().slice(0, 10)}.csv`);
-    message.success(t('access_control_user_export_success', { count: rows.length }));
-  };
-
   const handleConfirmBulkDelete = () => {
     const keys = bulkSelectedKeys.map(String);
     if (keys.length === 0) return;
@@ -139,9 +126,9 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
       okText: t('access_control_common_delete'),
       cancelText: t('access_control_common_cancel_short'),
       okButtonProps: { danger: true },
-      onOk: () => {
-        onBulkDelete(keys);
-        setBulkSelectedKeys([]);
+      onOk: async () => {
+        const deleted = await onBulkDelete(keys);
+        setBulkSelectedKeys(current => current.filter(key => !deleted.includes(String(key))));
       },
     });
   };
@@ -225,12 +212,14 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
                   label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT, t('access_control_common_import_excel'), lang),
                   icon: <ImportOutlined />,
                   onClick: onImport,
+                  disabled: transferLoading || !onImport,
                 },
                 {
                   key: 'export',
                   label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT, t('access_control_common_export_excel'), lang),
                   icon: <ExportOutlined />,
-                  onClick: onExportUser || handleExportCsv,
+                  onClick: onExportUser,
+                  disabled: transferLoading,
                 },
                 {
                   type: 'divider',
@@ -245,7 +234,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
             }}
             trigger={['click']}
           >
-            <Button size="small" icon={<MoreOutlined className="text-slate-500 hover:text-slate-800" />} onClick={e => e.stopPropagation()} className="text-slate-600 border-slate-200 !min-h-[32px] !min-w-[32px] !h-8 !w-8" />
+            <Button size="small" loading={transferLoading} icon={<MoreOutlined className="text-slate-500 hover:text-slate-800" />} onClick={e => e.stopPropagation()} className="text-slate-600 border-slate-200 !min-h-[32px] !min-w-[32px] !h-8 !w-8" />
           </Dropdown>
         </div>
       </div>

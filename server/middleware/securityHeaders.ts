@@ -49,7 +49,7 @@ export function buildContentSecurityPolicy() {
       ...posCenterOrigins,
       ...configuredOrigins([
         'VITE_SF_API_URL', 'VITE_AUTH_SERVICE_API_URL', 'VITE_CATALOG_SERVICE_API_URL',
-        'VITE_SAP_GATEWAY_API_URL', 'VITE_OIDC_AUTHORITY', 'IDENTITY_SERVER_BASE_URL',
+        'VITE_SAP_GATEWAY_API_URL', 'VITE_OIDC_AUTHORITY',
       ]),
     ].filter(Boolean).join(" ");
     return [

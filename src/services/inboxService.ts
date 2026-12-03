@@ -5,7 +5,7 @@ import { LAYOUT_MESSAGE, LAYOUT_NOTIFICATION } from "@/constants/functionCodes";
 
 /**
  * Inbox service — Messages / Notifications gọi BE 100% qua apiPos,
- * không còn content set cứng trong DashboardLayout.
+ * không còn content set cứng trong OverviewLayout.
  */
 export class InboxService {
   public async getMessages(): Promise<InboxMessageDto[]> {

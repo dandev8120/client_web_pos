@@ -15,7 +15,7 @@ async function startServer() {
   let protocol = "http";
 
   if (httpsEnabled) {
-    const pfxPath = path.resolve(process.cwd(), process.env.HTTPS_PFX_PATH || ".certs/localhost.pfx");
+    const pfxPath = path.resolve(process.cwd(), process.env.HTTPS_PFX_PATH || "identityserver.pfx");
     if (!fs.existsSync(pfxPath)) {
       throw new Error(`HTTPS certificate not found at ${pfxPath}`);
     }

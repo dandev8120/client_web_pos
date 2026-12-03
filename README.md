@@ -1,253 +1,220 @@
 # POS CENTER Portal
 
-<div align="center">
-  <strong>Point of Sale · Retail Operations · Reporting</strong><br />
-  Internal web client for Biti's POS Center platform
-</div>
+Ứng dụng quản lý bán lẻ của Biti's: tra cứu chứng từ, sản phẩm, tồn kho, báo cáo và quản trị hệ thống.
 
-<br />
+**Domain production:** [poscenter.bitisgroup.vn](https://poscenter.bitisgroup.vn)
 
-<div align="center">
-  <a href="https://react.dev/"><img alt="React 19" src="https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white"></a>
-  <a href="https://www.typescriptlang.org/"><img alt="TypeScript 7" src="https://img.shields.io/badge/TypeScript-7-3178c6?logo=typescript&logoColor=white"></a>
-  <a href="https://vite.dev/"><img alt="Vite 8" src="https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white"></a>
-  <a href="https://ant.design/"><img alt="Ant Design 6" src="https://img.shields.io/badge/Ant_Design-6-1677ff?logo=antdesign&logoColor=white"></a>
-  <img alt="pnpm 10" src="https://img.shields.io/badge/pnpm-10-f69220?logo=pnpm&logoColor=white">
-</div>
+React · TypeScript · Ant Design · Vite · Express · pnpm
 
----
+## Bắt đầu
 
-## 📌 Overview
-
-POS CENTER Portal is a responsive React client for authenticated store and back-office workflows. It connects to POS Center and related services through a shared API layer, uses the identity provider for sign-in, and receives authorization codes and function titles from the backend.
-
-The application also contains a separate public VAT registration entry. The authenticated portal and the public VAT page build as separate HTML entries so public users do not download the full administration interface.
-
-### Product areas
-
-| Area | Purpose |
-| --- | --- |
-| Sales | Search and review orders; manage product and stock views |
-| Reports | Run reports and configure scheduled delivery workflows |
-| System | Access control, audit logs, email configuration, app configuration |
-| VAT | Public registration and authenticated VAT configuration |
-| Shared shell | Navigation, preferences, inbox, printer setup, session and error handling |
-
-Some routes are intentionally presented as **Coming Soon**. Route availability and visible navigation are driven by the current app route setup and backend permission tree.
-
-## 🧭 User interface
-
-- Responsive layouts for desktop, tablet, and mobile.
-- Vietnamese and English translations in `src/i18n.ts`; the public VAT entry has its own translation setup.
-- Light, dark, and system theme preferences. The authenticated app applies Ant Design tokens and shared dark styles.
-- Function names and page titles are resolved from the backend function tree where available.
-- Shared tables, filters, skeletons, drawers, and modals live under `src/components/`.
-
-## 🏛️ Architecture
-
-```mermaid
-flowchart LR
-  UI[Pages and components] --> S[Feature services]
-  S --> E[API endpoint groups]
-  E --> C[Shared API clients]
-  C --> H[HTTP client and interceptors]
-  H --> P[POS Center / related APIs]
-  H --> X[Same-origin Express proxy when configured]
-  X --> P
-  UI --> L[Local browser cache]
-  I[OIDC provider] --> A[Authenticated app]
-  B[Backend function tree and grants] --> A
-```
-
-### Request path
-
-1. A page or component calls a feature service.
-2. The service calls a typed endpoint group from `src/api/endpoints.ts`.
-3. The endpoint uses the configured `ApiClient` from `src/api/apiClient.ts`.
-4. The shared HTTP layer handles transport configuration, authentication headers, CSRF behavior, and response envelopes.
-5. Results are normalized into DTOs before they reach UI state.
-
-Keep each layer focused: pages render and coordinate interaction; services own client-side orchestration; endpoint groups own URL and DTO mapping; `ApiClient` owns HTTP transport.
-
-## 📂 Source map
-
-```text
-src/
-├── api/                 # API host/timeouts, endpoint groups, shared HTTP client
-├── components/          # Shared UI and feature-specific components
-│   ├── access-control/
-│   ├── audit/
-│   ├── orders/
-│   ├── products/
-│   ├── reports/
-│   └── skeletons/
-├── constants/           # Function codes, storage keys, shared constants
-├── dtos/                # API request/response DTOs
-├── hooks/               # Reusable React hooks
-├── layouts/             # Authenticated application shell
-├── pages/               # Route-level screens
-├── services/            # Feature services and local cache coordination
-├── utils/               # Formatters, permissions, logging, helpers
-├── vat-invoice-portal/          # Separate public VAT application entry
-├── workers/             # Background audit-log worker
-├── App.tsx              # Providers, authentication, routing, app startup
-├── i18n.ts              # Main app translations
-└── main.tsx             # Authenticated application entry
-```
-
-Other root files:
-
-- `server.ts`: Express development/production host, proxy routes, Bearer-authenticated printer endpoints, and public VAT entry routing.
-- `vite.config.ts`: Vite setup, HTML metadata substitution, separate VAT entry, and production chunking.
-- `metadata.json`: App title, description, logo paths, footer, and SEO keywords.
-- `vat.html`: HTML entry for the public VAT application.
-
-## ⚙️ Requirements
-
-- Node.js compatible with Vite 8.
-- pnpm 10 (the repository pins `pnpm@10.15.0`).
-- Network access to the configured OIDC provider and backend APIs.
-- Local TLS certificate files only when `HTTPS_ENABLED=true`.
-
-Check installed versions:
+Yêu cầu Node.js `20.19+` thuộc nhánh 20 hoặc `22.12+`, cùng `pnpm@10.15.0`. Phiên bản thư viện được quản lý trong [package.json](package.json) và [pnpm-lock.yaml](pnpm-lock.yaml).
 
 ```bash
-node --version
-pnpm --version
-```
-
-## 🚀 Run locally
-
-Install dependencies and start the development host:
-
-```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Configure `.env.development` first. The current development profile uses `PORT=44374`; check the terminal output for the actual URL. For local HTTPS, provide the certificate referenced by `HTTPS_PFX_PATH` under `.certs/` and the passphrase through a private environment source.
+Cấu hình môi trường phát triển trong `.env.development`. Dùng địa chỉ máy chủ in ra trong terminal; cấu hình hiện tại sử dụng cổng `44374`.
 
-### Environment variables
+Nếu bật HTTPS, cung cấp chứng chỉ tại `HTTPS_PFX_PATH` và mật khẩu qua `HTTPS_PFX_PASSPHRASE`. Chứng chỉ riêng và mật khẩu thuộc cấu hình máy hoặc biến môi trường, không đưa vào kho mã nguồn.
 
-| Variable | Purpose |
-| --- | --- |
-| `PORT` | Express listen port for local/Node/Docker hosting |
-| `VITE_DEVTOOLS_BLOCK_ENABLED` | `true`: block DevTools shortcuts and enable the detector/debugger/console clearing; `false`: allow debugging while retaining audit logs. Rebuild after changing it. |
-| `APP_URL` | Canonical app URL used by the host |
-| `HTTPS_ENABLED` | Enable HTTPS for the local Express server |
-| `HTTPS_PFX_PATH` | Path to the local PFX certificate |
-| `HTTPS_PFX_PASSPHRASE` | PFX passphrase; keep outside committed source/config |
-| `VITE_POS_CENTER_API_URL` | POS Center API host; blank may use the same-origin proxy |
-| `VITE_POS_CENTER_TIMEOUT` | POS Center request timeout in milliseconds |
-| `VITE_AUTH_SERVICE_API_URL` | Optional auth service host |
-| `VITE_CATALOG_SERVICE_API_URL` | Optional catalog service host |
-| `VITE_SAP_GATEWAY_API_URL` | Optional SAP gateway host |
-| `VITE_SF_API_URL` | Optional SF service host |
-| `VITE_OIDC_AUTHORITY` | OIDC issuer/authority URL |
-| `VITE_OIDC_CLIENT_ID` | Public OIDC client identifier; never place a client secret in `VITE_*` |
-| `VITE_OIDC_SCOPE` | Requested OIDC scopes |
-| `VITE_OIDC_REDIRECT_URI` | Sign-in callback URI; runtime origin is used when configured origin differs |
-| `VITE_OIDC_POST_LOGOUT_REDIRECT_URI` | Sign-out callback URI |
-| `VITE_OIDC_NAME_CLAIM` | Claim used for the display name |
-| `VITE_OIDC_ROLE_CLAIM` | Claim used for role display/fallbacks |
+## Chức năng
 
-Vite exposes `VITE_*` values to browser code. Treat them as public. Never put passwords, private keys, client secrets, or service credentials in `VITE_*` variables. Use a local ignored env file or deployment secret manager for secrets.
+- **Bán hàng:** tìm chứng từ, xem chi tiết, hóa đơn, sản phẩm và tồn kho.
+- **Báo cáo:** tổng hợp chứng từ, hóa đơn, thanh toán và mã giảm giá.
+- **Hệ thống:** phân quyền chức năng, phạm vi dữ liệu, nhật ký, gửi thư và cấu hình ứng dụng.
+- **Hóa đơn:** đăng ký hóa đơn công khai tại `/vat` và quản lý biểu mẫu trong Portal.
+- **Giao diện chung:** tiếng Việt/tiếng Anh, giao diện sáng/tối, thông báo, tin nhắn và cấu hình máy in.
 
-The full environment loading order is implemented in `vite.config.ts` and `server.ts`; inspect those files before changing how local env files are selected.
+Khách hàng, khuyến mãi và trình tạo đơn hàng hiện có phần đang phát triển. Các trang `/library`, `/library/icons` và `/library/forms` chỉ có trong môi trường phát triển.
 
-## 🧪 Development commands
+## Cấu trúc mã nguồn
 
-```bash
-pnpm dev       # Express host with Vite middleware
-pnpm lint      # TypeScript check (tsc --noEmit)
-pnpm build     # Vite client build plus bundled Express server
-pnpm start     # Start the production server bundle
-pnpm clean     # Remove generated build output
+```text
+src/
+├── api/                     # Kết nối HTTP, nhóm đường dẫn và xử lý kết quả
+│   ├── groups/
+│   ├── apiClient.ts
+│   ├── httpClient.ts
+│   └── endpoints.ts
+├── app/
+│   ├── guards/              # Kiểm tra đăng nhập và xử lý lỗi
+│   ├── providers/           # Đăng nhập, giao diện và khởi tạo phiên
+│   ├── routes/              # Định tuyến trang
+│   └── App.tsx              # Ghép ứng dụng Portal
+├── components/
+│   ├── common/
+│   ├── dialogs/
+│   ├── feedback/
+│   ├── forms/
+│   └── tables/              # SmartTable và các phần dùng chung cho bảng
+├── features/                # Trang, thành phần và hook theo chức năng
+├── services/                # Điều phối nghiệp vụ, gọi API và bộ nhớ đệm
+├── types/                   # Kiểu dữ liệu, dữ liệu gửi đi và nhận về
+├── utils/                   # Hàm xử lý và chuyển đổi dùng lại
+├── constants/               # Mã chức năng và hằng số
+├── hooks/                   # Hook dùng chung
+├── layouts/                 # Khung trang và điều hướng
+├── seed/                    # Dữ liệu mẫu theo chức năng
+├── i18n/                    # Khởi tạo ngôn ngữ và bản dịch
+├── workers/                 # Xử lý nhật ký và cập nhật ứng dụng
+├── generated/               # Thông tin phiên bản được tạo tự động
+├── vat-invoice-portal/      # Ứng dụng đăng ký hóa đơn công khai
+├── index.css
+└── main.tsx
+
+server/
+├── config/                  # Nạp cấu hình môi trường
+├── middleware/              # Bảo mật và thông tin yêu cầu
+├── printing/                # Kết nối máy in mạng
+├── proxy/                   # Chuyển tiếp yêu cầu
+└── printerAuthorization.ts
+
+static/                      # Ảnh và phông chữ gốc
+docs/                        # Tài liệu phát triển
+scripts/                     # Tác vụ hỗ trợ build
+app.ts                       # Cấu hình ứng dụng Express dùng chung
+server.ts                    # Khởi động HTTP/HTTPS và Vite khi phát triển
+index.html                   # Mẫu HTML gốc của Portal
+vat.html                     # Mẫu HTML gốc của trang hóa đơn công khai
+metadata.json                # Tên ứng dụng, mô tả và thông tin thương hiệu
 ```
 
-`predev` and `prebuild` generate `src/generated/version.ts` before the main command runs.
+Mỗi chức năng trong `features/` giữ phần giao diện và hook liên quan. Dịch vụ, kiểu dữ liệu, dữ liệu mẫu và hàm dùng chung đặt tại `services/`, `types/`, `seed/`, `utils/`; không lặp các tầng này trong từng chức năng.
 
-## 🔐 Authentication and access control
+Luồng gọi dữ liệu:
 
-- Sign-in uses `react-oidc-context` and `oidc-client-ts`, configured in `src/services/oidcConfig.ts`.
-- Authenticated routes are composed in `src/App.tsx`; public VAT routes use `vat.html` and `src/vat-invoice-portal/`.
-- The backend authorization APIs supply function codes and the function tree. The client caches these for responsive navigation and resolves visible functions from the returned data.
-- UI permission checks improve navigation and UX; they do not replace backend authorization. APIs must enforce their own permissions.
-- The Express host provides same-origin proxy support and Bearer forwarding for configured flows. Printer requests are verified with the configured Identity Server userinfo endpoint; review `server.ts` and `server/printerAuthorization.ts` before changing authentication, TLS, or proxy behavior.
+```text
+Trang / thành phần giao diện
+  → services/<tên dịch vụ>
+  → api/endpoints.ts
+  → api/groups/<nhóm API>
+  → ApiClient / httpClient
+  → Máy chủ nghiệp vụ
+```
 
-## ⚡ Data loading and caching
+Trang công khai dùng `services/vatInvoicePortalApi.ts` và `services/vatInvoicePortalService.ts` riêng, không khởi tạo phiên đăng nhập hay nhật ký của Portal.
 
-- Feature services are responsible for reading and refreshing their browser caches.
-- Startup warms independent reference-data APIs concurrently after authorization becomes ready.
-- Orders and Products render from their current URL/filter state; their search requests are page-owned and should not block unrelated screens.
-- Reuse existing service refresh methods instead of issuing duplicate fetches directly from components.
-- Do not cache authorization decisions as a security boundary; backend grants remain authoritative.
+## Môi trường và cấu hình
 
-For a slow screen, use browser DevTools Network and Performance panels to distinguish API wait time, downloaded chunk size, and main-thread rendering. Record the endpoint, transfer time, response size, and route before optimizing.
+Dự án duy trì hai môi trường:
 
-## 🌐 Translations and page titles
+- `.env.development`: phát triển trên máy cá nhân.
+- `.env.production`: build và chạy production.
 
-- Add UI strings to both `en.translation` and `vi.translation` in `src/i18n.ts`.
-- Use translation keys in components rather than inline user-facing copy.
-- Use backend function titles for permission-controlled navigation and page titles. Keep `metadata.json` for the application-level title and metadata.
-- The VAT public entry has a separate i18n module; add public VAT strings there when applicable.
+`server/config/environment.ts` nạp tệp theo `NODE_ENV`. Biến được cấp từ môi trường triển khai được ưu tiên. `server.ts` mặc định chạy development; lệnh `pnpm start` đặt production.
 
-## 🧩 Adding a feature
+Các biến bắt đầu bằng `VITE_` được đưa vào trình duyệt lúc build. Thay đổi chúng cần build lại. Biến máy chủ được đọc khi tiến trình Node khởi động. Không đặt mật khẩu, khóa riêng hoặc bí mật dịch vụ trong `VITE_*`.
 
-1. Define request/response DTOs under `src/dtos/`.
-2. Add typed paths under the appropriate group in `src/api/endpoints.ts`.
-3. Implement orchestration/cache handling in `src/services/`.
-4. Build page-specific UI under `src/components/<feature>/` and `src/pages/`.
-5. Add route configuration in `src/App.tsx` and permission codes from the backend function tree.
-6. Add Vietnamese and English text; verify loading, empty, error, and permission states.
-7. Run `pnpm lint` and `pnpm build` before submitting changes.
+Các nhóm cấu hình chính:
 
-Prefer existing Ant Design, React, and browser APIs. Keep DTOs and URL state explicit. Avoid adding dependencies for small utilities.
+- **Kết nối nghiệp vụ:** `VITE_POS_CENTER_API_URL`, `VITE_POS_CENTER_TIMEOUT` và các địa chỉ dịch vụ trong `src/api/config.ts`. Địa chỉ gốc không thêm đuôi `/api`.
+- **Đăng nhập:** `VITE_OIDC_AUTHORITY`, `VITE_OIDC_CLIENT_ID`, `VITE_OIDC_SCOPE`, `VITE_OIDC_RESPONSE_TYPE` và các đường dẫn quay lại sau đăng nhập/đăng xuất.
+- **Máy chủ web:** `PORT`, `HTTPS_ENABLED`, `HTTPS_PFX_PATH`, `HTTPS_PFX_PASSPHRASE`.
+- **Phát triển:** `VITE_DEV_HMR_ENABLED` bật hoặc tắt cập nhật nóng.
+- **DevTools:** `VITE_DEVTOOLS_BLOCK_ENABLED=true` bật cơ chế cản trở kiểm tra trên trình duyệt; `false` cho phép kiểm tra. Nhật ký vẫn được ghi. Cần build lại sau khi đổi; thao tác chọn, sao chép và dán vẫn được giữ.
 
-## 📦 Production build
+Khi trình duyệt dùng `/api/...` cùng domain, Express chuyển tiếp tới địa chỉ nghiệp vụ đã cấu hình. `POS_CENTER_API_URL` là địa chỉ dự phòng phía máy chủ khi không có các biến địa chỉ `VITE_*` tương ứng. Cần cấp các địa chỉ dịch vụ nhất quán cho cả lúc build và lúc chạy.
+
+## Production: poscenter.bitisgroup.vn
+
+Domain của Portal là **`https://poscenter.bitisgroup.vn`**. Đây là địa chỉ giao diện; địa chỉ máy chủ nghiệp vụ được cấu hình riêng.
+
+Cấu hình origin và đường dẫn đăng nhập theo domain này:
+
+```dotenv
+NODE_ENV=production
+VITE_APP_ORIGIN=https://poscenter.bitisgroup.vn
+VITE_OIDC_CALLBACK_PATH=/signin-oidc
+VITE_OIDC_SIGNOUT_CALLBACK_PATH=/signout-callback-oidc
+VITE_OIDC_REDIRECT_URI=https://poscenter.bitisgroup.vn/signin-oidc
+VITE_OIDC_POST_LOGOUT_REDIRECT_URI=https://poscenter.bitisgroup.vn/signout-callback-oidc
+VITE_DEVTOOLS_BLOCK_ENABLED=true
+```
+
+Trên máy chủ đăng nhập, đăng ký các địa chỉ quay lại được sử dụng:
+
+- Đăng nhập: `https://poscenter.bitisgroup.vn/signin-oidc`.
+- Đăng xuất: `https://poscenter.bitisgroup.vn/signout-callback-oidc`.
+- Gia hạn phiên: `https://poscenter.bitisgroup.vn/signin-silent-oidc`.
+
+Máy chủ nghiệp vụ cần cho phép origin `https://poscenter.bitisgroup.vn` khi trình duyệt gọi trực tiếp khác domain. Cấu hình máy chủ web cũng cần cho phép kết nối tới đúng các dịch vụ đã chọn. Không dùng địa chỉ tạm hoặc `localhost` làm địa chỉ dịch vụ production.
+
+Luồng đăng nhập ưu tiên origin đang mở trên trình duyệt. Việc này không thay thế bước đăng ký địa chỉ quay lại với máy chủ đăng nhập. Sau triển khai, bắt đầu lần đăng nhập mới; không dùng lại đường dẫn chứa mã đăng nhập cũ.
+
+## Build và triển khai
 
 ```bash
+pnpm typecheck
 pnpm build
 pnpm start
 ```
 
-The application has one shared Express entry, `app.ts`, for environment loading, React deep links, the public VAT entry, OIDC/API proxy, health and browser audit context. `server.ts` starts HTTP/HTTPS; development additionally attaches Vite. There are no platform branches or separate copies of these routes.
+`predev` và `prebuild` tự tạo thông tin tại `src/generated/version.ts`. Không sửa thủ công tệp này để thay số bản build.
 
-The `build` command in `package.json` runs Vite and esbuild directly. Root `index.html` and `vat.html` are the only maintained HTML templates. Vite injects `metadata.json` and emits both entries with the browser assets into `public/`:
+Kết quả build:
 
-- `static/`: source fonts and images. Their public URLs remain `/fonts/...` and `/images/...`.
-- `public/`: generated HTML, browser assets and the update worker. Express preserves the HTML routing, security and cache headers. There is no separate `views/` output or HTML copy step.
-- `build/server.cjs`: the private Node executable. It is not a public browser asset.
+- `public/`: HTML đã xử lý, tài nguyên trình duyệt, ảnh, phông chữ và bộ cập nhật ứng dụng.
+- `build/server.cjs`: máy chủ Node đã đóng gói.
+- `build/server.cjs.map`: bản đồ mã nguồn của máy chủ để chẩn đoán, không phục vụ như tài nguyên công khai.
 
-Run `pnpm build` and `pnpm start`, or use the existing Dockerfile. A reverse proxy such as Nginx forwards the whole site to this Node application; it does not need per-page, VAT or OIDC routing rules.
+`index.html` và `vat.html` ở thư mục gốc là hai mẫu nguồn. Vite điền thông tin từ `metadata.json` và sinh bản triển khai vào `public/`. Sửa mẫu nguồn, không sửa bản sinh ra. `static/` giữ ảnh và phông chữ gốc; URL vẫn là `/images/...` và `/fonts/...`.
 
-Vercel uses its native Express support with the root `app.ts` entry; there is no separate Vercel configuration file. Root Directory must point to the directory containing `package.json`. Remove any saved Vite/`dist` override in Project Settings and select Express with automatic output detection. The application serves the generated `public/` output. See the [official Express deployment documentation](https://vercel.com/docs/frameworks/backend/express).
+`public/`, `build/`, `dist/`, `node_modules/`, tệp chứng chỉ và kết quả phân tích cục bộ không được đưa lên SVN/Git. `pnpm clean` xóa đầu ra build; cần build lại trước khi chạy production.
 
-Dependency lifecycle permissions live in `pnpm-workspace.yaml`: only `esbuild` may run its install script; `core-js` is explicitly ignored because its postinstall only displays a support banner. Both Docker installation stages copy this configuration before installing dependencies. The PWA integration replaces the deprecated worker-build option with Vite 8's `codeSplitting: false`, preserving a single service-worker bundle.
+### Node và Docker
 
-Use the same environment variables for every runtime: `VITE_OIDC_AUTHORITY`, the existing OIDC client/scope/callback values, and `VITE_POS_CENTER_API_URL` (or `VITE_API_POS_HOST` / `VITE_API_BASE_URL`). `POS_CENTER_API_URL` supplies the server-side upstream when the FE uses relative `/api/...` URLs. API base URLs do not include the `/api` suffix. Browser `VITE_*` values are selected at build time; server upstream values are read at process startup.
+Chạy từ thư mục chứa `package.json`. [Dockerfile](Dockerfile) build cả giao diện và máy chủ; container dùng cổng `3000`, nhận cấu hình qua biến môi trường của nơi triển khai.
 
-Express reads `process.env` after dotenv loads the existing environment files once at application startup. Only development and production are supported; local work uses development. Existing process variables take priority over the matching `.env.development` or `.env.production` file. Configure the same public service URLs for the frontend build and the running Express application; deployments without env files must supply runtime environment variables. No generated environment JSON is used. DevTools shortcut/context-menu attempts are audited in every environment. VITE_DEVTOOLS_BLOCK_ENABLED controls shortcut blocking and the detector/debugger/console clearing independently of development or production. It defaults to false in .env.development and true in .env.production; change the matching file or build environment and rebuild to apply it. Native context menus, selection, copy and paste remain available in both environments. When blocking is enabled, the app loads disable-devtool 0.3.9 with console-object/debugging-library detectors and clearLog=true. A scoped one-second timer also clears the console and executes a literal debugger statement; Vite output minification keeps that statement (dropDebugger:false). No about:blank redirect. State changes are deduplicated across detectors and debugger timing as SECURITY_DEVTOOLS_OPEN/CLOSE. When blocking is disabled, either environment keeps viewport audit without starting the library or debugger timer. Shortcut attempts retain their own audit event. Audit page tabs are fixed English labels: 1 Audit logs, 2 Application logs, 3 System monitoring. This is best-effort UI deterrence, not an authorization boundary.
+```bash
+docker build -t poscenter-portal .
+```
 
-Upstream services must be reachable from the running host; `localhost` refers to that host. Register the deployed origin's OIDC callback URLs with Identity Server. A static-only host cannot execute the server-side proxy, and a cloud host cannot automatically access LAN printers. Start a fresh sign-in after redeploy rather than reusing an old callback URL containing `code` and `state`.
+Khi dùng Nginx hoặc cổng trung gian, chuyển tiếp toàn bộ website tới ứng dụng Node, gồm `/vat`, các đường dẫn đăng nhập, `/oidc-proxy` và `/api`. TLS có thể kết thúc tại cổng trung gian; khi đó Node chạy HTTP phía trong. Máy chủ cần kết nối được các dịch vụ nghiệp vụ và máy in nội bộ nếu sử dụng in mạng.
 
-## 🛠️ Troubleshooting
+### Vercel
 
-| Symptom | Check |
-| --- | --- |
-| OIDC redirect mismatch | Authority/client callback registration, current origin, and redirect URI env values |
-| API request fails or times out | API host, same-origin proxy routing, service health, timeout, and browser Network timing |
-| HTTPS server will not start | PFX file path, passphrase source, certificate validity, and port availability |
-| Page/menu missing | Backend function tree, granted function codes, active route, and user role |
-| Translation key shown verbatim | Key exists in both main locales or the separate VAT locale |
-| Dark colors appear inconsistent | Inline colors or feature CSS may bypass shared theme tokens; inspect the component styles |
+Dùng chế độ Express với thư mục gốc chứa `package.json` và điểm vào `app.ts`. Xóa thiết lập Vite hoặc thư mục đầu ra `dist` cũ trên dự án triển khai. Website được phục vụ từ ứng dụng Express sau khi build.
 
-## 🔒 Security notes
+Dự án không duy trì `vercel.json`, `scripts/build.mjs` hay tệp cấu hình môi trường được sinh tự động. Cùng một ứng dụng Node xử lý định tuyến ở các môi trường; tên miền, TLS và cổng được cấu hình tại nơi triển khai.
 
-- Do not commit `.env.local`, production credentials, PFX files, signing keys, or private certificates.
-- Rotate any credential that was committed or shared outside an approved secret store.
-- `VITE_*` values are public after build.
-- Never trust client-side permission checks or local browser cache for API authorization.
-- Do not log access tokens, passwords, or sensitive personal data.
+## Quy ước phát triển
 
-Production browser bundles use explicit sourcemap:false, Oxc minification and hash-only asset/chunk names. A build-only, lazily imported javascript-obfuscator pass applies to chunks containing keyboard/auditLogger; vendor chunks are excluded. It uses browser-no-eval and disables control-flow flattening, dead-code injection, global renaming and self-defending transformations. No public source maps are emitted; private Node build/server.cjs.map remains for diagnostics. These measures increase inspection effort, not confidentiality or authorization. Local development bypasses this pass. Sidebar tree connectors are per-row segments, with Ant selection transforms neutralized, and are shared by desktop and mobile drawer navigation.
+- Trang mới đặt tại `features/<chức năng>/pages`; thành phần riêng và hook đặt cạnh trang trong chức năng đó.
+- Khai báo dữ liệu gửi đi/nhận về trong `types/`, đường dẫn và phương thức gọi trong `api/groups/`, điều phối trong `services/`.
+- Dùng `@/` khi nhập mã giữa các thư mục. Các phần chạy trực tiếp trên Node giữ đuôi nhập `.js` theo cấu hình đóng gói hiện tại.
+- Dùng Ant Design và cấu hình giao diện chung. Các bảng sử dụng SmartTable; từng trang cung cấp hành động nghiệp vụ.
+- Bản dịch Portal nằm tại `src/i18n/locales/en.ts` và `vi.ts`; trang hóa đơn công khai có `src/vat-invoice-portal/i18n.ts` riêng.
+- Tái sử dụng `utils/clipboard.ts`, `utils/fileDownload.ts`, dịch vụ và kiểu dữ liệu sẵn có. Giữ đúng dữ liệu, tên tệp và quyền chức năng.
+- Quyền hiển thị lấy từ hệ thống phân quyền. Kiểm tra trên giao diện không thay thế kiểm tra quyền ở máy chủ.
+- Giữ trạng thái tải, không có dữ liệu, lỗi và quyền truy cập khi thêm chức năng hoặc chuyển mã nguồn.
+
+Chi tiết tại [kiến trúc mã nguồn](docs/architecture.md), [cấu hình nghiệp vụ](docs/runtime-settings.md), [cập nhật ứng dụng](docs/web-updates.md) và [quy ước giao diện](docs/design-and-quality.md).
+
+## Kiểm tra mã nguồn
+
+```bash
+pnpm typecheck
+pnpm lint
+pnpm sonar
+```
+
+`typecheck` và `lint` hiện cùng chạy TypeScript với kiểm tra nghiêm ngặt; không cần chạy lặp cả hai cho cùng thay đổi. Build lại khi đổi đường dẫn nhập, tài nguyên, định tuyến, worker hoặc cấu hình đóng gói.
+
+Sonar đọc [sonar-project.properties](sonar-project.properties). Cần máy chủ SonarQube đang hoạt động và cấp `SONAR_TOKEN` qua môi trường chạy, không ghi token vào tệp dự án. Có thể cấp `SONAR_HOST_URL` để chọn máy chủ phù hợp.
+
+Phạm vi quét gồm `src/`, `server/`, `app.ts`, `server.ts`, `vite.config.ts`, `scripts/`, `index.html` và `vat.html`. Dữ liệu mẫu, mã sinh tự động, mã nén và các phần Coming Soon được loại theo cấu hình hiện có.
+
+Sonar hỗ trợ tìm lỗi, vấn đề bảo mật, mã khó bảo trì và trùng lặp. Kết quả phụ thuộc bộ quy tắc đang bật; cần kiểm tra thêm luồng sử dụng và giao diện. Chỉ số kiểm thử phải lấy từ báo cáo kiểm thử, không được suy ra từ việc build thành công.
+
+## Xử lý sự cố
+
+- **Không mở được máy chủ phát triển:** kiểm tra `PORT`, chứng chỉ và mật khẩu HTTPS.
+- **Không đăng nhập được:** kiểm tra máy chủ đăng nhập, mã ứng dụng, quyền truy cập và địa chỉ quay lại đã đăng ký.
+- **Làm mới trang bị 404:** kiểm tra nơi triển khai có chuyển yêu cầu về ứng dụng Express thay vì chỉ phục vụ tệp tĩnh.
+- **Không gọi được nghiệp vụ:** kiểm tra kết nối máy chủ, địa chỉ lúc build/lúc chạy, cấu hình kết nối trình duyệt và CORS của máy chủ nghiệp vụ.
+- **Trang hoặc nút bị ẩn:** kiểm tra cây chức năng, quyền tài khoản và phạm vi dữ liệu; không sửa quyền trong bộ nhớ trình duyệt để xử lý.
+- **Chưa nhận bản cập nhật:** kiểm tra phiên bản triển khai, kết nối và bộ cập nhật ứng dụng; xem [tài liệu cập nhật](docs/web-updates.md).
+
+Mã trình duyệt production được thu gọn, đặt tên tài nguyên theo hàm băm và không phát hành bản đồ mã nguồn công khai. Cơ chế DevTools và làm rối mã chỉ làm tăng công sức kiểm tra; bảo vệ dữ liệu, quyền truy cập và bí mật dịch vụ thuộc máy chủ.

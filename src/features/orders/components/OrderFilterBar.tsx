@@ -1,5 +1,6 @@
 import { renderBranchOption, renderEmployeeOption, renderProductOption, renderBarcodeOption } from "@/features/catalogs/components/CatalogOptionContent";
 import { formatThousands } from "@/utils/text";
+import { PAGE_TOUR_TARGETS } from '@/constants/pageTours';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Form, Row, Col, Input, InputNumber, Select, DatePicker, Button, Tooltip } from 'antd';
 import {
@@ -212,7 +213,7 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
       >
         {/* Priority Filter Row: Primary Criteria */}
         <Row gutter={[16, 16]}>
-          <Col xs={24} sm={12} md={6} lg={6}>
+          <Col data-tour={PAGE_TOUR_TARGETS.site} xs={24} sm={12} md={6} lg={6}>
             <Form.Item
               name="maSites"
               label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><ShopOutlined className="mr-1 text-blue-500" />{t('ofb_store')}</span>}
@@ -233,7 +234,7 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
             </Form.Item>
           </Col>
 
-          <Col xs={24} sm={12} md={6} lg={6}>
+          <Col data-tour={PAGE_TOUR_TARGETS.receipt} xs={24} sm={12} md={6} lg={6}>
             <Form.Item
               name="soCTus"
               label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><FileTextOutlined className="mr-1 text-emerald-500" />{t('ofb_receipt')}</span>}
@@ -271,7 +272,7 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
             </Form.Item>
           </Col>
 
-          <Col xs={24} sm={12} md={6} lg={6}>
+          <Col data-tour={PAGE_TOUR_TARGETS.date} xs={24} sm={12} md={6} lg={6}>
             <Form.Item
               name="dateRange"
               label={<span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider"><CalendarOutlined className="mr-1 text-purple-500" />{t('ofb_period')}</span>}
@@ -484,6 +485,7 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
             type="text"
             icon={<FilterOutlined />}
             onClick={onToggleExpand}
+            data-tour={PAGE_TOUR_TARGETS.advanced}
             className={`transition-colors text-xs font-medium shrink-0 ${isExpanded ? 'text-blue-600 bg-blue-50' : 'text-slate-600 bg-slate-50'}`}
           >
             <span className="whitespace-nowrap">{isExpanded ? t('ofb_basic') : t('ofb_advanced_btn')}</span>
@@ -508,6 +510,7 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
             <Button
               type="primary"
               htmlType="submit"
+              data-tour={PAGE_TOUR_TARGETS.submit}
               className="bg-blue-600 font-medium px-5 whitespace-nowrap"
               icon={<SearchOutlined />}
             >

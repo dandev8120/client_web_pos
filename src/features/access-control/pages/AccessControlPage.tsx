@@ -1,4 +1,6 @@
-import { downloadBlob } from "@/utils/fileDownload";
+import { downloadBlob, DOWNLOAD_REVOKE_DELAY_MS } from "@/utils/fileDownload";
+import { createUserGrantCsv, parseUserGrantCsv, UserGrantCsvError } from '@/utils/userGrantCsv';
+import { runBatchOperations } from '@/utils/batchOperations';
 import { isOwnerRole, countFunctionsByType, getActiveTreeKeys, filterTreeForDisplay } from "@/utils/accessControlQueries";
 import { CollapsibleSection } from "@/components/common/CollapsibleSection";
 import { AppstoreOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
@@ -58,6 +60,7 @@ import {
 
 type FunctionTreeNode = FunctionNodeDto;
 type StoredRole = RoleResponseDto;
+const MAX_BATCH_ERROR_DETAILS = 3;
 
 
 
@@ -77,6 +80,8 @@ function getStoredFunctionTree(): FunctionTreeNode[] {
 
 
 export const AccessControlPage: React.FC = () => {
+  const [isTransferBusy, setIsTransferBusy] = useState(false);
+  const transferInFlightRef = useRef(false);
   const { t, i18n } = useTranslation();
   const { modal } = App.useApp();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -215,13 +220,38 @@ export const AccessControlPage: React.FC = () => {
   const userSubjects = useMemo(() => userRows.map(r => r.username), [userRows]);
 
   // Mọi mutation BE lỗi đều throw — bọc để báo toast thay vì rớt promise câm.
-  const runGuarded = useCallback(async (fn: () => Promise<void>) => {
+  const runGuarded = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
     try {
-      await fn();
-    } catch (e: any) {
-      message.error(e?.message || 'Thao tác thất bại. Vui lòng thử lại.');
+      return await fn();
+    } catch (error) {
+      if (error instanceof UserGrantCsvError) {
+        message.error(t(`access_control_user_csv_${error.code}`, { value: error.value }));
+      } else {
+        message.error(error instanceof Error ? error.message : t('access_control_operation_failed'));
+      }
     }
-  }, []);
+  }, [t]);
+
+  const runGrantTransfer = useCallback(async (operation: () => Promise<void>) => {
+    if (transferInFlightRef.current) return;
+    transferInFlightRef.current = true;
+    setIsTransferBusy(true);
+    try { await runGuarded(operation); }
+    finally {
+      transferInFlightRef.current = false;
+      setIsTransferBusy(false);
+    }
+  }, [runGuarded]);
+
+  const reportBatchResult = useCallback((succeeded: number, failed: readonly { label: string; error: unknown }[], successKey: string) => {
+    if (!failed.length) {
+      message.success(t(successKey, { count: succeeded }));
+      return;
+    }
+    const details = failed.slice(0, MAX_BATCH_ERROR_DETAILS).map(({ label, error }) =>
+      `${label}: ${error instanceof Error ? error.message : t('access_control_operation_failed')}`).join('; ');
+    message[succeeded ? 'warning' : 'error'](t('access_control_batch_result', { succeeded, failed: failed.length, details }));
+  }, [t]);
 
   // Nạp cây đầy đủ 1 lần (panel check cần cấu trúc; search/lọc cây ở client).
   const loadTree = useCallback(async () => {
@@ -556,20 +586,21 @@ export const AccessControlPage: React.FC = () => {
   const handleBulkDeleteSubjects = useCallback(async (subjects: string[]) => {
     if (!canDeleteUser) {
       message.error(t('access_control_user_no_permission'));
-      return;
+      return [];
     }
-    await runGuarded(async () => {
-      for (const subject of subjects) {
-        await accessControlService.setUserGrants(subject, [], SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE);
-      }
-      if (subjects.includes(selectedSubject)) {
+    return await runGuarded(async () => {
+      const result = await runBatchOperations(subjects, subject =>
+        accessControlService.setUserGrants(subject, [], SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE));
+      const deleted = result.succeeded.map(item => item.item);
+      if (deleted.includes(selectedSubject)) {
         setStagedCheckedKeys([]);
         setIsDirty(false);
       }
       await loadUsersPage();
-      message.success(t('access_control_user_bulk_delete_success', { count: subjects.length }));
-    });
-  }, [canDeleteUser, selectedSubject, loadUsersPage, runGuarded]);
+      reportBatchResult(deleted.length, result.failed.map(item => ({ label: item.item, error: item.error })), 'access_control_user_bulk_delete_success');
+      return deleted;
+    }) ?? [];
+  }, [canDeleteUser, selectedSubject, loadUsersPage, runGuarded, reportBatchResult]);
 
   const handleTabSwitch = useCallback(async (tab: '1' | '2') => {
     const nextKind = tab === '2' ? 'user' : 'role';
@@ -878,18 +909,18 @@ export const AccessControlPage: React.FC = () => {
     async (roleCodes: string[]) => {
       if (!acAccess[SYSTEM_ACCESS_CONTROL_ROLE_DELETE]) {
         message.error(t('access_control_delete_role_no_permission'));
-        return;
+        return [];
       }
-      await runGuarded(async () => {
-        for (const code of roleCodes) {
-          await accessControlService.deleteRole(code);
-        }
-        if (roleCodes.includes(selectedRoleCode)) setSelectedRoleCode('');
+      return await runGuarded(async () => {
+        const result = await runBatchOperations(roleCodes, code => accessControlService.deleteRole(code));
+        const deleted = result.succeeded.map(item => item.item);
+        if (deleted.includes(selectedRoleCode)) setSelectedRoleCode('');
         await loadRolesPage();
-        message.success(t('access_control_bulk_delete_roles_success', { count: roleCodes.length }));
-      });
+        reportBatchResult(deleted.length, result.failed.map(item => ({ label: item.item, error: item.error })), 'access_control_bulk_delete_roles_success');
+        return deleted;
+      }) ?? [];
     },
-    [acAccess, runGuarded, loadRolesPage, selectedRoleCode]
+    [acAccess, runGuarded, loadRolesPage, selectedRoleCode, reportBatchResult]
   );
 
   const handleChangeRolesOwner = useCallback(
@@ -1112,28 +1143,23 @@ export const AccessControlPage: React.FC = () => {
     });
   }, [acAccess, runGuarded, t]);
 
-  // Export users to CSV (tải hết các dòng theo filter hiện tại, page lớn 1 lần).
   const handleExportUsers = useCallback(async () => {
     if (!acAccess[SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT]) {
       message.error(t('access_control_export_no_permission'));
       return;
     }
-    await runGuarded(async () => {
-      const page = await accessControlService.searchUsers({
+    await runGrantTransfer(async () => {
+      const rows = await accessControlService.exportUserGrants({
         keyword: urlKeyword.trim() || undefined,
         usernames: urlUserFilter.length > 0 ? urlUserFilter : undefined,
         hasGrants: urlGrantStatus === 'all' ? undefined : urlGrantStatus === 'granted',
-        pageIndex: 1,
-        pageSize: 1000,
       });
-      const header = 'username,grants_count';
-      const rows = page.items.map(r => `"${r.username}","${r.grantsCount ?? 0}"`);
-      const csvContent = '\ufeff' + [header, ...rows].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      downloadBlob(blob, `users-${new Date().toISOString().slice(0, 10)}.csv`);
+      if (!rows.length) { message.warning(t('access_control_user_no_data_to_export')); return; }
+      const blob = new Blob([createUserGrantCsv(rows)], { type: 'text/csv;charset=utf-8;' });
+      downloadBlob(blob, `users-${new Date().toISOString().slice(0, 10)}.csv`, { revokeDelayMs: DOWNLOAD_REVOKE_DELAY_MS.TEXT });
       message.success(t('access_control_export_users_success', { count: rows.length }));
     });
-  }, [acAccess, urlKeyword, urlUserFilter, urlGrantStatus, runGuarded, t]);
+  }, [acAccess, urlKeyword, urlUserFilter, urlGrantStatus, runGrantTransfer, t]);
 
   // Import users from CSV (simple: file input → parse → set grants)
   const handleImportUsers = useCallback(() => {
@@ -1147,26 +1173,19 @@ export const AccessControlPage: React.FC = () => {
     input.onchange = async (e) => {
       const file = (e.target as HTMLInputElement).files?.[0];
       if (!file) return;
-      const text = await file.text();
-      const lines = text.split(/\r?\n/).filter(l => l.trim());
-      if (lines.length < 2) {
-        message.warning(t('access_control_import_file_no_data'));
-        return;
-      }
-      const rows = lines.slice(1).map(line => {
-        const cols = line.split(',').map(s => s.trim().replace(/^"|"$/g, ''));
-        return { subject: cols[0] || '', functionCodes: (cols[1] || '').split(';').map(s => s.trim()).filter(Boolean) };
-      }).filter(r => r.subject);
-      for (const row of rows) {
-        await runGuarded(async () => {
-          await accessControlService.setUserGrants(row.subject, row.functionCodes);
-        });
-      }
-      await loadUsersPage();
-      message.success(t('access_control_import_users_success', { count: rows.length }));
+      await runGrantTransfer(async () => {
+        const rows = parseUserGrantCsv(await file.text());
+        const result = await accessControlService.importUserGrants(rows);
+        await loadUsersPage();
+        if (result.succeeded.some(({ item }) => item.username.toLowerCase() === selectedSubject.toLowerCase())) {
+          setStagedCheckedKeys(await accessControlService.fetchUserGrants(selectedSubject));
+          setIsDirty(false);
+        }
+        reportBatchResult(result.succeeded.length, result.failed.map(item => ({ label: item.item.username, error: item.error })), 'access_control_import_users_success');
+      });
     };
     input.click();
-  }, [acAccess, loadUsersPage, runGuarded]);
+  }, [acAccess, loadUsersPage, runGrantTransfer, selectedSubject, reportBatchResult]);
 
   // Không có quyền VIEW trang → điều hướng 403 (đổi URL, giữ returnUrl).
   if (!acAccess[SYSTEM_ACCESS_CONTROL_VIEW]) {
@@ -1262,6 +1281,7 @@ export const AccessControlPage: React.FC = () => {
                     onRefresh={() => void loadUsersPage()}
                     onBulkDelete={handleBulkDeleteSubjects}
                     onExportUser={handleExportUsers}
+                    transferLoading={isTransferBusy}
                     onImport={handleImportUsers}
                   />
                 ) : (

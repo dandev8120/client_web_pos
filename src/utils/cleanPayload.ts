@@ -11,7 +11,7 @@ export function cleanPayload<T extends Record<string, unknown>>(
   }
 
   return Object.fromEntries(
-    Object.entries(payload).filter(([_, value]) => {
+    Object.entries(payload).filter(([, value]) => {
       if (value === undefined || value === null) {
         return false;
       }

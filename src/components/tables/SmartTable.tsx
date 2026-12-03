@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { PAGE_TOUR_TARGETS } from '@/constants/pageTours';
 import {
   Table,
   Button,
@@ -98,6 +99,9 @@ export type SmartTableColumn<T> = ColumnType<T> & {
   searchText?: (record: T) => unknown;
 };
 
+type HeaderColumn<T> = Parameters<NonNullable<ColumnType<T>['onHeaderCell']>>[0]
+  & Pick<SmartTableColumn<T>, 'resizable' | 'width'>;
+
 const toSearchableParts = (value: unknown, visited = new WeakSet<object>()): string[] => {
   if (value === undefined || value === null || typeof value === 'boolean') {
     return [];
@@ -152,9 +156,9 @@ function getRecordValue<T>(record: T, dataIndex: ColumnType<T>['dataIndex']) {
     if (dataIndex === undefined || dataIndex === null) return undefined;
 
     const path = Array.isArray(dataIndex) ? dataIndex : [dataIndex];
-    return path.reduce<any>((current, key) => {
+    return path.reduce<unknown>((current, key) => {
       if (current === undefined || current === null) return undefined;
-      return current[key as keyof typeof current];
+      return (current as Record<PropertyKey, unknown>)[key as PropertyKey];
     }, record);
 }
 
@@ -259,6 +263,107 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
     finally { batchRunning.current = false; setBatchBusy(null); }
   };
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 8 },
+    })
+  );
+
+  const handleResize = React.useCallback((colKey: React.Key): NonNullable<SmartHeaderCellProps['onResize']> => (_event, { size, widths }) => {
+    setColumnLayout(previous => previous.map(column => {
+      const width = column.key === colKey ? columnWidth(size.width) : widths?.[String(column.key)];
+      return width == null ? column : { ...column, width };
+    }));
+  }, []);
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over) return;
+    
+    if (active.id !== over.id) {
+       // Check if it's a column or row drag
+       const activeCol = columnData.some(c => c.key === active.id);
+       if (activeCol) {
+          // Column dragging
+          setColumnLayout((prev) => {
+            const activeIndex = prev.findIndex((i) => i.key === active.id);
+            const overIndex = prev.findIndex((i) => i.key === over.id);
+            return arrayMove(prev, activeIndex, overIndex);
+          });
+       } else if (rowDraggable && onRowDragEnd) {
+          // Row dragging
+          onRowDragEnd(active.id as string, over.id as string);
+       }
+    }
+  };
+
+  const getColumnSearchProps = React.useCallback((column: SmartTableColumn<T>) => {
+    const dataIndex = column.dataIndex;
+    const title = toSearchableParts(column.title).join(' ');
+    const searchCache = immutableRows ? new WeakMap<T, string>() : undefined;
+
+    return {
+      filterDropdown: renderColumnFilterDropdown.bind(null, title),
+      filterIcon: columnFilterIcon,
+      onFilter: (value: unknown, record: T) => {
+        const searchValue = String(value ?? '').trim().toLowerCase();
+        if (!searchValue) return true;
+
+        const source = resolveRecord(record);
+        let text = searchCache?.get(source);
+        if (text === undefined) {
+          const recordValue = getRecordValue(record, dataIndex);
+          const fieldValues = column.searchFields?.map(field => getRecordValue(record, field)) ?? [];
+          const customSearchValue = column.searchText?.(record);
+          const renderedValue = column.searchText ? undefined : column.render?.(recordValue, record, 0);
+          text = [
+            ...toSearchableParts(recordValue),
+            ...fieldValues.flatMap(fieldValue => toSearchableParts(fieldValue)),
+            ...toSearchableParts(customSearchValue),
+            ...toSearchableParts(renderedValue),
+          ].join(' ').toLowerCase();
+          searchCache?.set(source, text);
+        }
+        return text.includes(searchValue);
+      },
+    };
+  }, [immutableRows, resolveRecord]);
+
+  const handleAutoFit = React.useCallback((column: SmartTableColumn<T>, key: React.Key) => {
+    const root = tableRoot.current;
+    if (!root) return;
+    const rows = tableViewRows(restProps.dataSource ?? [], columnData, viewState.current);
+    const values = rows.map((row, index) => {
+      const value = getRecordValue(row, column.dataIndex);
+      return column.render ? column.render(value, row, index) : value;
+    });
+    handleResize(key)(null, { size: { width: autoFitColumnWidth(root, String(key), column.title, values) }, widths: measuredColumnWidths(root) });
+  }, [restProps.dataSource, columnData, handleResize]);
+
+  const mergedColumns = useMemo(() => {
+    return columnData
+      .filter(col => col.visible)
+      .map(col => {
+        const newCol = { ...col };
+        
+        if (col.searchable && col.dataIndex) {
+          Object.assign(newCol, getColumnSearchProps(col));
+        }
+
+        return {
+          ...newCol,
+        onCell: (record: T, rowIndex?: number) => ({ ...col.onCell?.(record, rowIndex), 'data-smart-column-key': String(col.key) }),
+        onHeaderCell: (column: HeaderColumn<T>) => ({
+            ...col.onHeaderCell?.(column),
+            width: column.width,
+            onResize: handleResize(column.key!),
+            onAutoFit: handleAutoFit.bind(null, col, column.key!),
+            id: String(column.key),
+            resizable: column.resizable !== false,
+          }),
+        };
+      });
+  }, [columnData, t, immutableRows, restProps.dataSource, handleAutoFit, handleResize, getColumnSearchProps]);
+
   const handleExport = (format: SmartTableExportFormat) => runBatch('export', async (_keys, rows) => {
     const visible = columnData.filter(column => column.visible && column.hidden !== true && column.exportable !== false
       && (!column.responsive || column.responsive.some(breakpoint => screens[breakpoint]))
@@ -305,8 +410,8 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
           </Space>
           <Divider orientation="vertical" />
           {onBatchDelete && <Button
-            danger 
-            icon={<DeleteOutlined />} 
+            danger
+            icon={<DeleteOutlined />}
             disabled={batchBusy !== null}
             loading={batchBusy === 'delete'}
             onClick={() => void runBatch('delete', onBatchDelete)}
@@ -326,122 +431,6 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
       )}
     </AnimatePresence>
   );
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-        predicate: (event: any) => {
-          const target = event.target as HTMLElement;
-          if (target.closest('.smart-table-resize-handle')) {
-            return false;
-          }
-          if (target.closest('input, select, textarea, button, a, [role="button"], .ant-switch, .ant-checkbox, .ant-radio, .ant-select, .ant-dropdown-trigger, .ant-btn, .ant-dropdown-menu-item')) {
-            return false;
-          }
-          if (target.closest('tbody td') && !rowDraggable) {
-            return false;
-          }
-          return true;
-        }
-      } as any,
-    })
-  );
-
-  const handleResize = React.useCallback((colKey: React.Key): NonNullable<SmartHeaderCellProps['onResize']> => (_event, { size, widths }) => {
-    setColumnLayout(previous => previous.map(column => {
-      const width = column.key === colKey ? columnWidth(size.width) : widths?.[String(column.key)];
-      return width == null ? column : { ...column, width };
-    }));
-  }, []);
-
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over) return;
-    
-    if (active.id !== over.id) {
-       // Check if it's a column or row drag
-       const activeCol = columnData.some(c => c.key === active.id);
-       if (activeCol) {
-          // Column dragging
-          setColumnLayout((prev) => {
-            const activeIndex = prev.findIndex((i) => i.key === active.id);
-            const overIndex = prev.findIndex((i) => i.key === over.id);
-            return arrayMove(prev, activeIndex, overIndex);
-          });
-       } else if (rowDraggable && onRowDragEnd) {
-          // Row dragging
-          onRowDragEnd(active.id as string, over.id as string);
-       }
-    }
-  };
-
-  const getColumnSearchProps = (column: SmartTableColumn<T>) => {
-    const dataIndex = column.dataIndex;
-    const title = toSearchableParts(column.title).join(' ');
-    const searchCache = immutableRows ? new WeakMap<T, string>() : undefined;
-
-    return {
-      filterDropdown: renderColumnFilterDropdown.bind(null, title),
-      filterIcon: columnFilterIcon,
-      onFilter: (value: any, record: T) => {
-        const searchValue = String(value ?? '').trim().toLowerCase();
-        if (!searchValue) return true;
-
-        const source = resolveRecord(record);
-        let text = searchCache?.get(source);
-        if (text === undefined) {
-          const recordValue = getRecordValue(record, dataIndex);
-          const fieldValues = column.searchFields?.map(field => getRecordValue(record, field)) ?? [];
-          const customSearchValue = column.searchText?.(record);
-          const renderedValue = column.searchText ? undefined : column.render?.(recordValue, record, 0);
-          text = [
-            ...toSearchableParts(recordValue),
-            ...fieldValues.flatMap(fieldValue => toSearchableParts(fieldValue)),
-            ...toSearchableParts(customSearchValue),
-            ...toSearchableParts(renderedValue),
-          ].join(' ').toLowerCase();
-          searchCache?.set(source, text);
-        }
-        return text.includes(searchValue);
-      },
-    };
-  };
-
-  const handleAutoFit = React.useCallback((column: SmartTableColumn<T>, key: React.Key) => {
-    const root = tableRoot.current;
-    if (!root) return;
-    const rows = tableViewRows(restProps.dataSource ?? [], columnData, viewState.current);
-    const values = rows.map((row, index) => {
-      const value = getRecordValue(row, column.dataIndex);
-      return column.render ? column.render(value, row, index) : value;
-    });
-    handleResize(key)(null, { size: { width: autoFitColumnWidth(root, String(key), column.title, values) }, widths: measuredColumnWidths(root) });
-  }, [restProps.dataSource, columnData, handleResize]);
-
-  const mergedColumns = useMemo(() => {
-    return columnData
-      .filter(col => col.visible)
-      .map((col, _index) => {
-        const newCol = { ...col };
-        
-        if (col.searchable && col.dataIndex) {
-          Object.assign(newCol, getColumnSearchProps(col));
-        }
-
-        return {
-          ...newCol,
-        onCell: (record: T, rowIndex?: number) => ({ ...col.onCell?.(record, rowIndex), 'data-smart-column-key': String(col.key) }),
-        onHeaderCell: (column: any) => ({
-            ...col.onHeaderCell?.(column),
-            width: column.width,
-            onResize: handleResize(column.key),
-            onAutoFit: handleAutoFit.bind(null, col, column.key),
-            id: String(column.key),
-            resizable: column.resizable !== false,
-          }),
-        };
-      });
-  }, [columnData, t, immutableRows, restProps.dataSource, handleAutoFit, handleResize]);
 
   const renderInheritedExpandedCell = (col: ColumnType<T>, record: T, index: number) => {
     const value = getRecordValue(record, col.dataIndex);
@@ -524,7 +513,7 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
         </div>
       }
     >
-      <Button icon={<SettingOutlined />}>{t('columns')}</Button>
+      <Button data-tour={PAGE_TOUR_TARGETS.columns} icon={<SettingOutlined />}>{t('columns')}</Button>
     </Popover>
   );
 
@@ -575,10 +564,10 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
               emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('no_data')} />,
             }}
             components={tableComponents}
-            onRow={!isVirtual && rowDraggable ? (record: any) => ({
+            onRow={!isVirtual && rowDraggable ? (record: T): React.HTMLAttributes<HTMLTableRowElement> & { 'data-row-key': React.Key | undefined } => ({
               'data-row-key': record.key,
-            } as any) : restProps.onRow}
-            columns={mergedColumns as any}
+            }) : restProps.onRow}
+            columns={mergedColumns}
           />
         </SortableContext>
       </DndContext>

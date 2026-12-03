@@ -51,9 +51,8 @@ export interface InvoiceReportPayload extends BaseReportPayload {
   invoiceReportType?: InvoiceReportType;
 }
 
-export interface PaymentReportPayload extends BaseReportPayload {
-  // PaymentReportRequest hiện chỉ có base fields (fromDate/toDate/maSites/recipientEmail/reportType)
-}
+// PaymentReportRequest hiện chỉ có các trường của BaseReportPayload.
+export type PaymentReportPayload = BaseReportPayload;
 
 export interface VoucherReportPayload extends BaseReportPayload {
   // VoucherReportRequest chỉ thêm List<string>? Codes so với BaseReportRequest

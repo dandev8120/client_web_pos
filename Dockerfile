@@ -35,6 +35,9 @@ RUN pnpm install --prod --frozen-lockfile
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/build ./build
 
+# Run as non-root user
+USER node
+
 # Expose container port
 EXPOSE 3000
 

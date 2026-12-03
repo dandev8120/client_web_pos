@@ -13,7 +13,7 @@ import {
 } from "@/app/routes/ErrorPages";
 import { errorPath } from "@/utils/errorRoutes";
 import { type ErrorCode, type ForbiddenRecovery } from "@/utils/errorRoutes";
-import DashboardLayout from "@/layouts/DashboardLayout";
+import OverviewLayout from "@/layouts/OverviewLayout";
 import { withSkeleton } from "@/components/feedback/withSkeleton";
 import {
   AuditLogsSkeleton,
@@ -34,7 +34,7 @@ import type { AppPreferencesContext } from "@/types/appPreferences";
 const Home = React.lazy(() => import("@/features/home/pages/HomePage"));
 const Orders = withSkeleton(React.lazy(() => import("@/features/orders/pages/OrdersPage")), OrdersSkeleton);
 const Products = withSkeleton(React.lazy(() => import("@/features/products/pages/ProductsPage")), ProductsSkeleton);
-const Dashboard = ComingSoon;
+const Overview = ComingSoon;
 const Customers = ComingSoon;
 const Promotions = ComingSoon;
 const Forms = import.meta.env.DEV ? withSkeleton(React.lazy(() => import("@/features/development/pages/FormsPage")), FormsSkeleton) : Error404;
@@ -83,7 +83,7 @@ export function AppRoutes({ user, onLogout, authorizationError, forbiddenRecover
             element={
               <RequireAuthenticatedLayout user={user}>
                 <ErrorRouteGate bootstrapError={authorizationError}>
-                  <DashboardLayout
+                  <OverviewLayout
                     user={user!}
                     onLogout={onLogout}
                     themeMode={themeMode}
@@ -98,7 +98,8 @@ export function AppRoutes({ user, onLogout, authorizationError, forbiddenRecover
           >
             <Route index element={<Home />} />
             <Route path="home" element={<Home />} />
-            <Route path="dashboard" element={<Dashboard />} />
+            <Route path="overview" element={<Overview />} />
+            <Route path="dashboard" element={<Navigate to="/overview" replace />} />
             <Route path="reports">
               <Route index element={<Navigate to="/reports/summary" replace />} />
               <Route path="summary" element={<Reports />} />

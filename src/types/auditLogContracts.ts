@@ -24,7 +24,7 @@ export interface AuditLogResponseDto {
   path: string;
   text?: string;
   value?: string;
-  user: { sub?: string; preferred_username?: string };
+  user: { sub?: string; preferred_username?: string; roles?: string[]; machineName?: string; userDomainName?: string; operatingSystem?: string; processId?: number };
   request?: { method: string; url: string; headers: Record<string, string>; body: AuditLogRawBodyDto | null } | null;
   response?: { status: number; durationMs: number; headers: Record<string, string>; body: AuditLogRawBodyDto | null; error?: string } | null;
   meta: Record<string, unknown> & { traceId: string; ipAddress?: string; browserName?: string; browserVersion?: string };
@@ -58,16 +58,19 @@ export class AuditRawBody {
   }
 }
 
-/** Only stable subject and account name are recorded. */
+/** Preserve the API account roles or the Worker machine identity returned by BE. */
 export class AuditUser {
-  constructor(public sub?: string, public preferred_username?: string) {}
+  constructor(public sub?: string, public preferred_username?: string, public roles?: string[],
+    public machineName?: string, public userDomainName?: string, public operatingSystem?: string, public processId?: number) {}
 
   toJSON(): Record<string, unknown> {
-    return { sub: this.sub, preferred_username: this.preferred_username };
+    return { sub: this.sub, preferred_username: this.preferred_username, roles: this.roles,
+      machineName: this.machineName, userDomainName: this.userDomainName, operatingSystem: this.operatingSystem, processId: this.processId };
   }
 
   static fromJSON(o: any): AuditUser {
-    return new AuditUser(o?.sub ?? o?.userId, o?.preferred_username ?? o?.userName);
+    return new AuditUser(o?.sub ?? o?.userId, o?.preferred_username ?? o?.userName,
+      Array.isArray(o?.roles) ? o.roles : undefined, o?.machineName, o?.userDomainName, o?.operatingSystem, o?.processId);
   }
 }
 

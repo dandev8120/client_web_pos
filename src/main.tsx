@@ -4,11 +4,13 @@ import { migrateStorageKeys } from "@/constants/storageKeys";
 import 'goey-toast/styles.css';
 import "@/index.css";
 
-// Migrate key cache cũ sang tên mới 1 lần trước khi app đọc storage.
-migrateStorageKeys();
-
+// Hướng dẫn không phụ thuộc đăng nhập/API; vẫn dùng template index.html duy nhất.
+const isDocumentation = /^\/docs(?:\/|$)/.test(window.location.pathname);
 // Service khởi tạo cache khi import App, nên migration phải hoàn tất trước đó.
-const { default: App } = await import("@/app/App");
+if (!isDocumentation) migrateStorageKeys();
+const { default: App } = isDocumentation
+  ? await import("@/features/documentation/pages/DocumentationPage")
+  : await import("@/app/App");
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

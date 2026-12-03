@@ -86,7 +86,7 @@ import { getLocalizedFunctionTitle } from "@/utils/accessControlSelectors";
 const { Header, Content, Sider, Footer } = Layout;
 const { Title, Text } = Typography;
 
-interface DashboardLayoutProps {
+interface OverviewLayoutProps {
   user: { name: string; role?: string; [key: string]: any };
   onLogout: () => void;
   themeMode: 'light' | 'dark' | 'system';
@@ -138,6 +138,7 @@ function firstText(...values: any[]) {
 const MENU_ICON_MAP: Record<string, React.ReactNode> = {
   home: <HomeOutlined />,
   dashboard: <PieChartOutlined />,
+  overview: <PieChartOutlined />,
   rise: <RiseOutlined />,
   'shopping-cart': <ShoppingCartOutlined />,
   appstore: <AppstoreOutlined />,
@@ -209,7 +210,7 @@ function buildMenuItemsFromNavTree(nodes: FunctionNodeDto[], language: string): 
 
 
 
-const DashboardLayout: React.FC<DashboardLayoutProps> = ({ 
+const OverviewLayout: React.FC<OverviewLayoutProps> = ({ 
   user, 
   onLogout, 
   themeMode, 
@@ -389,6 +390,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const filteredMenuItems = useMemo(() => {
     const navTree = accessControlService.getVisibleNavTree(userRoles).filter(node => node.url !== '/library');
     const items = buildMenuItemsFromNavTree(navTree, i18n.language || 'vi');
+    items.push({ key: '/docs', label: <a href="/docs">{t('documentation', 'Tài liệu hướng dẫn')}</a>, icon: <BookOutlined /> });
     if (import.meta.env.DEV) items.push({
       key: '/library', label: t('library', 'Kho mẫu'), icon: <BookOutlined />,
       children: [
@@ -448,7 +450,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
     const pathMap: Record<string, string> = {
       'home': t('home'),
-      'dashboard': t('dashboard'),
+      'overview': t('overview'),
       'orders': t('orders'),
       'products': t('products'),
       'customers': t('customers'),
@@ -767,6 +769,10 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
       items={filteredMenuItems} 
       onClick={({ key, domEvent }) => {
+        if (key === '/docs') {
+          setMobileMenuVisible(false);
+          return;
+        }
         // Left-click trên <a>: chặn reload trang, giữ navigation SPA.
         // Chuột phải / Ctrl+click: browser tự handle (mở tab mới, copy link...).
         (domEvent as React.MouseEvent).preventDefault();
@@ -1005,6 +1011,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       )}
 
       <FloatButton.BackTop
+        showProgress
         visibilityHeight={300}
         tooltip={isTablet ? undefined : { title: t('back_to_top') }}
         aria-label={t('back_to_top')}
@@ -1208,4 +1215,4 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   );
 };
 
-export default DashboardLayout;
+export default OverviewLayout;

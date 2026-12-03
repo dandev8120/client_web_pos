@@ -217,7 +217,9 @@ export class AuditService {
     // dọn luôn cache localStorage cũ (nếu còn từ phiên bản trước)
     try {
       localStorage.removeItem(STORAGE_KEYS.AUDIT_LOG);
-    } catch {}
+    } catch (error) {
+      console.warn('[audit] clearLocal: Không xóa được cache audit cũ.', error);
+    }
   }
 
   /** Gọi API push + mark pushed. true = BE ack. ApiClient không throw -> check success. */

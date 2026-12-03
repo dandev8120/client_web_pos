@@ -15,27 +15,28 @@ const formBodyParser = express.urlencoded({ extended: true, limit: "10mb" });
 
 export function createWebApp(serveAssets = appEnv === "production") {
   const app = express();
-  // Không lộ stack công nghệ qua header.
+
   app.disable("x-powered-by");
   const proxyService = new ProxyService();
   const identityServerBaseUrl = trimTrailingSlashes((
     process.env.VITE_OIDC_AUTHORITY ||
-    process.env.IDENTITY_SERVER_BASE_URL ||
     "https://identityserver.bitisgroup.vn"
   ));
   const posCenterBaseUrl = process.env.VITE_POS_CENTER_API_URL || process.env.VITE_API_POS_HOST || process.env.VITE_API_BASE_URL || process.env.POS_CENTER_API_URL;
   app.use(setSecurityHeaders);
-  app.use((req, res, next) => {
-    const retiredCookies = [
-      process.env.APP_SESSION_COOKIE_NAME || "session_id",
-      process.env.APP_CSRF_COOKIE_NAME || "csrf_token",
-    ];
-    const cookieNames = new Set((req.headers.cookie || "").split(";").map(value => value.trim().split("=", 1)[0]));
-    for (const name of retiredCookies) {
-      if (cookieNames.has(name)) res.clearCookie(name, { path: "/" });
-    }
-    next();
-  });
+  if (appEnv === 'production') {
+    // Tài nguyên chạy trên trình duyệt được công khai; mã nguồn/cấu hình và source map không được phục vụ.
+    app.use((req, res, next) => {
+      const pathname = req.path;
+      if (/^\/(?:src|server|build|node_modules|@vite|@fs|@id)(?:\/|$)/i.test(pathname)
+        || (/(?:^|\/)\.[^/]+/.test(pathname) && !pathname.startsWith('/.well-known/'))
+        || /\.(?:map|tsx?|jsx|pfx|pem|key)$/i.test(pathname)) {
+        res.sendStatus(404);
+        return;
+      }
+      next();
+    });
+  }
   app.use(
     compression({
       threshold: 1024,

@@ -66,7 +66,7 @@ const getModuleLabel = (path: string) => {
   if (path.startsWith('/library/forms')) return 'Biểu mẫu';
   if (path.startsWith('/system/access-control')) return 'Phân quyền';
   if (path.startsWith('/system/forms')) return 'Biểu mẫu';
-  if (path === '/') return 'Dashboard';
+  if (path === '/') return 'Overview';
   return path.split('/').find(Boolean) || 'Hệ thống';
 };
 
@@ -364,7 +364,7 @@ const AuditLogsPage: React.FC = () => {
       width: 190,
       render: (_, log) => (
         <div className="min-w-0">
-          <div className="truncate font-semibold text-slate-800">{log.source === 'Worker' ? 'Worker' : log.user.preferred_username || 'Ẩn danh'}</div>
+          <div className="truncate font-semibold text-slate-800">{log.user.preferred_username || log.user.machineName || 'Ẩn danh'}</div>
           <div className="truncate text-xs text-slate-500">
             {log.user.sub || 'Chưa có định danh'}
           </div>

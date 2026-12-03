@@ -1,6 +1,6 @@
 /**
  * vat-invoice-portal/main.tsx — entry DUY NHẤT của trang VAT public (/vat).
- * Chỉ boot cây VatInvoicePortalPage, không AuthProvider/SSO/dashboard/layout/audit.
+ * Chỉ boot cây VatInvoicePortalPage, không AuthProvider/SSO/overview/layout/audit.
  */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

@@ -44,7 +44,7 @@ interface RoleTablePanelProps {
   onEditRole: (role: RoleResponseDto) => void;
   onCloneRole: (role: RoleResponseDto) => void;
   onDeleteRole: (roleCode: string) => void;
-  onBulkDeleteRoles: (roleCodes: string[]) => void;
+  onBulkDeleteRoles: (roleCodes: string[]) => Promise<string[]>;
   onChangeRolesOwner: (promoteRoleCodes: string[], demoteRoleCodes: string[]) => void;
   onRefresh: () => void;
   onExportRoles?: () => void;
@@ -139,9 +139,9 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
       okText: t('access_control_role_bulk_delete_confirm_ok'),
       okButtonProps: { danger: true },
       cancelText: t('access_control_common_cancel'),
-      onOk: () => {
-        onBulkDeleteRoles(nonSystemKeys);
-        setBulkSelectedRoleKeys([]);
+      onOk: async () => {
+        const deleted = await onBulkDeleteRoles(nonSystemKeys);
+        setBulkSelectedRoleKeys(current => current.filter(key => !deleted.includes(String(key))));
       },
     });
   };

@@ -1,4 +1,6 @@
 import { CollapsibleSection } from "@/components/common/CollapsibleSection";
+import { PageTour } from '@/components/common/PageTour';
+import { PRODUCT_TOUR_STEPS, PAGE_TOUR_TARGETS } from '@/constants/pageTours';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Tag, Space, Button, Input, Form, Grid, App } from 'antd';
 import { SearchOutlined, ReloadOutlined, BarChartOutlined, TableOutlined } from '@ant-design/icons';
@@ -34,7 +36,7 @@ import {
   SALES_PRODUCTS_DELETE,
   SALES_PRODUCTS_SAP_SYNC,
 } from "@/constants/functionCodes";
-import { useProductColumns } from "../hooks/useProductColumns";
+import { createProductColumns } from '../components/productColumns';
 
 const buildRowCsv = (record: StockItemDto) => [[
   'Site', 'Kho', 'MaHH', 'TenHH', 'MaBC', 'Nhom', 'DonGia',
@@ -68,6 +70,15 @@ export const ProductsPage: React.FC = () => {
   const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [isTableOpen, setIsTableOpen] = useState(true);
   const [isAdvancedSearchOpen, setIsAdvancedSearchOpen] = useState(false);
+  const tourScopeRef = useRef<HTMLDivElement>(null);
+  const prepareTour = useCallback(() => {
+    const wasSearchOpen = isSearchOpen;
+    const wasTableOpen = isTableOpen;
+    setIsSearchOpen(true);
+    setIsTableOpen(true);
+    return () => { setIsSearchOpen(wasSearchOpen); setIsTableOpen(wasTableOpen); };
+  }, [isSearchOpen, isTableOpen]);
+  const pageTour = <PageTour scopeRef={tourScopeRef} steps={PRODUCT_TOUR_STEPS} prepare={prepareTour} />;
 
   const [items, setItems] = useState<StockItemDto[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -262,7 +273,7 @@ export const ProductsPage: React.FC = () => {
     }
   }, [t]);
 
-  const columns = useMemo(() => useProductColumns({
+  const columns = useMemo(() => createProductColumns({
     compact: !screens.md,
     productsUiAccess,
     openDetail,
@@ -319,10 +330,12 @@ export const ProductsPage: React.FC = () => {
 
   return (
     <PageContainer noCard={true}>
-      <div className="space-y-4 sm:space-y-6">
+      <div ref={tourScopeRef} className="space-y-4 sm:space-y-6">
         {/* 1. Card Thống kê (trên cùng) */}
         {productsUiAccess[SALES_PRODUCTS_STATS] && (
         <CollapsibleSection
+          tourTarget={PAGE_TOUR_TARGETS.statistics}
+          extra={!productsUiAccess[SALES_PRODUCTS_SEARCH_PANEL] ? pageTour : undefined}
           title={getFunctionTitleByCode(SALES_PRODUCTS_STATS, t('sp_stats'), i18n.language)}
           icon={<BarChartOutlined />}
           isOpen={isStatsOpen}
@@ -338,6 +351,8 @@ export const ProductsPage: React.FC = () => {
         {/* 2. Card Tìm kiếm */}
         {productsUiAccess[SALES_PRODUCTS_SEARCH_PANEL] && (
         <CollapsibleSection
+          tourTarget={PAGE_TOUR_TARGETS.search}
+          extra={pageTour}
           title={getFunctionTitleByCode(SALES_PRODUCTS_SEARCH_PANEL, t('sp_search'), i18n.language)}
           icon={<SearchOutlined />}
           isOpen={isSearchOpen}
@@ -360,13 +375,14 @@ export const ProductsPage: React.FC = () => {
         {/* 3. Table (collapsible như Order sections) */}
         {productsUiAccess[SALES_PRODUCTS_LIST] && (
         <CollapsibleSection
+          tourTarget={PAGE_TOUR_TARGETS.list}
           title={getFunctionTitleByCode(SALES_PRODUCTS_LIST, t('sp_list'), i18n.language)}
           icon={<TableOutlined />}
           isOpen={isTableOpen}
           onToggle={() => setIsTableOpen(!isTableOpen)}
         >
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-3.5 sm:p-5">
-          <div className="flex flex-wrap justify-between items-center gap-3 pb-2 border-b border-slate-100">
+          <div data-tour={PAGE_TOUR_TARGETS.tools} className="flex flex-wrap justify-between items-center gap-3 pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <span className="font-bold text-slate-800 text-sm">
                 {getFunctionTitleByCode(SALES_PRODUCTS_LIST, t('sp_list'), i18n.language)}
@@ -377,6 +393,7 @@ export const ProductsPage: React.FC = () => {
               )}
             </div>
             <Space size={8} wrap>
+              {!productsUiAccess[SALES_PRODUCTS_SEARCH_PANEL] && !productsUiAccess[SALES_PRODUCTS_STATS] && pageTour}
               <Input
                 placeholder={t('search_placeholder')}
                 prefix={<SearchOutlined />}

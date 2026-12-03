@@ -6,7 +6,7 @@ import { cloneJson } from "./aclJson";
 export { safeJsonParse, cloneJson } from "./aclJson";
 
 const titleKeyFallbacks: Record<string, string> = {
-  dashboard: 'Tổng quan',
+  overview: 'Tổng quan',
   sales: 'Bán hàng',
   orders: 'Đơn hàng',
   products: 'Sản phẩm',
