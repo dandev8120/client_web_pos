@@ -1,9 +1,3 @@
-import { scalarText } from "@/utils/text";
-/**
- * Data Transfer Objects (DTO) and Mapper for inbox domain
- * (Messages / Notifications) — shape 1-1 với BE InboxDtos.cs.
- */
-
 export interface InboxMessageDto {
   id: number;
   user: string;
@@ -12,48 +6,64 @@ export interface InboxMessageDto {
 }
 
 export interface InboxNotificationDto {
-  id: number;
+  id: string;
   title: string;
   desc: string;
+  preview?: string | null;
+  targetUrl?: string | null;
   time: string;
+  startsAt: string;
+  endsAt: string | null;
   read: boolean;
-  category: string;
+  starred: boolean;
 }
 
-function toText(value: unknown, fallback = ''): string {
-  return scalarText(value, fallback);
+export type InboxValidity = 'All' | 'Upcoming' | 'Active' | 'Expired' | 'ActiveOrUpcoming';
+export type InboxReading = 'All' | 'Unread' | 'Read' | 'Starred';
+
+export interface InboxQuery {
+  validity?: InboxValidity;
+  reading?: InboxReading;
+  page?: number;
+  pageSize?: number;
+  keyword?: string;
+  recipient?: string;
+  from?: string;
+  to?: string;
 }
 
-function toInt(value: unknown, fallback = 0): number {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
+export interface InboxEnvelope<T> {
+  success: boolean;
+  data: T;
+  message?: string;
+  totalItems?: number;
 }
 
-export class InboxMapper {
-  static toMessageDto(raw: any): InboxMessageDto {
-    return {
-      id: toInt(raw?.id ?? raw?.Id),
-      user: toText(raw?.user ?? raw?.User ?? raw?.sender ?? raw?.Sender),
-      msg: toText(raw?.msg ?? raw?.Msg ?? raw?.content ?? raw?.Content),
-      time: toText(raw?.time ?? raw?.Time ?? raw?.timeAgo ?? raw?.TimeAgo),
-    };
-  }
+export interface InboxMark {
+  read?: boolean;
+  starred?: boolean;
+}
 
-  static toNotificationDto(raw: any): InboxNotificationDto {
-    return {
-      id: toInt(raw?.id ?? raw?.Id),
-      title: toText(raw?.title ?? raw?.Title),
-      desc: toText(raw?.desc ?? raw?.Desc ?? raw?.description ?? raw?.Description),
-      time: toText(raw?.time ?? raw?.Time ?? raw?.timeAgo ?? raw?.TimeAgo),
-      read: Boolean(raw?.read ?? raw?.Read ?? false),
-      category: toText(raw?.category ?? raw?.Category),
-    };
-  }
+export interface InboxViewer {
+  userId: string;
+  username: string;
+  firstViewedAt: string;
+  lastViewedAt: string;
+}
 
-  static extractList(raw: any): any[] {
-    if (!raw) return [];
-    if (Array.isArray(raw)) return raw;
-    if (Array.isArray(raw?.data)) return raw.data;
-    return [];
-  }
+export interface InboxNotificationDraft {
+  title: string;
+  content: string;
+  preview?: string | null;
+  targetUrl?: string | null;
+  roles: string[];
+  usernames: string[];
+  startsAt: string;
+  endsAt: string | null;
+  isVisible: boolean;
+}
+
+export interface ManagedInboxNotification extends InboxNotificationDraft {
+  id: string;
+  modifiedBy: string;
 }

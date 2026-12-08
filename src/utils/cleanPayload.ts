@@ -3,9 +3,7 @@
  * Removes undefined, null, empty strings (""), whitespace-only strings ("   "), and empty arrays ([]).
  * Preserves 0, false, "0", valid non-empty numbers, booleans, strings, and objects.
  */
-export function cleanPayload<T extends Record<string, unknown>>(
-  payload: T
-): Partial<T> {
+export function cleanPayload<T extends Record<string, unknown>>(payload: T): Partial<T> {
   if (!payload || typeof payload !== 'object') {
     return {} as Partial<T>;
   }
@@ -25,6 +23,6 @@ export function cleanPayload<T extends Record<string, unknown>>(
       }
 
       return true;
-    })
+    }),
   ) as Partial<T>;
 }

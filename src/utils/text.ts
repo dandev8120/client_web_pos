@@ -1,6 +1,7 @@
 /** Convert supported scalar data; invalid records must not display as [object Object]. */
 export function scalarText(value: unknown, fallback = ''): string {
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') return String(value);
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean')
+    return String(value);
   return fallback;
 }
 
@@ -43,7 +44,7 @@ export function isEmailAddress(value: string): boolean {
 /** Preserve duplicate rows while keeping keys stable when unrelated rows move. */
 export function keyedEntries<T>(items: readonly T[], identity: (item: T) => string) {
   const occurrences = new Map<string, number>();
-  return items.map(item => {
+  return items.map((item) => {
     const id = identity(item);
     const occurrence = occurrences.get(id) ?? 0;
     occurrences.set(id, occurrence + 1);

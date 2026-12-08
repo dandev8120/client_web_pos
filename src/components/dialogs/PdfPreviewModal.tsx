@@ -55,9 +55,9 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
         const container = containerRef.current;
         if (container) container.innerHTML = '';
         const maxWidth = 800;
-        for (let i = 1; i <= pdf.numPages; i += 1) {
+        for (const index of Array.from({ length: pdf.numPages }).keys()) {
           if (cancelled) break;
-          const page = await pdf.getPage(i);
+          const page = await pdf.getPage(index + 1);
           const viewport = page.getViewport({ scale: 1 });
           const scale = Math.min(2.5, maxWidth / viewport.width);
           const scaled = page.getViewport({ scale });
@@ -89,22 +89,28 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
       if (currentRenderTask) {
         try {
           currentRenderTask.cancel();
-        } catch { /* ignore cancel error */ }
+        } catch {
+          /* ignore cancel error */
+        }
       }
       // destroy also releases the loaded document/transport and its worker.
-      void loadingTask?.destroy().catch(() => { /* Teardown must not update an unmounted preview. */ });
+      void loadingTask?.destroy().catch(() => {
+        /* Teardown must not update an unmounted preview. */
+      });
     };
   }, [open, blob]);
 
   const footerButtons = [
-    <Button key="close" onClick={onClose}>Đóng</Button>,
+    <Button key="close" onClick={onClose}>
+      Đóng
+    </Button>,
   ];
 
   if (canDownload && onDownload) {
     footerButtons.push(
       <Button key="download" type="primary" icon={<DownloadOutlined />} onClick={onDownload} title={fileName}>
         Tải PDF
-      </Button>
+      </Button>,
     );
   }
 
@@ -115,12 +121,18 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
       width={width}
       centered
       zIndex={1200}
-      title={<div style={{ minWidth: 0, paddingInlineEnd: 24 }}>
-        <span className="font-bold">Xem trước hóa đơn VAT ({pageCount > 0 ? `${pageCount} trang` : '...'})</span>
-        <Typography.Text type="secondary" ellipsis={{ tooltip: fileName }} style={{ display: 'block', maxWidth: '100%' }}>
-          {fileName}
-        </Typography.Text>
-      </div>}
+      title={
+        <div style={{ minWidth: 0, paddingInlineEnd: 24 }}>
+          <span className="font-bold">Xem trước hóa đơn VAT ({pageCount > 0 ? `${pageCount} trang` : '...'})</span>
+          <Typography.Text
+            type="secondary"
+            ellipsis={{ tooltip: fileName }}
+            style={{ display: 'block', maxWidth: '100%' }}
+          >
+            {fileName}
+          </Typography.Text>
+        </div>
+      }
       footer={footerButtons}
     >
       {isRendering && (
@@ -129,7 +141,10 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
         </div>
       )}
       {error && <div className="py-4 text-center text-rose-600">{error}</div>}
-      <div ref={containerRef} className="max-h-[75vh] overflow-auto bg-slate-100 p-4 rounded-lg flex flex-col items-center" />
+      <div
+        ref={containerRef}
+        className="max-h-[75vh] overflow-auto bg-slate-100 p-4 rounded-lg flex flex-col items-center"
+      />
     </Modal>
   );
 };

@@ -1,11 +1,31 @@
-.sales-cell-primary, .sales-cell-secondary, .sales-cell-status, button.sales-cell-link {
+.sales-cell-primary,
+.sales-cell-secondary,
+.sales-cell-status,
+button.sales-cell-link {
   font-family: inherit;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
-.sales-cell-primary, button.sales-cell-link { font-size: 13px; font-weight: 500; }
-.sales-cell-primary { color: var(--ant-color-text, #1f2937); }
-.sales-cell-secondary { font-size: 12px; font-weight: 400; color: var(--ant-color-text-secondary, #64748b); }
-.sales-cell-status { font-size: 12px; font-weight: 500; }
-button.sales-cell-link { color: var(--ant-color-link, #1677ff); }
-button.sales-cell-link:hover { color: var(--ant-color-link-hover, #4096ff); }
+.sales-cell-primary,
+button.sales-cell-link {
+  font-size: 13px;
+  font-weight: 500;
+}
+.sales-cell-primary {
+  color: var(--ant-color-text, #1f2937);
+}
+.sales-cell-secondary {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ant-color-text-secondary, #64748b);
+}
+.sales-cell-status {
+  font-size: 12px;
+  font-weight: 500;
+}
+button.sales-cell-link {
+  color: var(--ant-color-link, #1677ff);
+}
+button.sales-cell-link:hover {
+  color: var(--ant-color-link-hover, #4096ff);
+}

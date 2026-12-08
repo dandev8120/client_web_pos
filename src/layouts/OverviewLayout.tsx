@@ -1,5 +1,5 @@
-import { ShellUtilities } from "@/layouts/ShellUtilities";
-import { useMobileInputViewport } from "@/hooks/useMobileInputViewport";
+import { ShellUtilities } from '@/layouts/ShellUtilities';
+import { useMobileInputViewport } from '@/hooks/useMobileInputViewport';
 import {
   AppstoreOutlined,
   BellOutlined,
@@ -65,23 +65,33 @@ import {
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { oidcAuthority } from "@/utils/oidcConfig";
-import { trimTrailingSlashes } from "@/utils/text";
+import { oidcAuthority } from '@/utils/oidcConfig';
+import { trimTrailingSlashes } from '@/utils/text';
 
-import appMetadata from "../../metadata.json";
-import DataSectionSkeleton from "@/components/feedback/DataSectionSkeleton";
-import ErrorBoundary from "@/components/common/ErrorBoundary";
-import { PrinterConfigModal } from "@/features/printing/components/PrinterConfigModal";
-import TopLoadingBar from "@/components/feedback/TopLoadingBar";
-import { DEFAULT_ICON, ICON_NAMES, LAYOUT_USER } from "@/constants/functionCodes";
-import { FunctionNodeDto } from "@/types/accessControlContracts";
-import { InboxMessageDto, InboxNotificationDto } from "@/types/inboxContracts";
-import { APP_VERSION } from "@/generated/version";
-import { errorPath } from "@/utils/errorRoutes";
-import { accessControlService } from "@/services/accessControlService";
-import { inboxService } from "@/services/inboxService";
-import { loadPrinterConfig, loadPrinterStatuses } from "@/services/printerService";
-import { getLocalizedFunctionTitle } from "@/utils/accessControlSelectors";
+import appMetadata from '../../metadata.json';
+import DataSectionSkeleton from '@/components/feedback/DataSectionSkeleton';
+import ErrorBoundary from '@/components/common/ErrorBoundary';
+import { PrinterConfigModal } from '@/features/printing/components/PrinterConfigModal';
+import TopLoadingBar from '@/components/feedback/TopLoadingBar';
+import {
+  DEFAULT_ICON, ICON_NAMES, LAYOUT_USER, OVERVIEW,
+  COMMUNICATION, COMMUNICATION_MESSAGE, COMMUNICATION_MESSAGE_PATH,
+  COMMUNICATION_NOTIFICATION, COMMUNICATION_NOTIFICATION_INBOX, COMMUNICATION_NOTIFICATION_OPEN, COMMUNICATION_NOTIFICATION_PATH,
+} from '@/constants/functionCodes';
+import { FunctionNodeDto } from '@/types/accessControlContracts';
+import { InboxMessageDto, InboxNotificationDto } from '@/types/inboxContracts';
+import { APP_VERSION } from '@/generated/version';
+import { errorPath } from '@/utils/errorRoutes';
+import { accessControlService } from '@/services/accessControlService';
+import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
+import { goToNotification } from '@/utils/notificationNavigation';
+import { inboxService, subscribeInbox } from '@/services/inboxService';
+import { useInboxRealtime } from '@/hooks/useInboxRealtime';
+import { message } from '@/components/feedback/toastMessage';
+import { useFunctionAccessSet } from '@/features/access-control/components/FunctionGate';
+import { loadPrinterConfig, loadPrinterStatuses } from '@/services/printerService';
+import { getLocalizedFunctionTitle } from '@/utils/accessControlSelectors';
+
 
 const { Header, Content, Sider, Footer } = Layout;
 const { Title, Text } = Typography;
@@ -111,7 +121,7 @@ function readOidcProfile() {
     // fallback localStorage cho session cũ chưa migrate.
     const pickFrom = (storage: Storage | undefined) => {
       if (!storage) return null;
-      const oidcKey = Object.keys(storage).find(key => key.startsWith('oidc.user:'));
+      const oidcKey = Object.keys(storage).find((key) => key.startsWith('oidc.user:'));
       return safeJsonParse(oidcKey ? storage.getItem(oidcKey) : null);
     };
     const fromSession = pickFrom(typeof sessionStorage !== 'undefined' ? sessionStorage : undefined);
@@ -124,7 +134,7 @@ function readOidcProfile() {
 }
 
 function firstText(...values: any[]) {
-  const found = values.find(value => value !== undefined && value !== null && String(value).trim() !== '');
+  const found = values.find((value) => value !== undefined && value !== null && String(value).trim() !== '');
   return found !== undefined ? String(found).trim() : '';
 }
 
@@ -178,25 +188,33 @@ function resolveMenuIcon(icon?: string) {
 
 function preloadRoute(path: string) {
   const route = path.split('?')[0].replace(/\/$/, '').toLowerCase();
-  if (route === '/sales/orders') void import("@/features/orders/pages/OrdersPage").catch(() => undefined);
-  if (route === '/sales/products') void import("@/features/products/pages/ProductsPage").catch(() => undefined);
+  if (route === '/sales/orders') void import('@/features/orders/pages/OrdersPage').catch(() => undefined);
+  if (route === '/sales/products') void import('@/features/products/pages/ProductsPage').catch(() => undefined);
 }
 
 /* Route chunk đang tải dở (mạng yếu) mới hiện skeleton — chunk nhanh thì thôi, đỡ chớp */
 function RouteSkeletonFallback() {
-  return <div style={{ padding: '24px 0' }}><DataSectionSkeleton /></div>;
+  return (
+    <div style={{ padding: '24px 0' }}>
+      <DataSectionSkeleton />
+    </div>
+  );
 }
 
 function buildMenuItemsFromNavTree(nodes: FunctionNodeDto[], language: string): any[] {
-  return nodes.map(node => {
+  return nodes.map((node) => {
     const label = getLocalizedFunctionTitle(node, language);
     const children = node.children?.length ? buildMenuItemsFromNavTree(node.children, language) : undefined;
     const url = String(node.url || '').trim();
     // Thẻ <a href> thường: browser nhận diện link (hover hiện url góc màn hình,
     // chuột phải có "Open link in new tab"). Left-click giữ navigation SPA (onClick).
     const labelNode = url ? (
-      <a href={url} onMouseEnter={() => preloadRoute(url)} onFocus={() => preloadRoute(url)}>{label}</a>
-    ) : label;
+      <a href={url} onMouseEnter={() => preloadRoute(url)} onFocus={() => preloadRoute(url)}>
+        {label}
+      </a>
+    ) : (
+      label
+    );
     return {
       key: url || node.functionCode,
       icon: resolveMenuIcon(node.icon),
@@ -206,16 +224,60 @@ function buildMenuItemsFromNavTree(nodes: FunctionNodeDto[], language: string): 
   });
 }
 
+const NON_ROUTABLE_BREADCRUMB_PATHS = new Set(['/sales', '/reports', '/communication', '/system', '/library', '/error']);
 
+function collectFunctionUrlTitles(nodes: FunctionNodeDto[], lang: string, target = new Map<string, string>()): Map<string, string> {
+  for (const node of nodes) {
+    if (node.url) {
+      const title = node.titleName?.[lang] || node.titleName?.vi || node.titleName?.en;
+      if (title) target.set(node.url, title);
+    }
+    if (node.children?.length) collectFunctionUrlTitles(node.children, lang, target);
+  }
+  return target;
+}
 
+function buildBreadcrumbPathMap(t: (key: string) => string, language: string): Record<string, string> {
+  return {
+    home: t('home'),
+    overview: getFunctionTitleByCode(OVERVIEW, t('overview'), language),
+    dashboard: getFunctionTitleByCode(OVERVIEW, t('overview'), language),
+    sales: getFunctionTitleByCode('SALES', t('sales'), language),
+    orders: getFunctionTitleByCode('SALES_ORDERS', t('orders'), language),
+    products: getFunctionTitleByCode('SALES_PRODUCTS', t('products'), language),
+    customers: getFunctionTitleByCode('SALES_CUSTOMERS', t('customers'), language),
+    promotions: getFunctionTitleByCode('SALES_PROMOTIONS', t('nav_promotions'), language),
+    reports: getFunctionTitleByCode('REPORTS', t('nav_reports'), language),
+    summary: getFunctionTitleByCode('REPORTS_SUMMARY', t('nav_reports_summary'), language),
+    schedules: getFunctionTitleByCode('REPORTS_SCHEDULES', t('nav_reports_schedules'), language),
+    communication: getFunctionTitleByCode(COMMUNICATION, t('nav_communication'), language),
+    notification: getFunctionTitleByCode(COMMUNICATION_NOTIFICATION, t('notifications'), language),
+    message: getFunctionTitleByCode(COMMUNICATION_MESSAGE, t('messages'), language),
+    system: getFunctionTitleByCode('SYSTEM', t('nav_system'), language),
+    'access-control': getFunctionTitleByCode('SYSTEM_ACCESS_CONTROL', t('nav_access_control'), language),
+    'app-config': getFunctionTitleByCode('SYSTEM_APP_CONFIG', t('nav_app_config'), language),
+    'vat-config': getFunctionTitleByCode('SYSTEM_VAT_CONFIG', t('nav_vat_config'), language),
+    'audit-logs': getFunctionTitleByCode('SYSTEM_AUDIT_LOGS', t('audit_logs'), language),
+    email: getFunctionTitleByCode('SYSTEM_EMAIL', t('nav_email_config'), language),
+    documentation: t('documentation'),
+    library: t('nav_library'),
+    invoices: t('invoices'),
+    forms: t('forms'),
+    icons: t('icons'),
+    inventory: t('inventory'),
+    ui_elements: t('ui_elements'),
+    components: t('nav_components'),
+    detail: t('nav_detail'),
+    error: t('nav_error'),
+  };
+}
 
-
-const OverviewLayout: React.FC<OverviewLayoutProps> = ({ 
-  user, 
-  onLogout, 
-  themeMode, 
-  setThemeMode, 
-  layout, 
+const OverviewLayout: React.FC<OverviewLayoutProps> = ({
+  user,
+  onLogout,
+  themeMode,
+  setThemeMode,
+  layout,
   setLayout,
   setLanguage,
 }) => {
@@ -270,16 +332,36 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
 
   const [notifications, setNotifications] = useState<InboxNotificationDto[]>([]);
   const [messages, setMessages] = useState<InboxMessageDto[]>([]);
-
+  const [unreadCount, setUnreadCount] = useState(0);
+  const inboxAccess = useFunctionAccessSet([COMMUNICATION_NOTIFICATION_INBOX, COMMUNICATION_NOTIFICATION_OPEN]);
+  const inboxEnabled = inboxAccess[COMMUNICATION_NOTIFICATION_INBOX];
+  useInboxRealtime(inboxEnabled);
   React.useEffect(() => {
-    let cancelled = false;
-    inboxService.getNotifications()
-      .then(data => { if (!cancelled) setNotifications(data); })
-      .catch(() => { if (!cancelled) setNotifications([]); });
-    inboxService.getMessages()
-      .then(data => { if (!cancelled) setMessages(data); })
-      .catch(() => { if (!cancelled) setMessages([]); });
-    return () => { cancelled = true; };
+    if (!inboxEnabled) return;
+    let active = true;
+    let generation = 0;
+    const reload = () => {
+      const current = ++generation;
+      void Promise.all([inboxService.getNotifications(), inboxService.countUnread()]).then(([list, count]) => {
+        if (!active || current !== generation) return;
+        setNotifications(list.data);
+        setUnreadCount(count);
+      }).catch(() => {
+        // A transient disconnect leaves the last loaded data available for the next refresh.
+      });
+    };
+    const stop = subscribeInbox(reload);
+    reload();
+    return () => { active = false; stop(); };
+  }, [inboxEnabled]);
+  React.useEffect(() => {
+    let active = true;
+    void inboxService.getMessages().then((data) => {
+      if (active) setMessages(data);
+    }).catch(() => {
+      if (active) setMessages([]);
+    });
+    return () => { active = false; };
   }, []);
 
   const handleLogout = () => {
@@ -288,7 +370,9 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
 
   const openSsoAccountManagement = () => {
     const accountPath = import.meta.env.VITE_OIDC_ACCOUNT_MANAGEMENT_PATH || '/manage';
-    window.location.assign(`${oidcAuthority}${accountPath.startsWith('/') ? accountPath : "/".concat(accountPath, "")}`);
+    window.location.assign(
+      `${oidcAuthority}${accountPath.startsWith('/') ? accountPath : '/'.concat(accountPath, '')}`,
+    );
   };
 
   const openSsoChangePassword = () => {
@@ -309,11 +393,12 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
   React.useEffect(() => {
     const pathname = trimTrailingSlashes(location.pathname).toLowerCase() || '/';
     const candidates: FunctionNodeDto[] = [];
-    const visit = (nodes: FunctionNodeDto[]) => nodes.forEach(node => {
-      const url = trimTrailingSlashes(String(node.url || '').split('?')[0]).toLowerCase() || '/';
-      if (url !== '/' && (pathname === url || pathname.startsWith(`${url}/`))) candidates.push(node);
-      if (node.children?.length) visit(node.children);
-    });
+    const visit = (nodes: FunctionNodeDto[]) =>
+      nodes.forEach((node) => {
+        const url = trimTrailingSlashes(String(node.url || '').split('?')[0]).toLowerCase() || '/';
+        if (url !== '/' && (pathname === url || pathname.startsWith(`${url}/`))) candidates.push(node);
+        if (node.children?.length) visit(node.children);
+      });
     visit(accessControlService.getFunctionTree());
     const pageNode = candidates.toSorted((a, b) => String(b.url || '').length - String(a.url || '').length)[0];
     const pageTitle = pageNode ? getLocalizedFunctionTitle(pageNode, i18n.language) : '';
@@ -329,16 +414,19 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
     // (invalidate ở đây sẽ xóa chính cache vừa nạp gây race phải load 2 lần).
     const syncUser = () => {
       setActiveUser(user);
-      setAclRevision(prev => prev + 1);
+      setAclRevision((prev) => prev + 1);
     };
     const unsubscribeStorage = accessControlService.subscribeAuthorizationStorage();
     window.addEventListener('access-control-update', syncUser);
     window.addEventListener('authChange', syncUser);
+    // đồng bộ chéo-tab: tab khác đăng xuất/sửa quyền sẽ sửa localStorage -> nhận 'storage'
+    window.addEventListener('storage', syncUser);
 
     return () => {
       unsubscribeStorage();
       window.removeEventListener('access-control-update', syncUser);
       window.removeEventListener('authChange', syncUser);
+      window.removeEventListener('storage', syncUser);
     };
   }, [user]);
 
@@ -369,37 +457,72 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
       user?.employeeId,
       profile.sub,
       activeUser?.id,
-      user?.id
+      user?.id,
     );
 
     return {
-      name: firstText(profile.name, profile.preferred_username, profile.nickname, user?.name, activeUser?.name, profile.email, 'OIDC User'),
-      preferredUsername: firstText(profile.preferred_username, user?.preferred_username, activeUser?.preferred_username, user?.username, activeUser?.username),
+      name: firstText(
+        profile.name,
+        profile.preferred_username,
+        profile.nickname,
+        user?.name,
+        activeUser?.name,
+        profile.email,
+        'OIDC User',
+      ),
+      preferredUsername: firstText(
+        profile.preferred_username,
+        user?.preferred_username,
+        activeUser?.preferred_username,
+        user?.username,
+        activeUser?.username,
+      ),
       email: firstText(profile.email, user?.email, activeUser?.email),
       code,
       role,
     };
   }, [activeUser, user]);
   const displayUserMeta = firstText(displayUser.email, displayUser.code, displayUser.role);
-  const userProfileRows = useMemo(() => [
-    { key: 'name', label: t('layout_user_profile_name'), value: displayUser.name, icon: <UserOutlined /> },
-    { key: 'preferred_username', label: t('layout_user_profile_employee_code'), value: displayUser.preferredUsername || t('layout_user_profile_empty'), icon: <IdcardOutlined /> },
-    { key: 'email', label: t('layout_user_profile_email'), value: displayUser.email || t('layout_user_profile_empty'), icon: <MailOutlined /> },
-  ], [displayUser, i18n.language]);
+  const userProfileRows = useMemo(
+    () => [
+      { key: 'name', label: t('layout_user_profile_name'), value: displayUser.name, icon: <UserOutlined /> },
+      {
+        key: 'preferred_username',
+        label: t('layout_user_profile_employee_code'),
+        value: displayUser.preferredUsername || t('layout_user_profile_empty'),
+        icon: <IdcardOutlined />,
+      },
+      {
+        key: 'email',
+        label: t('layout_user_profile_email'),
+        value: displayUser.email || t('layout_user_profile_empty'),
+        icon: <MailOutlined />,
+      },
+    ],
+    [displayUser.email, displayUser.name, displayUser.preferredUsername, t],
+  );
 
   const filteredMenuItems = useMemo(() => {
-    const navTree = accessControlService.getVisibleNavTree(userRoles).filter(node => node.url !== '/library');
+    const navTree = accessControlService.getVisibleNavTree(userRoles).filter((node) => node.url !== '/library');
     const items = buildMenuItemsFromNavTree(navTree, i18n.language || 'vi');
-    items.push({ key: '/docs', label: <a href="/docs">{t('documentation', 'Tài liệu hướng dẫn')}</a>, icon: <BookOutlined /> });
-    if (import.meta.env.DEV) items.push({
-      key: '/library', label: t('library', 'Kho mẫu'), icon: <BookOutlined />,
-      children: [
-        { key: '/library/forms', label: <Link to="/library/forms">{t('forms')}</Link>, icon: <LayoutOutlined /> },
-        { key: '/library/icons', label: <Link to="/library/icons">{t('icons')}</Link>, icon: <AppstoreOutlined /> },
-      ],
+    items.push({
+      key: '/docs',
+      label: <a href="/docs">{t('documentation', 'Tài liệu hướng dẫn')}</a>,
+      icon: <BookOutlined />,
     });
+    if (import.meta.env.DEV)
+      items.push({
+        key: '/library',
+        label: t('library', 'Kho mẫu'),
+        icon: <BookOutlined />,
+        children: [
+          { key: '/library/forms', label: <Link to="/library/forms">{t('forms')}</Link>, icon: <LayoutOutlined /> },
+          { key: '/library/icons', label: <Link to="/library/icons">{t('icons')}</Link>, icon: <AppstoreOutlined /> },
+        ],
+      });
     return items;
-  }, [userRoles, i18n.language, aclRevision]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- aclRevision cache-buster: tinh lai menu khi quyen/access-control doi (ke ca chéo tab)
+  }, [userRoles, i18n.language, t, aclRevision]);
 
   /**
    * Tri-state route guard resolved from the live functionTree jsonb:
@@ -412,23 +535,28 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
   const routeAccess = useMemo(() => {
     const pathname = location.pathname;
     if (/^\/error\/(401|403|404|500|503)$/.test(pathname)) return 'allowed';
-    if (pathname === '/library' || pathname.startsWith('/library/')
-      || pathname === '/system/forms' || pathname === '/system/icons') {
+    if (
+      pathname === '/library' ||
+      pathname.startsWith('/library/') ||
+      pathname === '/system/forms' ||
+      pathname === '/system/icons'
+    ) {
       return import.meta.env.DEV ? 'allowed' : 'notFound';
     }
     return accessControlService.resolveRouteAccess(pathname, userRoles);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- aclRevision cache-buster: re-evaluate khi access-control doi (ke ca chéo tab)
   }, [location.pathname, userRoles, aclRevision]);
 
   // Flatten menu for search
   const searchableModules = useMemo(() => {
     const modules: { key: string; value: string; label: string; path: string }[] = [];
     const walk = (items: FunctionNodeDto[]) => {
-      items.forEach(item => {
+      items.forEach((item) => {
         if (item.children?.length) {
           walk(item.children);
         } else if (item.url) {
           const title = getLocalizedFunctionTitle(item, i18n.language || 'vi');
-          modules.push({ 
+          modules.push({
             key: item.url,
             value: item.url,
             label: title,
@@ -437,67 +565,45 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         }
       });
     };
-    walk(accessControlService.getVisibleNavTree(userRoles).filter(node => node.url !== '/library'));
-    if (import.meta.env.DEV) modules.push(
-      { key: '/library/forms', value: '/library/forms', label: t('forms'), path: '/library/forms' },
-      { key: '/library/icons', value: '/library/icons', label: t('icons'), path: '/library/icons' },
-    );
+    walk(accessControlService.getVisibleNavTree(userRoles).filter((node) => node.url !== '/library'));
+    if (import.meta.env.DEV)
+      modules.push(
+        { key: '/library/forms', value: '/library/forms', label: t('forms'), path: '/library/forms' },
+        { key: '/library/icons', value: '/library/icons', label: t('icons'), path: '/library/icons' },
+      );
     return modules;
-  }, [userRoles, aclRevision, i18n.language]);
+  }, [userRoles, t, i18n.language]);
 
   const breadcrumbs = useMemo(() => {
     const pathSnippets = location.pathname.split('/').filter(Boolean);
-
-    const pathMap: Record<string, string> = {
-      'home': t('home'),
-      'overview': t('overview'),
-      'orders': t('orders'),
-      'products': t('products'),
-      'customers': t('customers'),
-      'invoices': t('invoices'),
-      'forms': t('forms'),
-      'icons': t('icons'),
-      'sales': t('sales'),
-      'system': 'System',
-      'inventory': t('inventory'),
-      'ui_elements': t('ui_elements'),
-      'components': 'Components'
-    };
-
+    const lang = (i18n.language || 'vi').startsWith('en') ? 'en' : 'vi';
+    const urlTitleMap = collectFunctionUrlTitles(accessControlService.getFunctionTree(), lang);
+    const pathMap = buildBreadcrumbPathMap(t, i18n.language);
     const homeItem = { title: <Link to="/">{t('home')}</Link> };
 
     if (location.pathname === '/' || location.pathname === '') {
       return [homeItem];
     }
 
-    const breadcrumbItems = pathSnippets.map((_, index) => {
+    const breadcrumbItems = pathSnippets.map((snippet, index) => {
       const url = `/${pathSnippets.slice(0, index + 1).join('/')}`;
-      const snippet = pathSnippets[index];
-      const label = pathMap[snippet] || snippet.charAt(0).toUpperCase() + snippet.slice(1);
-
+      const label = urlTitleMap.get(url) || pathMap[snippet] || snippet.charAt(0).toUpperCase() + snippet.slice(1);
       const isLast = index === pathSnippets.length - 1;
       return {
-        title: isLast ? label : <Link to={url}>{label}</Link>,
+        title: isLast || NON_ROUTABLE_BREADCRUMB_PATHS.has(url) ? label : <Link to={url}>{label}</Link>,
       };
     });
 
     return [homeItem, ...breadcrumbItems];
-  }, [location.pathname, t]);
+  }, [location.pathname, t, i18n.language]);
 
-
-
-  const markAllAsRead = () => {
-    setNotifications(notifications.map(n => ({ ...n, read: true })));
+  const openNotification = (id: string) => {
+    void inboxService.open(id).then((item) => {
+      goToNotification(item.targetUrl, navigate);
+    }).catch((error: Error) => message.error(error.message));
   };
-
-  const markAsRead = (id: number) => {
-    setNotifications(notifications.map(n => n.id === id ? { ...n, read: true } : n));
-  };
-
-  const unreadCount = notifications.filter(n => !n.read).length;
 
   const currentLang = (i18n.language || 'vi').startsWith('en') ? 'en' : 'vi';
-
 
   const themeMenuItems = [
     { key: 'light', label: t('theme_light'), icon: <SunOutlined />, onClick: () => setThemeMode('light') },
@@ -506,90 +612,72 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
   ];
 
   const langMenuItems = [
-    { key: 'vi', label: <Space><img src="https://flagcdn.com/w20/vn.png" alt="VN" style={{ width: 18 }} /> Tiếng Việt</Space>, onClick: () => changeLanguage('vi') },
-    { key: 'en', label: <Space><img src="https://flagcdn.com/w20/us.png" alt="US" style={{ width: 18 }} /> English</Space>, onClick: () => changeLanguage('en') },
+    {
+      key: 'vi',
+      label: (
+        <Space>
+          <img src="https://flagcdn.com/w20/vn.png" alt="VN" style={{ width: 18 }} /> Tiếng Việt
+        </Space>
+      ),
+      onClick: () => changeLanguage('vi'),
+    },
+    {
+      key: 'en',
+      label: (
+        <Space>
+          <img src="https://flagcdn.com/w20/us.png" alt="US" style={{ width: 18 }} /> English
+        </Space>
+      ),
+      onClick: () => changeLanguage('en'),
+    },
   ];
 
-  const notificationBackground = (category: string) => {
-    if (category === 'order') {
-      return token.colorInfoBg;
-    }
-    if (category === 'payment') {
-      return token.colorSuccessBg;
-    }
-    return token.colorWarningBg;
-  };
-
-  const renderNotificationIcon = (category: string) => {
-    if (category === 'order') {
-      return (
-        <ShoppingCartOutlined
-          style={{
-            color: token.colorInfo
-          }}
-        />
-      );
-    }
-    if (category === 'payment') {
-      return (
-        <CheckOutlined
-          style={{
-            color: token.colorSuccess
-          }}
-        />
-      );
-    }
-    return (
-      <BellOutlined
-        style={{
-          color: token.colorWarning
-        }}
-      />
-    );
-  };
-
   const notificationContent = (
-    <div style={{ width: 320 }}>
-      <div style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
-        {unreadCount > 0 && <Button type="link" size="small" onClick={markAllAsRead} style={{ padding: 0 }}>{t('mark_all_read')}</Button>}
-      </div>
+    <div style={{ width: 'min(320px, calc(100vw - 32px))' }}>
       <div style={{ maxHeight: 'min(400px, 60dvh)', overflowY: 'auto' }}>
         {notifications.length === 0 ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('no_data')} />
         ) : (
           notifications.map((item) => (
-            <button type="button"    
-              key={item.id} 
-              onClick={() => markAsRead(item.id)}
-              style={{ 
-                padding: '12px 16px', 
-                cursor: 'pointer', 
+            <button
+              type="button"
+              key={item.id}
+              disabled={!inboxAccess[COMMUNICATION_NOTIFICATION_OPEN]}
+              onClick={() => openNotification(item.id)}
+              style={{
+                padding: '12px 16px',
+                cursor: 'pointer',
                 borderBottom: `1px solid ${token.colorBorderSecondary}`,
                 transition: 'all 0.2s',
-                background: item.read ? 'transparent' : `${token.colorPrimaryBg}`
+                background: item.read ? 'transparent' : `${token.colorPrimaryBg}`,
               }}
               className="native-action notification-item"
             >
               <div style={{ display: 'flex', gap: 12 }}>
-                <div style={{ 
-                  width: 32, 
-                  height: 32, 
-                  borderRadius: '50%', 
-                  background: notificationBackground(item.category),
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0
-                }}>
-                  {renderNotificationIcon(item.category)}
+                <div
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: '50%',
+                    background: token.colorInfoBg,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <BellOutlined style={{ color: token.colorInfo }} />
                 </div>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <div style={{ fontSize: 13, fontWeight: item.read ? 500 : 700, lineHeight: '1.4' }}>{item.title}</div>
+                    <div style={{ fontSize: 13, fontWeight: item.read ? 500 : 700, lineHeight: '1.4' }}>
+                      {item.title}
+                    </div>
                     {!item.read && <Badge dot color={token.colorPrimary} />}
                   </div>
-                  <div style={{ fontSize: 12, color: token.colorTextSecondary, marginTop: 2 }}>{item.desc}</div>
-                  <div style={{ fontSize: 11, color: token.colorTextDescription, marginTop: 8 }}>{item.time}</div>
+                  {item.preview && <div className="mt-1 line-clamp-2 text-xs">{item.preview}</div>}
+
+                  <div style={{ fontSize: 11, color: token.colorTextDescription, marginTop: 8 }}>{new Date(item.time).toLocaleString(currentLang === 'vi' ? 'vi-VN' : 'en-US')}</div>
                 </div>
               </div>
             </button>
@@ -597,49 +685,66 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         )}
       </div>
       <div style={{ borderTop: `1px solid ${token.colorBorderSecondary}` }}>
-        <Button type="link" block style={{ height: 44 }}>{t('view_all_notifications')}</Button>
+        <Button type="link" block style={{ height: 44 }} onClick={() => navigate(COMMUNICATION_NOTIFICATION_PATH)}>
+          {t('view_all_notifications')}
+        </Button>
       </div>
     </div>
   );
 
   const messageContent = (
     <div style={{ width: 'min(300px, calc(100vw - 64px))' }}>
-      <div style={{ padding: '12px 16px', fontWeight: 'bold', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
-      </div>
+      <div
+        style={{ padding: '12px 16px', fontWeight: 'bold', borderBottom: `1px solid ${token.colorBorderSecondary}` }}
+      ></div>
       <div style={{ maxHeight: 'min(400px, 60dvh)', overflowY: 'auto' }}>
         {messages.length === 0 ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('no_data')} />
         ) : (
-        messages.map((item, index) => (
-          <div onFocus={(e) => (e.currentTarget.style.background = '#f5f5f5')} 
-            key={item.id} 
-            style={{ 
-              padding: '12px 16px', 
-              cursor: 'pointer', 
-              display: 'flex',
-              gap: 12,
-              borderBottom: index === 0 ? `1px solid ${token.colorBorderSecondary}` : 'none',
-              transition: 'background 0.3s'
-            }}
-            onMouseOver={(e) => (e.currentTarget.style.background = '#f5f5f5')}
-            onMouseOut={(e) => (e.currentTarget.style.background = 'transparent')}
-            onBlur={(e) => (e.currentTarget.style.background = 'transparent')}
-          >
-            <Avatar icon={<UserOutlined />} />
-            <div style={{ flex: 1, overflow: 'hidden' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
-                <span style={{ fontSize: 13, fontWeight: 500 }}>{item.user}</span>
-                <span style={{ fontSize: 11, color: '#999' }}>{item.time}</span>
-              </div>
-              <div style={{ fontSize: 12, color: token.colorTextSecondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {item.msg}
+          messages.map((item, index) => (
+            <div
+              onFocus={(e) => (e.currentTarget.style.background = '#f5f5f5')}
+              key={item.id}
+              style={{
+                padding: '12px 16px',
+                cursor: 'pointer',
+                display: 'flex',
+                gap: 12,
+                borderBottom: index === 0 ? `1px solid ${token.colorBorderSecondary}` : 'none',
+                transition: 'background 0.3s',
+              }}
+              onMouseOver={(e) => (e.currentTarget.style.background = '#f5f5f5')}
+              onMouseOut={(e) => (e.currentTarget.style.background = 'transparent')}
+              onBlur={(e) => (e.currentTarget.style.background = 'transparent')}
+            >
+              <Avatar icon={<UserOutlined />} />
+              <div style={{ flex: 1, overflow: 'hidden' }}>
+                <div
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}
+                >
+                  <span style={{ fontSize: 13, fontWeight: 500 }}>{item.user}</span>
+                  <span style={{ fontSize: 11, color: '#999' }}>{item.time}</span>
+                </div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: token.colorTextSecondary,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {item.msg}
+                </div>
               </div>
             </div>
-          </div>
-        )))}
+          ))
+        )}
       </div>
       <Divider style={{ margin: 0 }} />
-      <Button type="link" block>{t('check_all_messages')}</Button>
+      <Button type="link" block onClick={() => navigate(COMMUNICATION_MESSAGE_PATH)}>
+        {t('check_all_messages')}
+      </Button>
     </div>
   );
 
@@ -693,38 +798,43 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
     const projectName = (appMetadata as any)?.shortName || 'POS CENTER';
 
     return (
-      <button type="button" className="native-action"   
+      <button
+        type="button"
+        className="native-action"
         onClick={() => void navigate('/')}
         style={{
-        height: 64,
-        width: isSidebar ? 'calc(100% - 24px)' : 'auto',
-        minWidth: 0,
-        margin: isSidebar ? '16px 12px' : '0 24px 0 0',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: (isCollapsed && isSidebar) ? 'center' : 'flex-start',
-        background: isSidebar ? sidebarBackground : 'transparent',
-        borderRadius: 12,
-        padding: (isCollapsed && isSidebar) ? 0 : '0 16px',
-        flexShrink: isSidebar ? 1 : 0,
-        cursor: 'pointer'
-      }}>
-        <div style={{ 
-          width: 34, 
-          height: 34, 
-          background: logoUrl ? 'transparent' : token.colorPrimary, 
-          borderRadius: 8, 
-          display: 'flex', 
-          alignItems: 'center', 
-          justifyContent: 'center', 
-          marginRight: (isCollapsed && isSidebar) ? 0 : 12,
-          overflow: 'hidden',
-          flexShrink: 0
-        }}>
+          height: 64,
+          width: isSidebar ? 'calc(100% - 24px)' : 'auto',
+          minWidth: 0,
+          margin: isSidebar ? '16px 12px' : '0 24px 0 0',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: isCollapsed && isSidebar ? 'center' : 'flex-start',
+          background: isSidebar ? sidebarBackground : 'transparent',
+          borderRadius: 12,
+          padding: isCollapsed && isSidebar ? 0 : '0 16px',
+          flexShrink: isSidebar ? 1 : 0,
+          cursor: 'pointer',
+        }}
+      >
+        <div
+          style={{
+            width: 34,
+            height: 34,
+            background: logoUrl ? 'transparent' : token.colorPrimary,
+            borderRadius: 8,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginRight: isCollapsed && isSidebar ? 0 : 12,
+            overflow: 'hidden',
+            flexShrink: 0,
+          }}
+        >
           {logoUrl ? (
-            <img 
-              src={logoUrl} 
-              alt={projectName} 
+            <img
+              src={logoUrl}
+              alt={projectName}
               referrerPolicy="no-referrer"
               style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }}
             />
@@ -732,8 +842,19 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
             <AppstoreOutlined style={{ color: '#fff', fontSize: 18 }} />
           )}
         </div>
-        {(!(isCollapsed && isSidebar)) && (
-          <Title level={4} style={{ margin: 0, color: token.colorText, fontSize: 18, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {!(isCollapsed && isSidebar) && (
+          <Title
+            level={4}
+            style={{
+              margin: 0,
+              color: token.colorText,
+              fontSize: 18,
+              minWidth: 0,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
             {projectName}
           </Title>
         )}
@@ -748,10 +869,11 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
   const selectedMenuPath = useMemo(() => {
     const paths: string[] = [];
     const walk = (items: typeof filteredMenuItems) => {
-      items.forEach(item => {
+      items.forEach((item) => {
         if (!item) return;
         const key = String(item.key ?? '');
-        if (key.startsWith('/') && (location.pathname === key || location.pathname.startsWith(`${key}/`))) paths.push(key);
+        if (key.startsWith('/') && (location.pathname === key || location.pathname.startsWith(`${key}/`)))
+          paths.push(key);
         if ('children' in item && item.children) walk(item.children);
       });
     };
@@ -761,13 +883,16 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
   }, [filteredMenuItems, location.pathname]);
 
   const mainMenu = (mode: 'horizontal' | 'inline') => (
-    <Menu 
+    <Menu
       className={mode === 'inline' ? 'pos-sidebar-menu' : undefined}
+      styles={mode === 'inline' && (!collapsed || isTablet) ? { subMenu: {
+        item: { paddingInlineStart: 16 },
+      } } : undefined}
       theme={isDark ? 'dark' : 'light'}
       selectedKeys={[selectedMenuPath]}
-      mode={mode} 
+      mode={mode}
 
-      items={filteredMenuItems} 
+      items={filteredMenuItems}
       onClick={({ key, domEvent }) => {
         if (key === '/docs') {
           setMobileMenuVisible(false);
@@ -781,31 +906,51 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         }
         setMobileMenuVisible(false);
       }}
-      style={{ 
-        border: 'none', 
+      style={{
+        border: 'none',
         background: 'transparent',
         flex: mode === 'horizontal' ? 1 : 'none',
-        minWidth: 0
+        minWidth: 0,
       }}
     />
   );
 
-  const renderUtilities = (inSidebar = false) => <ShellUtilities
-    inSidebar={inSidebar} themeMode={themeMode} currentLang={currentLang}
-    themeMenuItems={themeMenuItems} langMenuItems={langMenuItems} userMenuItems={userMenuItems}
-    hasPermission={code => accessControlService.hasGrantedFunctionCode(code, userRoles)}
-    messageContent={messageContent} notificationContent={notificationContent}
-    messageCount={messages.length} unreadCount={unreadCount} isTablet={isTablet} isMobile={isMobile}
-    setSettingsVisible={setSettingsVisible} setMobileMenuVisible={setMobileMenuVisible}
-    displayUser={displayUser} displayUserMeta={displayUserMeta}
-    handleUserMenuClick={handleUserMenuClick} handleLogout={handleLogout}
-  />;
+  const renderUtilities = (inSidebar = false) => (
+    <ShellUtilities
+      inSidebar={inSidebar}
+      themeMode={themeMode}
+      currentLang={currentLang}
+      themeMenuItems={themeMenuItems}
+      langMenuItems={langMenuItems}
+      userMenuItems={userMenuItems}
+      hasPermission={(code) => accessControlService.hasGrantedFunctionCode(code, userRoles)}
+      messageContent={messageContent}
+      notificationContent={notificationContent}
+      messageCount={messages.length}
+      unreadCount={unreadCount}
+      isTablet={isTablet}
+      isMobile={isMobile}
+      setSettingsVisible={setSettingsVisible}
+      setMobileMenuVisible={setMobileMenuVisible}
+      displayUser={displayUser}
+      displayUserMeta={displayUserMeta}
+      handleUserMenuClick={handleUserMenuClick}
+      handleLogout={handleLogout}
+    />
+  );
 
   const getSidebarContent = (isDrawer: boolean = false) => {
     const isCollapsed = isDrawer ? false : collapsed;
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: token.colorText }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingRight: isDrawer ? 8 : 0 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingRight: isDrawer ? 8 : 0,
+          }}
+        >
           <div style={{ flex: 1, minWidth: 0 }}>{logoSection(isCollapsed, true)}</div>
           {isDrawer && (
             <Button
@@ -834,14 +979,18 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
             }
           >
             <Input
-              placeholder={isCollapsed ? "..." : t('quick_search_placeholder')}
+              placeholder={isCollapsed ? '...' : t('quick_search_placeholder')}
               prefix={<SearchOutlined style={{ color: '#8c8c8c' }} />}
-              suffix={!isCollapsed && <Tag className="text-[10px] bg-slate-100 text-slate-500 font-mono border-slate-200 m-0">Ctrl K</Tag>}
+              suffix={
+                !isCollapsed && (
+                  <Tag className="text-[10px] bg-slate-100 text-slate-500 font-mono border-slate-200 m-0">Ctrl K</Tag>
+                )
+              }
               variant="borderless"
               style={{
                 borderRadius: 8,
                 background: token.colorFillQuaternary,
-                fontSize: 12
+                fontSize: 12,
               }}
             />
           </AutoComplete>
@@ -851,18 +1000,42 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         </div>
 
         {isDrawer && (
-          <div style={{ borderTop: `1px solid ${token.colorBorderSecondary}`, padding: '16px 14px',
-            paddingBottom: 'max(16px, env(safe-area-inset-bottom))', flexShrink: 0, background: token.colorBgContainer }}>
+          <div
+            style={{
+              borderTop: `1px solid ${token.colorBorderSecondary}`,
+              padding: '16px 14px',
+              paddingBottom: 'max(16px, env(safe-area-inset-bottom))',
+              flexShrink: 0,
+              background: token.colorBgContainer,
+            }}
+          >
             <div style={{ maxHeight: 'min(48dvh, 360px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
               {renderUtilities(true)}
             </div>
-            <Dropdown menu={{ items: userMenuItems, onClick: handleUserMenuClick }} trigger={['click']} placement="topLeft"
-              disabled={!accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles)}>
-              <Button type="text" style={{ width: '100%', height: 'auto', padding: '12px 0 0', justifyContent: 'flex-start', textAlign: 'left' }}>
+            <Dropdown
+              menu={{ items: userMenuItems, onClick: handleUserMenuClick }}
+              trigger={['click']}
+              placement="topLeft"
+              disabled={!accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles)}
+            >
+              <Button
+                type="text"
+                style={{
+                  width: '100%',
+                  height: 'auto',
+                  padding: '12px 0 0',
+                  justifyContent: 'flex-start',
+                  textAlign: 'left',
+                }}
+              >
                 <Avatar src={user.picture || user.avatarUrl} icon={<UserOutlined />} style={{ flexShrink: 0 }} />
                 <span style={{ display: 'block', minWidth: 0 }}>
-                  <Typography.Text strong ellipsis style={{ display: 'block' }}>{displayUser.name}</Typography.Text>
-                  <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 11 }}>{displayUserMeta}</Typography.Text>
+                  <Typography.Text strong ellipsis style={{ display: 'block' }}>
+                    {displayUser.name}
+                  </Typography.Text>
+                  <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 11 }}>
+                    {displayUserMeta}
+                  </Typography.Text>
                 </span>
               </Button>
             </Dropdown>
@@ -896,7 +1069,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
             fontSize: '18px',
             width: 40,
             height: 40,
-            flexShrink: 0
+            flexShrink: 0,
           }}
         />
       );
@@ -911,7 +1084,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
             fontSize: '18px',
             width: 40,
             height: 40,
-            flexShrink: 0
+            flexShrink: 0,
           }}
         />
       );
@@ -922,14 +1095,14 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
           display: 'flex',
           alignItems: 'center',
           minWidth: 0,
-          flex: 1
+          flex: 1,
         }}
       >
         {logoSection(false, false)}
         <div
           style={{
             minWidth: 0,
-            flex: 1
+            flex: 1,
           }}
         >
           {mainMenu('horizontal')}
@@ -942,7 +1115,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
     <Header
       style={{
         padding: isMobile ? '0 12px' : '0 24px',
-        background: token.colorBgContainer,
+        background: isDark ? 'var(--dark-surface)' : token.colorBgContainer,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -951,7 +1124,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         top: 0,
         zIndex: 99,
         width: '100%',
-        boxShadow: '0 1px 4px rgba(0,21,41,.08)'
+        boxShadow: '0 1px 4px rgba(0,21,41,.08)',
       }}
     >
       <div
@@ -960,7 +1133,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
           display: 'flex',
           alignItems: 'center',
           minWidth: 0,
-          gap: isMobile ? 8 : 16
+          gap: isMobile ? 8 : 16,
         }}
       >
         {renderHeaderNavigation()}
@@ -972,14 +1145,14 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
             overflow: 'hidden',
             whiteSpace: 'nowrap',
             textOverflow: 'ellipsis',
-            flexShrink: 1
+            flexShrink: 1,
           }}
         >
           <Breadcrumb
             separator=">"
             items={breadcrumbs}
             style={{
-              fontSize: isMobile ? 12 : 13
+              fontSize: isMobile ? 12 : 13,
             }}
           />
         </div>
@@ -991,9 +1164,9 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
   return (
     <Layout style={{ minHeight: '100vh' }}>
       {layout === 'sidebar' && !isTablet && (
-        <Sider 
-          collapsible 
-          collapsed={collapsed} 
+        <Sider
+          collapsible
+          collapsed={collapsed}
           onCollapse={(value) => setCollapsed(value)}
           theme={isDark ? 'dark' : 'light'}
           width={260}
@@ -1003,7 +1176,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
             position: 'sticky',
             top: 0,
             height: '100vh',
-            borderRight: isDark ? `1px solid ${token.colorBorderSecondary}` : 'none'
+            borderRight: isDark ? `1px solid ${token.colorBorderSecondary}` : 'none',
           }}
         >
           {getSidebarContent(false)}
@@ -1023,12 +1196,14 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         onClose={() => setMobileMenuVisible(false)}
         open={mobileMenuVisible}
         size="min(88vw, 360px)"
-        styles={{ root: { height: '100dvh' }, body: { padding: 0, background: token.colorBgContainer }, section: { background: token.colorBgContainer } }}
+        styles={{
+          root: { height: '100dvh' },
+          body: { padding: 0, background: token.colorBgContainer },
+          section: { background: token.colorBgContainer },
+        }}
         closable={false}
       >
-        <div 
-          style={{ height: '100%', minHeight: 0, background: token.colorBgContainer }}
-        >
+        <div style={{ height: '100%', minHeight: 0, background: token.colorBgContainer }}>
           {getSidebarContent(true)}
         </div>
       </Drawer>
@@ -1039,15 +1214,22 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
           <div key={location.pathname} style={{ minHeight: 'calc(100vh - 160px)', minWidth: 0 }}>
             <ErrorBoundary>
               {routeAccess === 'notFound' && <Navigate to={errorPath(404)} replace />}
-              {routeAccess === 'forbidden' && <Navigate to={errorPath(403, `${location.pathname}${location.search}${location.hash}`)} replace />}
-              {routeAccess === 'allowed' && <React.Suspense fallback={<RouteSkeletonFallback />}><Outlet /></React.Suspense>}
+              {routeAccess === 'forbidden' && (
+                <Navigate to={errorPath(403, `${location.pathname}${location.search}${location.hash}`)} replace />
+              )}
+              {routeAccess === 'allowed' && (
+                <React.Suspense fallback={<RouteSkeletonFallback />}>
+                  <Outlet />
+                </React.Suspense>
+              )}
             </ErrorBoundary>
           </div>
         </Content>
         <Footer style={{ textAlign: 'center', color: token.colorTextSecondary, fontSize: 13 }}>
           <Space size={8} wrap style={{ justifyContent: 'center' }}>
             <span>
-              {(appMetadata as any)?.footer || "© 2026 Công ty TNHH Sản Xuất Hàng Tiêu Dùng Bình Tiên (Biti's). Bản quyền thuộc về POS CENTER."}
+              {(appMetadata as any)?.footer ||
+                "© 2026 Công ty TNHH Sản Xuất Hàng Tiêu Dùng Bình Tiên (Biti's). Bản quyền thuộc về POS CENTER."}
             </span>
             <Tag color="blue" variant="filled" style={{ marginInlineEnd: 0, fontFamily: 'monospace' }}>
               {APP_VERSION.fullDisplay}
@@ -1064,7 +1246,9 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         size={300}
       >
         <div style={{ marginBottom: 24 }}>
-          <Text strong style={{ display: 'block', marginBottom: 12 }}><FormatPainterOutlined /> {t('theme_mode')}</Text>
+          <Text strong style={{ display: 'block', marginBottom: 12 }}>
+            <FormatPainterOutlined /> {t('theme_mode')}
+          </Text>
           <Radio.Group value={themeMode} onChange={(e) => setThemeMode(e.target.value)} buttonStyle="solid">
             <Radio.Button value="light">{t('theme_light')}</Radio.Button>
             <Radio.Button value="dark">{t('theme_dark')}</Radio.Button>
@@ -1073,42 +1257,57 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         </div>
 
         <div style={{ marginBottom: 24 }}>
-          <Text strong style={{ display: 'block', marginBottom: 12 }}><PrinterOutlined /> {t('printer_config')}</Text>
-          <Button
-            block
-            icon={<PrinterOutlined />}
-            onClick={() => setPrinterModalOpen(true)}
-          >
+          <Text strong style={{ display: 'block', marginBottom: 12 }}>
+            <PrinterOutlined /> {t('printer_config')}
+          </Text>
+          <Button block icon={<PrinterOutlined />} onClick={() => setPrinterModalOpen(true)}>
             {t('printer_config')}
           </Button>
         </div>
 
         <div>
-          <Text strong style={{ display: 'block', marginBottom: 12 }}><LayoutOutlined /> {t('layout_style')}</Text>
+          <Text strong style={{ display: 'block', marginBottom: 12 }}>
+            <LayoutOutlined /> {t('layout_style')}
+          </Text>
           <div style={{ display: 'flex', gap: 12 }}>
-            <button type="button" className="native-action"    
-              style={{ 
-                cursor: 'pointer', 
+            <button
+              type="button"
+              className="native-action"
+              style={{
+                cursor: 'pointer',
                 border: `2px solid ${layout === 'sidebar' ? token.colorPrimary : 'transparent'}`,
                 padding: 4,
-                borderRadius: 8
+                borderRadius: 8,
               }}
               onClick={() => setLayout('sidebar')}
             >
-              <div style={{ width: 60, height: 40, background: '#f0f2f5', display: 'flex', borderRadius: 4, overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: 60,
+                  height: 40,
+                  background: '#f0f2f5',
+                  display: 'flex',
+                  borderRadius: 4,
+                  overflow: 'hidden',
+                }}
+              >
                 <div style={{ width: '30%', background: '#001529' }} />
                 <div style={{ flex: 1, padding: 4 }}>
                   <div style={{ width: '100%', height: 4, background: '#fff' }} />
                 </div>
               </div>
-              <Text type="secondary" style={{ fontSize: 12, textAlign: 'center', display: 'block' }}>{t('sidebar')}</Text>
+              <Text type="secondary" style={{ fontSize: 12, textAlign: 'center', display: 'block' }}>
+                {t('sidebar')}
+              </Text>
             </button>
-            <button type="button" className="native-action"    
-              style={{ 
-                cursor: 'pointer', 
+            <button
+              type="button"
+              className="native-action"
+              style={{
+                cursor: 'pointer',
                 border: `2px solid ${layout === 'top' ? token.colorPrimary : 'transparent'}`,
                 padding: 4,
-                borderRadius: 8
+                borderRadius: 8,
               }}
               onClick={() => setLayout('top')}
             >
@@ -1118,7 +1317,9 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
                   <div style={{ width: '100%', height: 4, background: '#fff' }} />
                 </div>
               </div>
-              <Text type="secondary" style={{ fontSize: 12, textAlign: 'center', display: 'block' }}>{t('top_nav')}</Text>
+              <Text type="secondary" style={{ fontSize: 12, textAlign: 'center', display: 'block' }}>
+                {t('top_nav')}
+              </Text>
             </button>
           </div>
         </div>
@@ -1130,7 +1331,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         statuses={loadPrinterStatuses()}
         onClose={() => setPrinterModalOpen(false)}
         onSave={(config, statuses) => {
-          if (!config.devices.some(d => statuses[d.id] !== 'online')) setPrinterModalOpen(false);
+          if (!config.devices.some((d) => statuses[d.id] !== 'online')) setPrinterModalOpen(false);
         }}
       />
 
@@ -1164,10 +1365,29 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
               {(displayUser.name.charAt(0) || 'U').toUpperCase()}
             </Avatar>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: token.colorText, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div
+                style={{
+                  fontSize: 15,
+                  fontWeight: 700,
+                  color: token.colorText,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
                 {displayUser.name}
               </div>
-              <div style={{ marginTop: 2, fontSize: 12, fontWeight: 600, color: token.colorPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div
+                style={{
+                  marginTop: 2,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: token.colorPrimary,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
                 {displayUser.preferredUsername || 'OIDC Profile'}
               </div>
             </div>
@@ -1181,7 +1401,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
               background: token.colorBgContainer,
             }}
           >
-            {userProfileRows.map(item => (
+            {userProfileRows.map((item) => (
               <div
                 key={item.key}
                 style={{
@@ -1190,16 +1410,37 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
                   alignItems: 'center',
                   gap: 12,
                   padding: '12px 14px',
-                  borderBottom: item.key === userProfileRows.at(-1)?.key ? 'none' : `1px solid ${token.colorBorderSecondary}`,
+                  borderBottom:
+                    item.key === userProfileRows.at(-1)?.key ? 'none' : `1px solid ${token.colorBorderSecondary}`,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, color: token.colorTextSecondary, fontSize: 13, fontWeight: 600 }}>
-                  <span style={{ color: token.colorPrimary, lineHeight: 1 }}>
-                  {item.icon}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    minWidth: 0,
+                    color: token.colorTextSecondary,
+                    fontSize: 13,
+                    fontWeight: 600,
+                  }}
+                >
+                  <span style={{ color: token.colorPrimary, lineHeight: 1 }}>{item.icon}</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {item.label}
                   </span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
                 </div>
-                <div style={{ minWidth: 0, color: token.colorText, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div
+                  style={{
+                    minWidth: 0,
+                    color: token.colorText,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
                   {item.value}
                 </div>
               </div>

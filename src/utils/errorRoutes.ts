@@ -19,22 +19,12 @@ export function errorPageCode(status: number): ErrorCode | undefined {
   }
 }
 
-const BLOCKED_PREFIXES = [
-  '/login',
-  '/signin',
-  '/signout',
-  '/error',
-  '/401',
-  '/403',
-  '/404',
-  '/500',
-  '/503',
-];
+const BLOCKED_PREFIXES = ['/login', '/signin', '/signin-oidc', '/signin-silent-oidc', '/signout', '/signout-callback-oidc', '/error', '/401', '/403', '/404', '/500', '/503'];
 
 export function isSafeReturnUrl(raw: string): boolean {
   if (!raw.startsWith('/') || raw.startsWith('//') || /[\\\u0000-\u001f]/.test(raw)) return false;
   const lower = new URL(raw, 'https://portal.invalid').pathname.toLowerCase();
-  return !BLOCKED_PREFIXES.some(p => lower === p || lower.startsWith(`${p}/`) || lower.startsWith(`${p}?`));
+  return !BLOCKED_PREFIXES.some((p) => lower === p || lower.startsWith(`${p}/`) || lower.startsWith(`${p}?`));
 }
 
 export function currentReturnUrl(): string {

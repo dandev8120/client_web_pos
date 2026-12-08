@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 
-import PageContainer from "@/components/common/PageContainer";
-import { errorPath } from "@/utils/errorRoutes";
-import { useFunctionAccessSet } from "@/features/access-control/components/FunctionGate";
+import PageContainer from '@/components/common/PageContainer';
+import { errorPath } from '@/utils/errorRoutes';
+import { useFunctionAccessSet } from '@/features/access-control/components/FunctionGate';
 import {
   REPORTS_SUMMARY_VIEW,
   REPORTS_SUMMARY_EXPORT,
@@ -14,12 +14,12 @@ import {
   REPORTS_SUMMARY_INVOICE,
   REPORTS_SUMMARY_PAYMENT,
   REPORTS_SUMMARY_VOUCHER,
-} from "@/constants/functionCodes";
-import { getFunctionTitleByCode } from "@/utils/accessControlSelectors";
-import { message } from "@/components/feedback/toastMessage";
-import { reportService } from "@/services/reportService";
-import { ReportFilterBar } from "../components/ReportFilterBar";
-import { REPORT_TAB_ORDER, ReportTabKey, ReceiptReportType, InvoiceReportType } from "@/types/reportContracts";
+} from '@/constants/functionCodes';
+import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
+import { message } from '@/components/feedback/toastMessage';
+import { reportService } from '@/services/reportService';
+import { ReportFilterBar } from '../components/ReportFilterBar';
+import { REPORT_TAB_ORDER, ReportTabKey, ReceiptReportType, InvoiceReportType } from '@/types/reportContracts';
 
 export const ReportsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -46,11 +46,25 @@ export const ReportsPage: React.FC = () => {
   const visibleTabs = REPORT_TAB_ORDER.filter((t) => tabAccess[t]);
 
   // URL là Single Source of Truth: ?tab=1|2|3 + params bộ lọc — share link giữ nguyên
-  const searchParamKeys = [
-    'tab', 'maSites', 'fromDate', 'toDate', 'recipientEmail',
-    'receiptReportType', 'invoiceReportType',
-    'maLH', 'maVV', 'maHH', 'maBC', 'codes', 'thucThuMin', 'thucThuMax',
-  ];
+  const searchParamKeys = useMemo(
+    () => [
+    'tab',
+    'maSites',
+    'fromDate',
+    'toDate',
+    'recipientEmail',
+    'receiptReportType',
+    'invoiceReportType',
+    'maLH',
+    'maVV',
+    'maHH',
+    'maBC',
+    'codes',
+    'thucThuMin',
+    'thucThuMax',
+    ],
+    [],
+  );
   const dataSearchSignature = useMemo(() => {
     const p = new URLSearchParams();
     searchParamKeys.forEach((k) => {
@@ -58,11 +72,12 @@ export const ReportsPage: React.FC = () => {
       if (v !== null && v !== '') p.set(k, v);
     });
     return p.toString();
-  }, [searchParams]);
+  }, [searchParamKeys, searchParams]);
   const tabNum = Number(searchParams.get('tab'));
-  const requestedTab: ReportTabKey = Number.isFinite(tabNum) && tabNum >= 1 && tabNum <= REPORT_TAB_ORDER.length
-    ? REPORT_TAB_ORDER[tabNum - 1]
-    : REPORT_TAB_ORDER[0];
+  const requestedTab: ReportTabKey =
+    Number.isFinite(tabNum) && tabNum >= 1 && tabNum <= REPORT_TAB_ORDER.length
+      ? REPORT_TAB_ORDER[tabNum - 1]
+      : REPORT_TAB_ORDER[0];
   let activeTab = requestedTab;
 
   // Nếu tab hiện tại không có quyền → chuyển sang tab đầu tiên có quyền.
@@ -112,9 +127,7 @@ export const ReportsPage: React.FC = () => {
       maVV: singleValue(v.maVV),
       maHH: singleValue(v.maHH),
       maBC: singleValue(v.maBC),
-      codes: Array.isArray(v.codes)
-        ? v.codes.map((s: any) => String(s).trim()).filter(Boolean)
-        : undefined,
+      codes: Array.isArray(v.codes) ? v.codes.map((s: any) => String(s).trim()).filter(Boolean) : undefined,
       thucThuMin: v.thucThuMin,
       thucThuMax: v.thucThuMax,
     };
@@ -128,8 +141,10 @@ export const ReportsPage: React.FC = () => {
     if (f.fromDate) params.fromDate = f.fromDate;
     if (f.toDate) params.toDate = f.toDate;
     if (f.recipientEmail?.length) params.recipientEmail = f.recipientEmail.join(',');
-    if (f.receiptReportType !== undefined && f.receiptReportType !== null) params.receiptReportType = String(f.receiptReportType);
-    if (f.invoiceReportType !== undefined && f.invoiceReportType !== null) params.invoiceReportType = String(f.invoiceReportType);
+    if (f.receiptReportType !== undefined && f.receiptReportType !== null)
+      params.receiptReportType = String(f.receiptReportType);
+    if (f.invoiceReportType !== undefined && f.invoiceReportType !== null)
+      params.invoiceReportType = String(f.invoiceReportType);
     if (f.maLH) params.maLH = f.maLH;
     if (f.maVV) params.maVV = f.maVV;
     if (f.maHH) params.maHH = f.maHH;
@@ -154,7 +169,9 @@ export const ReportsPage: React.FC = () => {
   // URL -> Form (đồng bộ để share link/f5 giữ nguyên bộ lọc; trang chỉ xuất Excel nên không fetch)
   useEffect(() => {
     if (!reportsUiAccess[REPORTS_SUMMARY_VIEW] || visibleTabs.length === 0) return;
-    const hasFilter = searchParamKeys.some((key) => key !== 'tab' && searchParams.has(key) && searchParams.get(key) !== '');
+    const hasFilter = searchParamKeys.some(
+      (key) => key !== 'tab' && searchParams.has(key) && searchParams.get(key) !== '',
+    );
     if (!hasFilter) {
       form.resetFields();
       return;
@@ -165,15 +182,25 @@ export const ReportsPage: React.FC = () => {
     };
     const strArrOrUndef = (k: string) => {
       const raw = searchParams.get(k);
-      return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+      return raw
+        ? raw
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : undefined;
     };
     form.setFieldsValue({
       maSites: searchParams.get('maSites')
-        ? searchParams.get('maSites')!.split(',').map((s) => s.trim()).filter(Boolean)
+        ? searchParams
+            .get('maSites')!
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
         : undefined,
-      dateRange: searchParams.get('fromDate') && searchParams.get('toDate')
-        ? [dayjs(searchParams.get('fromDate')), dayjs(searchParams.get('toDate'))]
-        : undefined,
+      dateRange:
+        searchParams.get('fromDate') && searchParams.get('toDate')
+          ? [dayjs(searchParams.get('fromDate')), dayjs(searchParams.get('toDate'))]
+          : undefined,
       recipientEmail: strArrOrUndef('recipientEmail'),
       receiptReportType: numOrUndef('receiptReportType'),
       invoiceReportType: numOrUndef('invoiceReportType'),

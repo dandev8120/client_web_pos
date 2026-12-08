@@ -1,11 +1,11 @@
-import type { FunctionNodeDto } from "@/types/accessControlContracts";
-import { WILDCARD_GRANT } from "@/constants/functionCodes";
-import { accessControlService } from "@/services/accessControlService";
-import i18n from "@/i18n/index";
+import type { FunctionNodeDto } from '@/types/accessControlContracts';
+import { WILDCARD_GRANT } from '@/constants/functionCodes';
+import { accessControlService } from '@/services/accessControlService';
+import i18n from '@/i18n/index';
 import { useTranslation } from 'react-i18next';
-import { compactActionTitle } from "./uiLabels";
+import { compactActionTitle } from './uiLabels';
 
-export type { LocalizedTitleName } from "@/types/accessControlContracts";
+export type { LocalizedTitleName } from '@/types/accessControlContracts';
 
 export interface FunctionTreeNode extends Omit<FunctionNodeDto, 'children'> {
   requiresPermission?: boolean;
@@ -29,7 +29,7 @@ export function isAccessControlBypassEnabled(): boolean {
 export function hasFunctionPermission(
   functionCode: string,
   userRoles?: string[] | string,
-  explicitCodes?: string[]
+  explicitCodes?: string[],
 ): boolean {
   if (isAccessControlBypassEnabled()) return true;
   if (Array.isArray(explicitCodes) && explicitCodes.length > 0) {
@@ -43,23 +43,27 @@ export function hasFunctionPermission(
 
 export function getLocalizedFunctionTitle(
   node: Pick<FunctionTreeNode, 'functionCode' | 'titleKey' | 'titleName'> & { code?: string; title?: string },
-  language?: string
+  language?: string,
 ): string {
-  const lang = String(language || currentAppLanguage() || 'vi').split('-')[0].toLowerCase();
+  const lang = String(language || currentAppLanguage() || 'vi')
+    .split('-')[0]
+    .toLowerCase();
   const titleName = node.titleName;
   const explicitTitle = node.title;
   const code = node.functionCode || node.code || '';
   const key = node.titleKey || '';
 
-  return titleName?.[lang]
-    || titleName?.vi
-    || titleName?.en
-    || explicitTitle
-    || String(key || code)
+  return (
+    titleName?.[lang] ||
+    titleName?.vi ||
+    titleName?.en ||
+    explicitTitle ||
+    String(key || code)
       .replace(/^accessControl\./, '')
       .replace(/[._-]+/g, ' ')
-      .replace(/\b\w/g, char => char.toUpperCase())
-    || String(code);
+      .replace(/\b\w/g, (char) => char.toUpperCase()) ||
+    String(code)
+  );
 }
 
 /**
@@ -72,18 +76,18 @@ export function getLocalizedFunctionTitle(
  * The fallback MUST stay literal text (not a code/key) so a missing/invalid
  * tree node never blanks a button.
  */
-export function getFunctionTitleByCode(
-  functionCode: string,
-  fallback: string,
-  language?: string
-): string {
+export function getFunctionTitleByCode(functionCode: string, fallback: string, language?: string): string {
   const node = accessControlService.findNodeByCodeFast(functionCode);
   if (!node) return compactActionTitle(fallback);
   // Only titleName counts here — getLocalizedFunctionTitle's code-derived
   // fallback ("FN Order Print") must NOT leak into a button label.
-  const lang = String(language || currentAppLanguage() || 'vi').split('-')[0].toLowerCase();
+  const lang = String(language || currentAppLanguage() || 'vi')
+    .split('-')[0]
+    .toLowerCase();
   const title = node.titleName?.[lang] || node.titleName?.vi || node.titleName?.en || fallback;
-  return node.type === 'ACTION' && !functionCode.startsWith('SYSTEM_ACCESS_CONTROL') ? compactActionTitle(title) : title;
+  return node.type === 'ACTION' && !functionCode.startsWith('SYSTEM_ACCESS_CONTROL')
+    ? compactActionTitle(title)
+    : title;
 }
 
 /**
@@ -106,4 +110,3 @@ export function useFunctionTitle(functionCode: string, fallback: string): string
   const { i18n } = useTranslation();
   return getFunctionTitleByCode(functionCode, fallback, i18n?.language);
 }
-

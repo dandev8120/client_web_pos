@@ -1,0 +1,7 @@
+# Biti's POS CENTER Portal
+
+Cổng quản lý bán hàng POS CENTER dành cho đội ngũ vận hành và admin.
+
+- [Trang chủ](https://poscenter.bitisgroup.vn/)
+- [Đăng nhập](https://poscenter.bitisgroup.vn/login)
+- [Tài liệu hướng dẫn](https://poscenter.bitisgroup.vn/docs)

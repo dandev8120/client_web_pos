@@ -1,4 +1,4 @@
-import { scalarText } from "@/utils/text";
+import { scalarText } from '@/utils/text';
 /**
  * Escape text trước khi nối vào HTML string (document.write / innerHTML / SVG...).
  * Ngăn tag-breakout (<script>, </style>...) từ dữ liệu BE/user nhập.
@@ -14,5 +14,5 @@ const HTML_ESCAPES: Record<string, string> = {
 };
 
 export function escapeHtml(value: unknown): string {
-  return scalarText(value).replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
+  return scalarText(value).replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
 }

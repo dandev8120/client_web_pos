@@ -1,4 +1,4 @@
-import { emailEndpoints } from "@/api/endpoints";
+import { emailEndpoints } from '@/api/endpoints';
 import {
   EmailMapper,
   EmailServerDto,
@@ -10,15 +10,15 @@ import {
   EmailPreviewRequestDto,
   EmailPreviewResultDto,
   EmailTestSendRequestDto,
-} from "@/types/emailContracts";
-import { accessControlService } from "./accessControlService";
+} from '@/types/emailContracts';
+import { accessControlService } from './accessControlService';
 import {
   SYSTEM_EMAIL_VIEW,
   SYSTEM_EMAIL_CREATE,
   SYSTEM_EMAIL_EDIT,
   SYSTEM_EMAIL_DELETE,
   SYSTEM_EMAIL_SEND_TEST,
-} from "@/constants/functionCodes";
+} from '@/constants/functionCodes';
 
 /**
  * Email service — gọi BE 100% (dữ liệu thật), không cache local.
@@ -49,9 +49,7 @@ export class EmailService {
 
   public async saveServer(id: string | null, payload: EmailServerRequestDto): Promise<EmailServerDto> {
     accessControlService.requireAccess(id ? SYSTEM_EMAIL_EDIT : SYSTEM_EMAIL_CREATE);
-    const result = id
-      ? await emailEndpoints.updateServer(id, payload)
-      : await emailEndpoints.createServer(payload);
+    const result = id ? await emailEndpoints.updateServer(id, payload) : await emailEndpoints.createServer(payload);
     return EmailMapper.toServer(unwrap(result, 'Không lưu được cấu hình server email.'));
   }
 
@@ -69,12 +67,9 @@ export class EmailService {
     return EmailMapper.toTemplateList(unwrap(result, 'Không tải được danh sách mẫu email.'));
   }
 
-
   public async saveTemplate(id: string | null, payload: EmailTemplateRequestDto): Promise<EmailTemplateDto> {
     accessControlService.requireAccess(id ? SYSTEM_EMAIL_EDIT : SYSTEM_EMAIL_CREATE);
-    const result = id
-      ? await emailEndpoints.updateTemplate(id, payload)
-      : await emailEndpoints.createTemplate(payload);
+    const result = id ? await emailEndpoints.updateTemplate(id, payload) : await emailEndpoints.createTemplate(payload);
     return EmailMapper.toTemplate(unwrap(result, 'Không lưu được mẫu email.'));
   }
 
@@ -83,7 +78,6 @@ export class EmailService {
     const result = await emailEndpoints.deleteTemplate(id);
     unwrap(result, 'Không xóa được mẫu email.');
   }
-
 
   // ─────────────── Xem trước & gửi thử ───────────────
 
@@ -118,8 +112,12 @@ export class EmailService {
     const page = (result.pagination ?? result.data) as { totalItems?: number; pageIndex?: number; pageSize?: number };
     const total = Number(page?.totalItems);
     if (!Number.isFinite(total) || total < 0) throw new Error('Invalid email history pagination.');
-    return { items: EmailMapper.toMessageList(payload), total,
-      pageIndex: Number(page.pageIndex ?? params?.pageIndex ?? 1), pageSize: Number(page.pageSize ?? params?.pageSize ?? 20) };
+    return {
+      items: EmailMapper.toMessageList(payload),
+      total,
+      pageIndex: Number(page.pageIndex ?? params?.pageIndex ?? 1),
+      pageSize: Number(page.pageSize ?? params?.pageSize ?? 20),
+    };
   }
 
   public async getMessage(id: string): Promise<EmailMessageDetailDto> {
@@ -134,7 +132,10 @@ export class EmailService {
     };
   }
 
-  public async getMessageAttachment(id: string, index: number): Promise<{ fileName: string; mimeType: string; contentBase64: string }> {
+  public async getMessageAttachment(
+    id: string,
+    index: number,
+  ): Promise<{ fileName: string; mimeType: string; contentBase64: string }> {
     accessControlService.requireAccess(SYSTEM_EMAIL_VIEW);
     const result = await emailEndpoints.getMessageAttachment(id, index);
     return unwrap(result, 'Không tải được tệp đính kèm email.');
@@ -172,7 +173,7 @@ function unwrap<T>(result: any, fallbackMessage: string): T {
   }
 
   // BE đã bọc payload trong `data`; nếu không có thì chính envelope là payload.
-  return ((envelope.data ?? envelope)) as T;
+  return (envelope.data ?? envelope) as T;
 }
 
 export const emailService = EmailService.getInstance();

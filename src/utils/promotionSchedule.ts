@@ -23,8 +23,16 @@ export function isPromoExpired(promo: PromotionSchedule | null | undefined, now 
   const recurring = promo.isRecurring === true;
   const recurrence = promo.recurringType || 'yearly';
   if ((!recurring || recurrence === 'daily') && excludesValue(promo.selectedYears, now.getFullYear())) return true;
-  if ((!recurring || ['yearly', 'daily'].includes(recurrence)) && excludesValue(promo.selectedQuarters, `Q${Math.floor(now.getMonth() / 3) + 1}`)) return true;
-  if ((!recurring || ['yearly', 'quarterly', 'daily'].includes(recurrence)) && excludesValue(promo.selectedMonths, now.getMonth() + 1)) return true;
+  if (
+    (!recurring || ['yearly', 'daily'].includes(recurrence)) &&
+    excludesValue(promo.selectedQuarters, `Q${Math.floor(now.getMonth() / 3) + 1}`)
+  )
+    return true;
+  if (
+    (!recurring || ['yearly', 'quarterly', 'daily'].includes(recurrence)) &&
+    excludesValue(promo.selectedMonths, now.getMonth() + 1)
+  )
+    return true;
   if (!matchesDay(promo, now)) return true;
   return outsideHours(promo, hour);
 }
@@ -42,6 +50,8 @@ function matchesDay(promo: PromotionSchedule, now: Date): boolean {
   const hasWeekdays = Boolean(promo.selectedWeekdays?.length);
   if (!hasDays && !hasWeekdays) return true;
   const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][now.getDay()];
-  return Boolean((hasDays && promo.selectedDays?.includes(now.getDate()))
-    || (hasWeekdays && promo.selectedWeekdays?.includes(weekday)));
+  return Boolean(
+    (hasDays && promo.selectedDays?.includes(now.getDate())) ||
+    (hasWeekdays && promo.selectedWeekdays?.includes(weekday)),
+  );
 }

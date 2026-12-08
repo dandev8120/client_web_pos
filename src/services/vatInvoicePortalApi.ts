@@ -1,4 +1,4 @@
-import { trimTrailingSlashes } from "@/utils/text";
+import { trimTrailingSlashes } from '@/utils/text';
 /**
  * vatInvoicePortalApi.ts — HTTP client RIÊNG cho trang VAT public.
  *
@@ -31,11 +31,7 @@ function envVar(key: string): string {
 }
 
 function posBase(): string {
-  const raw =
-    envVar('VITE_POS_CENTER_API_URL') ||
-    envVar('VITE_API_POS_HOST') ||
-    envVar('VITE_API_BASE_URL') ||
-    '';
+  const raw = envVar('VITE_POS_CENTER_API_URL') || envVar('VITE_API_POS_HOST') || envVar('VITE_API_BASE_URL') || '';
   return trimTrailingSlashes(String(raw || ''));
 }
 
@@ -146,8 +142,13 @@ async function postPublic(path: string, body: unknown): Promise<VatInvoicePortal
 export const vatInvoicePortalApi = {
   requestRegistrationLink: (params: { site: string; receipt: string; amount: string }) =>
     getPublic('/api/vat-registration/registration-links', params),
-  verifyRegistrationLink: (params: { site: string; receipt: string; amount: string; o: string; sig: string; v?: string }) =>
-    getPublic('/api/vat-registration/registration-links/verify', params),
-  submitRegistration: (payload: Record<string, any>) =>
-    postPublic('/api/vat-registration/submissions', payload),
+  verifyRegistrationLink: (params: {
+    site: string;
+    receipt: string;
+    amount: string;
+    o: string;
+    sig: string;
+    v?: string;
+  }) => getPublic('/api/vat-registration/registration-links/verify', params),
+  submitRegistration: (payload: Record<string, any>) => postPublic('/api/vat-registration/submissions', payload),
 };

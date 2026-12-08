@@ -31,7 +31,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <Result
             status="error"
             title="Đã xảy ra lỗi khi tải giao diện"
-            subTitle={this.state.error?.message || "Vui lòng bấm thử lại để làm mới dữ liệu."}
+            subTitle={this.state.error?.message || 'Vui lòng bấm thử lại để làm mới dữ liệu.'}
             extra={[
               <Button
                 type="primary"
@@ -42,10 +42,7 @@ export class ErrorBoundary extends Component<Props, State> {
               >
                 Thử lại
               </Button>,
-              <Button
-                key="reload"
-                onClick={() => window.location.reload()}
-              >
+              <Button key="reload" onClick={() => window.location.reload()}>
                 Tải lại trang
               </Button>,
             ]}

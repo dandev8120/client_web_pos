@@ -1,14 +1,21 @@
-@import "tailwindcss" source("./");
-@import "antd/dist/reset.css";
-@source "../index.html";
-@source "../vat.html";
+@import 'tailwindcss' source('./');
+@import 'antd/dist/reset.css';
+@source "../index.html"; /* NOSONAR - Tailwind CSS v4 at-rule, analyzer khong nhan dien */
+@source "../vat.html"; /* NOSONAR - Tailwind CSS v4 at-rule, analyzer khong nhan dien */
 
-@custom-variant dark (&:where(.dark-theme, .dark-theme *));
+@custom-variant dark (&:where(.dark-theme, .dark-theme *)); /* NOSONAR - Tailwind CSS v4 at-rule */
 
 @layer base {
   body {
     @apply bg-gray-50;
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family:
+      Inter,
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      sans-serif;
   }
 }
 
@@ -27,52 +34,78 @@
 }
 
 :root .dark-theme,
-:root .dark-theme .bg-gray-50 { background-color: var(--dark-canvas); }
-:root .dark-theme .bg-white { background-color: var(--dark-surface); }
+:root .dark-theme .bg-gray-50 {
+  background-color: var(--dark-canvas);
+}
+:root .dark-theme .bg-white {
+  background-color: var(--dark-surface);
+}
 :root .dark-theme .bg-slate-100,
 :root .dark-theme .bg-gray-100,
-:root .dark-theme [class*="bg-slate-50"],
-:root .dark-theme [class~="bg-[#f8fafc]"] { background-color: var(--dark-raised); }
-:root .dark-theme [class*="bg-blue-50"] { background-color: #142d4c; }
+:root .dark-theme [class*='bg-slate-50'],
+:root .dark-theme [class~='bg-[#f8fafc]'] {
+  background-color: var(--dark-raised);
+}
+:root .dark-theme [class*='bg-blue-50'] {
+  background-color: #142d4c;
+}
 :root .dark-theme .text-slate-900,
 :root .dark-theme .text-slate-800,
 :root .dark-theme .text-slate-700,
-:root .dark-theme .text-gray-900 { color: var(--dark-text); }
+:root .dark-theme .text-gray-900 {
+  color: var(--dark-text);
+}
 :root .dark-theme .text-slate-600,
 :root .dark-theme .text-slate-500,
-:root .dark-theme .text-gray-600 { color: var(--dark-muted); }
+:root .dark-theme .text-gray-600 {
+  color: var(--dark-muted);
+}
 :root .dark-theme .border-slate-100,
 :root .dark-theme .border-slate-200,
-:root .dark-theme .border-gray-200 { border-color: var(--dark-border); }
+:root .dark-theme .border-gray-200 {
+  border-color: var(--dark-border);
+}
 
 /* Keep panels, controls, and table headers on one rich slate palette. */
-:root .dark-theme .ant-layout { background: var(--dark-canvas); }
-:root .dark-theme .ant-layout-sider { background: #0b1930; }
+:root .dark-theme .ant-layout {
+  background: var(--dark-canvas);
+}
+:root .dark-theme .ant-layout-sider {
+  background: #0b1930;
+}
 :root .dark-theme .ant-layout-header {
-  /* Header and Drawer use inline token backgrounds; preserve the existing dark palette. */
-  background: #111d31 !important;
   border-bottom: 1px solid var(--dark-border);
 }
 :root .dark-theme .ant-layout-content,
 :root .dark-theme .ant-card,
 :root .dark-theme .ant-modal-content,
-:root .dark-theme .ant-popover-inner { background: var(--dark-surface); }
-:root .dark-theme .ant-drawer-content { background: var(--dark-surface) !important; }
+:root .dark-theme .ant-popover-inner {
+  background: var(--dark-surface);
+}
 :root .dark-theme .ant-menu,
 :root .dark-theme .ant-menu-sub,
 :root .dark-theme .ant-menu-submenu-popup,
 :root .dark-theme .ant-dropdown-menu,
 :root .dark-theme .ant-select-dropdown,
-:root .dark-theme .ant-picker-dropdown .ant-picker-panel-container { background: var(--dark-raised); }
+:root .dark-theme .ant-picker-dropdown .ant-picker-panel-container {
+  background: var(--dark-raised);
+}
 :root .dark-theme .ant-menu-item:hover,
 :root .dark-theme .ant-menu-submenu-title:hover,
 :root .dark-theme .ant-dropdown-menu-item:hover,
-:root .dark-theme .ant-select-item-option-active { background: var(--dark-raised-hover); }
-:root .dark-theme .ant-menu-item-selected { background: #173b66; color: #8fc2ff; }
+:root .dark-theme .ant-select-item-option-active {
+  background: var(--dark-raised-hover);
+}
+:root .dark-theme .ant-menu-item-selected {
+  background: #173b66;
+  color: #8fc2ff;
+}
 :root .dark-theme .ant-typography,
 :root .dark-theme .ant-form-item-label > label,
 :root .dark-theme .ant-breadcrumb,
-:root .dark-theme .ant-menu-title-content { color: var(--dark-text); }
+:root .dark-theme .ant-menu-title-content {
+  color: var(--dark-text);
+}
 :root .dark-theme .ant-input,
 :root .dark-theme .ant-input-affix-wrapper,
 :root .dark-theme .ant-input-number,
@@ -84,14 +117,31 @@
 }
 :root .dark-theme .ant-input::placeholder,
 :root .dark-theme .ant-select-selection-placeholder,
-:root .dark-theme .ant-picker-input > input::placeholder { color: #91a7c3; }
+:root .dark-theme .ant-picker-input > input::placeholder {
+  color: #91a7c3;
+}
 :root .dark-theme .ant-btn-default,
-:root .dark-theme .ant-btn-text { color: #dceaff; }
-:root .dark-theme .ant-btn-default { background: #16243a; border-color: #3a5272; }
-:root .dark-theme .ant-btn-default:hover { background: #203550; border-color: #65a9ff; color: #fff; }
-:root .dark-theme .ant-tabs-tab { color: var(--dark-muted); }
-:root .dark-theme .ant-tabs-tab-active .ant-tabs-tab-btn { color: #73b2ff; }
-:root .dark-theme .ant-divider { border-color: var(--dark-border); }
+:root .dark-theme .ant-btn-text {
+  color: #dceaff;
+}
+:root .dark-theme .ant-btn-default {
+  background: #16243a;
+  border-color: #3a5272;
+}
+:root .dark-theme .ant-btn-default:hover {
+  background: #203550;
+  border-color: #65a9ff;
+  color: #fff;
+}
+:root .dark-theme .ant-tabs-tab {
+  color: var(--dark-muted);
+}
+:root .dark-theme .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #73b2ff;
+}
+:root .dark-theme .ant-divider {
+  border-color: var(--dark-border);
+}
 
 :root .dark-theme .smart-table .ant-table.ant-table-bordered .ant-table-container .ant-table-thead > tr > th,
 :root .dark-theme .smart-table .ant-table-thead .ant-table-cell-fix-left,
@@ -108,11 +158,19 @@
   background: var(--dark-surface);
   border-color: var(--dark-border);
 }
-:root .dark-theme .smart-table-expanded-value { color: #dce6f3; }
-:root .dark-theme .smart-table-expanded-label { color: #9eacc0; }
-:root .dark-theme .ant-table-tbody > tr > td { color: #dce6f3; }
+:root .dark-theme .smart-table-expanded-value {
+  color: #dce6f3;
+}
+:root .dark-theme .smart-table-expanded-label {
+  color: #9eacc0;
+}
+:root .dark-theme .ant-table-tbody > tr > td {
+  color: #dce6f3;
+}
 :root .dark-theme .ant-table-tbody > tr.ant-table-row:hover > td,
-:root .dark-theme .ant-table-tbody > tr > td.ant-table-cell-row-hover { background: #203550; }
+:root .dark-theme .ant-table-tbody > tr > td.ant-table-cell-row-hover {
+  background: #203550;
+}
 
 /* Custom scrollbar for some containers */
 .custom-scrollbar::-webkit-scrollbar {
@@ -142,7 +200,10 @@
 
 /* Shadow for cards */
 :root .shadow-sm {
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px 0 rgba(0, 0, 0, 0.02);
+  box-shadow:
+    0 1px 2px 0 rgba(0, 0, 0, 0.03),
+    0 1px 6px -1px rgba(0, 0, 0, 0.02),
+    0 2px 4px 0 rgba(0, 0, 0, 0.02);
 }
 
 /* Fix mobile layout breaking for ant-pagination ul and ant-tabs-nav-list ul */
@@ -253,12 +314,11 @@
   margin-block: 0;
   margin-inline: var(--tree-indent) 0;
   width: calc(100% - var(--tree-indent));
-  /* Ant Menu sets per-level indentation inline. */
-  padding-inline-start: 16px !important;
 }
 
-/* Giữ ellipsis cho chữ sau khi bỏ overflow của item */
+/* Ant 6 inline submenu titles ignore semantic itemTitle styles and set padding inline. */
 :root .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu > .ant-menu-submenu-title {
+  padding-inline-start: 16px !important;
   margin-inline-start: 0;
   width: 100%;
 }
@@ -286,7 +346,11 @@
 
 /* Item cuối: góc cong ╰─ (giữ nguyên như bản bạn thích) */
 .pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-item:last-child::before,
-.pos-sidebar-menu.ant-menu-inline .ant-menu-submenu > .ant-menu > .ant-menu-submenu:last-child > .ant-menu-submenu-title::before {
+.pos-sidebar-menu.ant-menu-inline
+  .ant-menu-submenu
+  > .ant-menu
+  > .ant-menu-submenu:last-child
+  > .ant-menu-submenu-title::before {
   top: 0;
   height: 50%;
 }
@@ -317,11 +381,8 @@
 
   /* rc-trigger aligns the popup inline; keep it inside the mobile viewport. */
   :root .ant-picker-dropdown {
-    position: fixed !important;
-    top: max(8px, env(safe-area-inset-top)) !important;
     bottom: auto;
     max-width: calc(100vw - 16px);
-    left: 8px !important;
   }
 
   :root .ant-picker-dropdown .ant-picker-panel-container {
@@ -421,7 +482,6 @@
   border-radius: 8px;
 }
 
-
 /* Floating Label styling */
 :root .floating-label-wrap {
   position: relative;
@@ -436,14 +496,22 @@
   z-index: 10;
   padding: 0;
   pointer-events: none;
-  transition: top 0.2s ease-out, transform 0.2s ease-out, color 0.2s ease-out, background-color 0.2s ease-out;
+  transition:
+    top 0.2s ease-out,
+    transform 0.2s ease-out,
+    color 0.2s ease-out,
+    background-color 0.2s ease-out;
 }
 
 .floating-label-wrap .ant-form-item-label label {
   height: 20px;
   display: flex;
   align-items: center;
-  transition: top 0.2s ease-out, transform 0.2s ease-out, color 0.2s ease-out, background-color 0.2s ease-out;
+  transition:
+    top 0.2s ease-out,
+    transform 0.2s ease-out,
+    color 0.2s ease-out,
+    background-color 0.2s ease-out;
   transform-origin: left top;
 }
 
@@ -465,49 +533,60 @@
    antd 6: tags/multiple render .ant-select-selection-item,
    select đơn render .ant-select-content-has-value. */
 .floating-label-wrap:has(
-.ant-input:focus,
-.ant-input-number-input:focus,
-.ant-select-focused,
-.ant-picker-focused,
-.ant-input:not(:placeholder-shown),
-.ant-input-number-input:not(:placeholder-shown),
-.ant-select-selection-item,
-.ant-select-content-has-value,
-.ant-picker-input > input:not(:placeholder-shown),
-.ant-picker-input > input:not([value=""])
-) .ant-form-item-label {
+    .ant-input:focus,
+    .ant-input-number-input:focus,
+    .ant-select-focused,
+    .ant-picker-focused,
+    .ant-input:not(:placeholder-shown),
+    .ant-input-number-input:not(:placeholder-shown),
+    .ant-select-selection-item,
+    .ant-select-content-has-value,
+    .ant-picker-input > input:not(:placeholder-shown),
+    .ant-picker-input > input:not([value=''])
+  )
+  .ant-form-item-label {
   top: -10px;
   left: 10px;
 }
 
-:root .floating-label-wrap:has(
-.ant-input:focus,
-.ant-input-number-input:focus,
-.ant-select-focused,
-.ant-picker-focused,
-.ant-input:not(:placeholder-shown),
-.ant-input-number-input:not(:placeholder-shown),
-.ant-select-selection-item,
-.ant-select-content-has-value,
-.ant-picker-input > input:not(:placeholder-shown),
-.ant-picker-input > input:not([value=""])
-) .ant-form-item-label label > span {
+:root
+  .floating-label-wrap:has(
+    .ant-input:focus,
+    .ant-input-number-input:focus,
+    .ant-select-focused,
+    .ant-picker-focused,
+    .ant-input:not(:placeholder-shown),
+    .ant-input-number-input:not(:placeholder-shown),
+    .ant-select-selection-item,
+    .ant-select-content-has-value,
+    .ant-picker-input > input:not(:placeholder-shown),
+    .ant-picker-input > input:not([value=''])
+  )
+  .ant-form-item-label
+  label
+  > span {
   font-size: 11px;
 }
 
 /* Base state when resting (larger) */
-:root .floating-label-wrap:not(:has(
-.ant-input:focus,
-.ant-input-number-input:focus,
-.ant-select-focused,
-.ant-picker-focused,
-.ant-input:not(:placeholder-shown),
-.ant-input-number-input:not(:placeholder-shown),
-.ant-select-selection-item,
-.ant-select-content-has-value,
-.ant-picker-input > input:not(:placeholder-shown),
-.ant-picker-input > input:not([value=""])
-)) .ant-form-item-label label > span {
+:root
+  .floating-label-wrap:not(
+    :has(
+      .ant-input:focus,
+      .ant-input-number-input:focus,
+      .ant-select-focused,
+      .ant-picker-focused,
+      .ant-input:not(:placeholder-shown),
+      .ant-input-number-input:not(:placeholder-shown),
+      .ant-select-selection-item,
+      .ant-select-content-has-value,
+      .ant-picker-input > input:not(:placeholder-shown),
+      .ant-picker-input > input:not([value=''])
+    )
+  )
+  .ant-form-item-label
+  label
+  > span {
   font-size: 13px;
   color: #94a3b8; /* slate-400 */
   /* Remove background when resting inside */
@@ -531,13 +610,28 @@
 
 /* Preserve existing clickable-control appearance after using native buttons. */
 @layer components {
-.native-action, .native-action-inline { appearance: none; background: transparent; border: 0; padding: 0; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
-.native-action { display: block; width: 100%; }
-.native-action-inline { display: inline; }
+  .native-action,
+  .native-action-inline {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    cursor: pointer;
+  }
+  .native-action {
+    display: block;
+    width: 100%;
+  }
+  .native-action-inline {
+    display: inline;
+  }
 }
 
 @media (hover: none) and (pointer: coarse) {
-  :root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  :root input:not([type='checkbox']):not([type='radio']):not([type='range']),
   :root textarea,
   :root select,
   :root .ant-select .ant-select-input,
@@ -546,20 +640,13 @@
   }
 }
 
-@media (max-width: 991px) {
-  :root .mobile-utility-popover,
-  :root .mobile-inbox-popover {
-    /* rc-trigger supplies an inline left offset, including inside the mobile drawer. */
-    left: auto !important;
-    right: 8px !important;
-    max-width: calc(100vw - 16px);
-  }
-}
 
 .mobile-sidebar-utilities > .ant-space-item,
-.mobile-sidebar-utilities .ant-badge { width: 100%; }
+.mobile-sidebar-utilities .ant-badge {
+  width: 100%;
+}
 @media (max-width: 991px), (pointer: coarse) {
-  :root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  :root input:not([type='checkbox']):not([type='radio']):not([type='range']),
   :root textarea,
   :root select {
     font-size: max(16px, 1em);
@@ -587,4 +674,19 @@
     flex: 1;
     min-width: 96px;
   }
+}
+
+@keyframes badge-blink {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.55);
+  }
+  50% {
+    opacity: 0.55;
+    box-shadow: 0 0 0 4px rgba(255, 77, 79, 0);
+  }
+}
+
+.badge-count-blink .ant-badge-count {
+  animation: badge-blink 1.4s ease-in-out infinite;
 }

@@ -22,13 +22,24 @@ export function requirePrinterAuthorization(authority: string) {
       }
       if (!response.ok) throw new Error('Identity Server rejected the verification request.');
       const profile: unknown = await response.json();
-      if (!profile || typeof profile !== 'object' || !('sub' in profile) || typeof profile.sub !== 'string' || !profile.sub.trim()) {
+      if (
+        !profile ||
+        typeof profile !== 'object' ||
+        !('sub' in profile) ||
+        typeof profile.sub !== 'string' ||
+        !profile.sub.trim()
+      ) {
         throw new Error('Identity Server returned no subject.');
       }
       next();
     } catch (error) {
-      console.warn('requirePrinterAuthorization: Không xác minh được token máy in qua Identity Server.', error instanceof Error ? error.name : 'UnknownError');
-      res.status(503).json({ success: false, code: 503, message: 'Authentication service is unavailable. Please try again.' });
+      console.warn(
+        'requirePrinterAuthorization: Không xác minh được token máy in qua Identity Server.',
+        error instanceof Error ? error.name : 'UnknownError',
+      );
+      res
+        .status(503)
+        .json({ success: false, code: 503, message: 'Authentication service is unavailable. Please try again.' });
     }
   };
 }

@@ -1,249 +1,155 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Switch, Button, Drawer, Tag, Space, App } from 'antd';
-import {
-  PlusOutlined,
-  DeleteOutlined,
-  ApartmentOutlined,
-  ReloadOutlined,
-  ClockCircleOutlined,
-  MailOutlined,
-} from '@ant-design/icons';
-import dayjs from 'dayjs';
+import { useMemo, useState, type Key } from 'react';
+import { App, Button, Card, Col, Drawer, Dropdown, Flex, Form, Grid, Input, Row, Select, Space, Switch, Tag, Tooltip } from 'antd';
+import { ApartmentOutlined, ClockCircleOutlined, DeleteOutlined, MoreOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
+import PageContainer from '@/components/common/PageContainer';
+import { CollapsibleSection } from '@/components/common/CollapsibleSection';
+import { SmartTable, type SmartTableColumn } from '@/components/tables/SmartTable';
+import { useFunctionAccessSet } from '@/features/access-control/components/FunctionGate';
+import { REPORTS_SCHEDULES_VIEW } from '@/constants/functionCodes';
+import { errorPath } from '@/utils/errorRoutes';
+import { message } from '@/components/feedback/toastMessage';
+import { formatScheduleDate, VIETNAM_TIME_ZONE, vietnamDate } from '@/utils/reportScheduleTime';
+import { reportScheduleService, type ReportSchedule, type ReportScheduleKind, type ReportScheduleFrequency, type ReportWorkflowNode, type ReportWorkflowEdge } from '@/services/reportScheduleService';
+import { ReportWorkflowCanvas, buildDefaultWorkflow } from '../components/ReportWorkflowCanvas';
 
-import PageContainer from "@/components/common/PageContainer";
-import { SmartTable } from "@/components/tables/SmartTable";
-import { errorPath } from "@/utils/errorRoutes";
-import { useFunctionAccessSet } from "@/features/access-control/components/FunctionGate";
-import { REPORTS_SCHEDULES_VIEW } from "@/constants/functionCodes";
-import { message } from "@/components/feedback/toastMessage";
-import { reportScheduleService, ReportSchedule, ReportScheduleKind } from "@/services/reportScheduleService";
-import { ReportWorkflowCanvas, buildDefaultWorkflow } from "../components/ReportWorkflowCanvas";
-import type { ReportWorkflowNode, ReportWorkflowEdge } from "@/services/reportScheduleService";
+interface SearchValues { keyword?: string; kind?: ReportScheduleKind; active?: boolean; frequency?: ReportScheduleFrequency }
 
-export const ReportSchedulesPage: React.FC = () => {
+export const ReportSchedulesPage = () => {
   const { t } = useTranslation();
   const { modal } = App.useApp();
-
+  const screens = Grid.useBreakpoint();
   const access = useFunctionAccessSet([REPORTS_SCHEDULES_VIEW]);
-
-  const [schedules, setSchedules] = useState<ReportSchedule[]>(() => reportScheduleService.getSchedules());
+  const [form] = Form.useForm<SearchValues>();
+  const [schedules, setSchedules] = useState(() => reportScheduleService.getSchedules());
   const [workflowKey, setWorkflowKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    setSchedules(reportScheduleService.getSchedules());
-  }, []);
-
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState<SearchValues>({});
+  const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
+  const applySearch = (values: SearchValues) => { setSearch(values); setSelectedRowKeys([]); };
   const refresh = () => setSchedules(reportScheduleService.getSchedules());
-
-  const scheduleLabel = (s: ReportSchedule): string => {
-    const time = s.time || '07:00:00';
-    const values = { n: s.interval || 1, date: s.startDate, time, day: s.monthDay || 1, month: s.month || 1, weekday: weekdayLabel(s.weekday) };
-    if (s.frequency === 'once') return t('rps_schedule_once_summary', values);
-    if (s.frequency === 'secondly') return t('rps_schedule_seconds', values);
-    if (s.frequency === 'minutely') return t('rps_schedule_minutes', values);
-    if (s.frequency === 'hourly') return t('rps_schedule_hours', values);
-    if (s.frequency === 'weekdays') return t('rps_schedule_weekdays', values);
-    if (s.frequency === 'weekly') return t('rps_schedule_weeks', values);
-    if (s.frequency === 'monthly') return t('rps_schedule_months', values);
-    if (s.frequency === 'yearly') return t('rps_schedule_years', values);
-    return t('rps_schedule_days', values);
+  const filtered = useMemo(() => schedules.filter((item) => {
+    const keyword = search.keyword?.trim().toLocaleLowerCase() || '';
+    return (!keyword || [item.name, item.description, ...item.recipients].join(' ').toLocaleLowerCase().includes(keyword)) &&
+      (!search.kind || item.reportKind === search.kind) &&
+      (!search.frequency || item.frequency === search.frequency) &&
+      (search.active == null || item.active === search.active);
+  }), [schedules, search]);
+  const workflowSchedule = schedules.find((item) => item.key === workflowKey);
+  const kinds = ['receipt', 'invoice', 'payment', 'voucher'] as const;
+  const frequencyLabels: Record<ReportScheduleFrequency, string> = {
+    once: 'once', secondly: 'seconds', minutely: 'minutes', hourly: 'hours', daily: 'days',
+    weekdays: 'weekdays', weekly: 'weeks', monthly: 'months', quarterly: 'quarters', yearly: 'years',
   };
-
-  const weekdayLabel = (wd?: number | null): string => {
-    const map: Record<number, string> = {
-      0: t('rps_wd_0'), 1: t('rps_wd_1'), 2: t('rps_wd_2'), 3: t('rps_wd_3'),
-      4: t('rps_wd_4'), 5: t('rps_wd_5'), 6: t('rps_wd_6'),
-    };
-    return map[wd ?? 1] || '';
+  const kindLabel = (kind: ReportScheduleKind) => t('rpt_tab_' + kind);
+  const scheduleLabel = (item: ReportSchedule) => {
+    const values = { n: item.interval || 1, date: item.startDate, time: item.time,
+      day: item.monthDay || 1, month: item.month || 1, weekday: t('rps_wd_' + (item.weekday ?? 1)) };
+    const keys = { once: 'once_summary', secondly: 'seconds', minutely: 'minutes', hourly: 'hours',
+      daily: 'days', weekdays: 'weekdays', weekly: 'weeks', monthly: 'months', quarterly: 'quarters', yearly: 'years' };
+    const label = t('rps_schedule_' + keys[item.frequency], values);
+    return item.frequency === 'weekdays'
+      ? label + ' · ' + (item.weekdays ?? [1, 2, 3, 4, 5]).map((day) => t('rps_wd_' + day)).join(', ')
+      : label;
   };
-
-  const kindLabel = (kind: ReportScheduleKind): string => {
-    if (kind === 'invoice') return t('rpt_tab_invoice');
-    if (kind === 'payment') return t('rpt_tab_payment');
-    if (kind === 'voucher') return t('rpt_tab_voucher');
-    return t('rpt_tab_receipt');
-  };
-
   const openCreate = () => {
     const created = reportScheduleService.createSchedule({
-      name: t('rps_new_report'), description: '', reportKind: 'receipt', filters: { maSites: [], receiptReportType: 1 },
-      recipients: [], frequency: 'daily', interval: 1, startDate: new Date().toISOString().slice(0, 10), time: '07:00:00', active: false,
-      timeZone: 'UTC', reportPeriod: 'yesterday',
+      name: t('rps_new_report'), reportKind: 'receipt', filters: { maSites: [], receiptReportType: 1 },
+      recipients: [], frequency: 'daily', interval: 1, startDate: vietnamDate(), time: '07:00:00',
+      active: false, timeZone: VIETNAM_TIME_ZONE, reportPeriod: 'yesterday',
     });
     reportScheduleService.updateSchedule(created.key, { workflow: buildDefaultWorkflow(created) });
     refresh();
     setWorkflowKey(created.key);
   };
-
-  const handleDelete = (record: ReportSchedule) => {
-    modal.confirm({
-      title: t('rps_delete_title'),
-      content: t('rps_delete_content', { name: record.name }),
-      okText: t('delete'),
-      okButtonProps: { danger: true },
-      cancelText: t('cancel'),
-      onOk: () => {
-        reportScheduleService.deleteSchedule(record.key);
-        message.success(t('rps_deleted'));
-        refresh();
-      },
-    });
-  };
-
+  const handleDelete = (records: ReportSchedule[]) => modal.confirm({
+    title: t('rps_delete_title'), content: t('rps_delete_content', { name: records.map((record) => record.name).join(', ') }),
+    okText: t('delete'), cancelText: t('cancel'), okButtonProps: { danger: true },
+    onOk: () => {
+      const deletedKeys = new Set(records.map((record) => record.key));
+      reportScheduleService.saveSchedules(reportScheduleService.getSchedules().filter((item) => !deletedKeys.has(item.key)));
+      setSelectedRowKeys((keys) => keys.filter((key) => !deletedKeys.has(String(key))));
+      refresh();
+      message.success(t('rps_deleted'));
+    },
+  });
   const handleToggle = (record: ReportSchedule) => {
-    if (!record.active && (!record.name.trim() || record.recipients.length === 0)) {
-      message.warning('Cần có tên lịch và ít nhất một email người nhận trước khi bật lịch.');
+    if (!record.active && (!record.name.trim() || !record.recipients.length)) {
+      message.warning(t('rps_enable_requires_details'));
       return;
     }
     reportScheduleService.toggleSchedule(record.key);
     refresh();
   };
-
-  const handleSaveWorkflow = (key: string, nodes: ReportWorkflowNode[], edges: ReportWorkflowEdge[]) => {
-    reportScheduleService.updateSchedule(key, { workflow: { nodes, edges } });
+  const handleSave = (nodes: ReportWorkflowNode[], edges: ReportWorkflowEdge[]) => {
+    if (!workflowKey) return;
+    reportScheduleService.updateSchedule(workflowKey, { workflow: { nodes, edges } });
+    refresh();
     message.success(t('rps_workflow_saved'));
-    refresh();
   };
-
-  const handlePatchSchedule = (key: string, patch: Partial<ReportSchedule>) => {
-    reportScheduleService.updateSchedule(key, patch);
-    refresh();
-  };
-
-  const handleResetSeed = () => {
-    reportScheduleService.resetToSeed();
-    message.success(t('rps_reset_done'));
-    refresh();
-  };
-
-  const workflowSchedule = useMemo(
-    () => schedules.find((s) => s.key === workflowKey) || null,
-    [schedules, workflowKey],
-  );
-
-  if (!access[REPORTS_SCHEDULES_VIEW]) {
-    return <Navigate to={errorPath(403)} replace />;
-  }
-
-  const columns = [
-    { title: t('rps_col_name'), dataIndex: 'name', key: 'name', width: 220 },
-    {
-      title: t('rps_col_kind'), dataIndex: 'reportKind', key: 'reportKind', width: 130,
-      render: (kind: ReportScheduleKind) => <Tag color="blue">{kindLabel(kind)}</Tag>,
-    },
-    {
-      title: t('rps_col_schedule'), key: 'schedule', width: 200,
-      render: (_: any, record: ReportSchedule) => (
-        <div className="leading-snug">
-          <div className="text-xs font-semibold text-slate-800 flex items-center gap-1">
-            <ClockCircleOutlined className="text-slate-400" />{scheduleLabel(record)}
-          </div>
-          {record.description && <div className="mt-1 text-[11px] text-slate-500">{record.description}</div>}
-        </div>
-      ),
-    },
-    {
-      title: t('rps_col_recipients'), key: 'recipients', width: 170,
-      render: (_: any, record: ReportSchedule) => (
-        <span className="text-xs text-slate-600 flex items-center gap-1">
-          <MailOutlined className="text-slate-400" />{t('rps_recipients_count', { n: record.recipients.length })}
-        </span>
-      ),
-    },
-    {
-      title: t('rps_col_active'), dataIndex: 'active', key: 'active', width: 90,
-      render: (active: boolean, record: ReportSchedule) => (
-        <Switch size="small" checked={Boolean(active)} onChange={() => handleToggle(record)} />
-      ),
-    },
-    {
-      title: t('rps_col_lastrun'), key: 'lastrun', width: 170,
-      render: (_: any, record: ReportSchedule) => (
-        <div className="leading-snug text-xs">
-          <div className="text-slate-600">
-            {record.lastRunAt ? dayjs(record.lastRunAt).format('DD/MM/YYYY HH:mm') : t('rps_last_never')}
-          </div>
-          {record.lastStatus && (
-            <Tag color={record.lastStatus === 'SUCCESS' ? 'success' : 'error'} className="mt-0.5">
-              {record.lastStatus === 'SUCCESS' ? t('rps_status_success') : t('rps_status_failed')}
-            </Tag>
-          )}
-        </div>
-      ),
-    },
-    {
-      title: t('actions'), key: 'actions', width: 210, fixed: 'right' as const,
-      render: (_: any, record: ReportSchedule) => (
-        <Space size={4} wrap>
-          <Button size="small" icon={<ApartmentOutlined />} onClick={() => setWorkflowKey(record.key)}>
-          {t('rps_configure_workflow')}
-          </Button>
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => handleDelete(record)} />
-        </Space>
-      ),
-    },
+  const columns: SmartTableColumn<ReportSchedule>[] = [
+    { title: t('rps_col_name'), dataIndex: 'name', key: 'name', width: screens.md ? 240 : 130, searchable: true },
+    { title: t('rps_col_kind'), dataIndex: 'reportKind', key: 'reportKind', responsive: ['md'], width: 150,
+      render: (kind: ReportScheduleKind) => <Tag color="blue">{kindLabel(kind)}</Tag> },
+    { title: t('rps_col_schedule'), key: 'schedule', responsive: ['md'], width: 320,
+      render: (_, item) => <Space orientation="vertical" size={2}>
+        <span><ClockCircleOutlined /> {scheduleLabel(item)}</span>
+        <Tag>{item.timeZone === 'UTC' ? 'UTC' : 'UTC+7'}</Tag>
+      </Space> },
+    { title: t('rps_col_recipients'), key: 'recipients', responsive: ['md'], width: 170,
+      render: (_, item) => <Tooltip title={item.recipients.join(', ')}>{t('rps_recipients_count', { n: item.recipients.length })}</Tooltip> },
+    { title: t('rps_col_lastrun'), key: 'lastRunAt', responsive: ['md'], width: 200,
+      render: (_, item) => item.lastRunAt ? formatScheduleDate(new Date(item.lastRunAt)) : t('rps_last_never') },
+    { title: t('actions'), key: 'actions', fixed: 'right', width: screens.md ? 210 : 80,
+      render: (_, item) => <Space size="small">
+        <Tooltip title={t(item.active ? 'rps_disable' : 'rps_enable')}>
+          <Switch size="small" checked={item.active} onChange={() => handleToggle(item)} />
+        </Tooltip>
+        {screens.md ? <>
+          <Button size="small" icon={<ApartmentOutlined />} onClick={() => setWorkflowKey(item.key)}>Workflow</Button>
+          <Button size="small" danger icon={<DeleteOutlined />} aria-label={t('delete')} onClick={() => handleDelete([item])} />
+        </> : <Dropdown trigger={['click']} menu={{
+          items: [{ key: 'workflow', label: 'Workflow', icon: <ApartmentOutlined /> },
+            { key: 'delete', label: t('delete'), icon: <DeleteOutlined />, danger: true }],
+          onClick: ({ key }) => key === 'workflow' ? setWorkflowKey(item.key) : handleDelete([item]),
+        }}><Button size="small" icon={<MoreOutlined />} aria-label={t('actions')} /></Dropdown>}
+      </Space> },
   ];
-
-  return (
-    <PageContainer noCard={true}>
-      <div className="space-y-4 sm:space-y-6">
-        <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-3.5 sm:p-5">
-          <div className="flex flex-wrap justify-between items-center gap-2 pb-2 border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm">
-                <ClockCircleOutlined />
-              </div>
-              <span className="font-bold text-slate-800 text-xs sm:text-sm">{t('rps_list_title')}</span>
-              {schedules.length > 0 && (
-                <span className="text-xs text-blue-600 font-semibold bg-blue-50 border border-blue-100 px-2.5 py-0.5 rounded-full">
-                  {t('rpt_total_rows', { n: schedules.length })}
-                </span>
-              )}
-            </div>
-            <Space size={8} wrap>
-              <Button icon={<ReloadOutlined />} onClick={handleResetSeed}>
-                {t('rps_reset_seed')}
-              </Button>
-              <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} className="bg-blue-600">
-                {t('rps_add')}
-              </Button>
-            </Space>
-          </div>
-          <div className="pt-3">
-            <SmartTable
-              columns={columns as any}
-              dataSource={schedules}
-              rowKey="key"
-              scroll={{ x: 'max-content' }}
-              pagination={{ showSizeChanger: true }}
-              size="small"
-            />
-          </div>
-        </div>
-      </div>
-
-      <Drawer
-        title={workflowSchedule ? `${t('rps_workflow_title')}: ${workflowSchedule.name}` : t('rps_workflow_title')}
-        open={workflowSchedule !== null}
-        onClose={() => setWorkflowKey(null)}
-        size="80vw"
-        destroyOnHidden
-      >
-        {workflowSchedule && (
-          <ReportWorkflowCanvas
-            key={workflowSchedule.key}
-            schedule={workflowSchedule}
-            onSave={(nodes, edges) => handleSaveWorkflow(workflowSchedule.key, nodes, edges)}
-            onPatch={(patch) => handlePatchSchedule(workflowSchedule.key, patch)}
-            onTestRunDone={() => undefined}
-            height={480}
-          />
-        )}
-      </Drawer>
-    </PageContainer>
-  );
+  if (!access[REPORTS_SCHEDULES_VIEW]) return <Navigate to={errorPath(403)} replace />;
+  return <PageContainer noCard>
+    <CollapsibleSection title={t('rps_search_title')} icon={<SearchOutlined />} isOpen={searchOpen} onToggle={() => setSearchOpen(!searchOpen)}>
+      <Form form={form} layout="vertical" onFinish={applySearch}>
+        <Row gutter={16}>
+          <Col xs={24} md={6}><Form.Item name="keyword" label={t('rps_search_keyword')}><Input allowClear /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="kind" label={t('rps_col_kind')}><Select allowClear options={kinds.map((kind) => ({ value: kind, label: kindLabel(kind) }))} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="active" label={t('status')}><Select allowClear options={[{ value: true, label: t('rps_stats_active') }, { value: false, label: t('rps_stats_paused') }]} /></Form.Item></Col>
+          <Col xs={12} md={6}><Form.Item name="frequency" label={t('rps_frequency_label')}><Select allowClear options={Object.entries(frequencyLabels).map(([value, label]) => ({ value, label: t('rps_frequency_' + label) }))} /></Form.Item></Col>
+        </Row>
+        <Flex justify="flex-end" gap="small" wrap style={{ width: '100%' }}><Button icon={<ReloadOutlined />} onClick={() => { form.resetFields(); applySearch({}); }}>{t('reset')}</Button>
+          <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>{t('search')}</Button></Flex>
+      </Form>
+    </CollapsibleSection>
+    <Card title={t('rps_list_title')} extra={<Space wrap>
+      <Button icon={<ReloadOutlined />} onClick={refresh}>{t('refresh')}</Button>
+      <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>{t('rps_add')}</Button>
+    </Space>}>
+      <SmartTable<ReportSchedule> responsiveExpanded={!screens.md} columns={columns} dataSource={filtered} rowKey="key" size="small"
+        onBatchDelete={(_, rows) => handleDelete(rows)}
+        selectedRowKeys={selectedRowKeys}
+        rowSelection={{ selectedRowKeys, columnWidth: screens.md ? 48 : 32, onChange: setSelectedRowKeys }}
+        expandable={screens.md ? undefined : { columnWidth: 32 }}
+        scroll={screens.md ? { x: 1250 } : undefined} pagination={{ showSizeChanger: true }}
+        onRow={(record) => ({ className: 'cursor-pointer', onClick: (event) => {
+          if (!(event.target as HTMLElement).closest('button,a,input,[role="switch"],.ant-table-selection-column,.ant-checkbox-wrapper')) setWorkflowKey(record.key);
+        } })} />
+    </Card>
+    <Drawer title={workflowSchedule ? 'Workflow · ' + workflowSchedule.name : 'Workflow'}
+      open={Boolean(workflowSchedule)} onClose={() => setWorkflowKey(null)} size={screens.md ? '85vw' : '100%'} destroyOnHidden>
+      {workflowSchedule && <ReportWorkflowCanvas key={workflowSchedule.key} schedule={workflowSchedule}
+        onSave={handleSave} onPatch={(patch) => { reportScheduleService.updateSchedule(workflowSchedule.key, patch); refresh(); }}
+        onTestRunDone={() => undefined} height={480} />}
+    </Drawer>
+  </PageContainer>;
 };
-
 export default ReportSchedulesPage;

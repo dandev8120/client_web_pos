@@ -2,8 +2,8 @@
  * Nút Sync và timer dùng cùng single-flight trong auditService.
  * Worker lỗi thì timer main tiếp tục đồng bộ khi đang đăng nhập.
  */
-import { auditService } from "@/services/auditService";
-import { auditEndpoints } from "@/api/endpoints";
+import { auditService } from '@/services/auditService';
+import { auditEndpoints } from '@/api/endpoints';
 
 class AuditWorkerClient {
   private worker: Worker | null = null;

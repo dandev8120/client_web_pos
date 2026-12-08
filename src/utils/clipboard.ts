@@ -1,10 +1,12 @@
-import i18n from "@/i18n/index";
-import { message } from "@/components/feedback/toastMessage";
+import i18n from '@/i18n/index';
+import { message } from '@/components/feedback/toastMessage';
 
 function copyWithSelection(text: string) {
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const selection = window.getSelection();
-  const ranges = selection ? Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index).cloneRange()) : [];
+  const ranges = selection
+    ? Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index).cloneRange())
+    : [];
   const field = document.createElement('textarea');
   field.value = text;
   field.readOnly = true;
@@ -18,15 +20,18 @@ function copyWithSelection(text: string) {
     field.remove();
     active?.focus({ preventScroll: true });
     selection?.removeAllRanges();
-    ranges.forEach(range => selection?.addRange(range));
+    ranges.forEach((range) => selection?.addRange(range));
   }
 }
 
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
-      try { await navigator.clipboard.writeText(text); }
-      catch { copyWithSelection(text); }
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        copyWithSelection(text);
+      }
     } else copyWithSelection(text);
     message.success(i18n.t('clipboard_copied', { value: text }));
     return true;

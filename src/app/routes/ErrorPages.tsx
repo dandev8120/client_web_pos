@@ -1,14 +1,17 @@
-import { errorPath, isSafeReturnUrl, type ErrorCode, type ForbiddenRecovery } from "@/utils/errorRoutes";
+import { errorPath, isSafeReturnUrl, type ErrorCode, type ForbiddenRecovery } from '@/utils/errorRoutes';
 import React, { useEffect } from 'react';
 import { Button, Result, Layout } from 'antd';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { accessControlService } from "@/services/accessControlService";
+import { accessControlService } from '@/services/accessControlService';
 
-export const ErrorRouteGate: React.FC<{ bootstrapError?: ErrorCode; children: React.ReactNode }> = ({ bootstrapError, children }) => {
+export const ErrorRouteGate: React.FC<{ bootstrapError?: ErrorCode; children: React.ReactNode }> = ({
+  bootstrapError,
+  children,
+}) => {
   const location = useLocation();
   const match = /^\/error\/(401|403|404|500|503)$/.exec(location.pathname);
-  const code = match ? Number(match[1]) as ErrorCode : bootstrapError;
+  const code = match ? (Number(match[1]) as ErrorCode) : bootstrapError;
   if (code) {
     const target = errorPath(code, `${location.pathname}${location.search}${location.hash}`);
     if (`${location.pathname}${location.search}${location.hash}` !== target) return <Navigate to={target} replace />;
@@ -105,13 +108,13 @@ export const Error403: React.FC<{ recovery?: ForbiddenRecovery; userRoles?: stri
   }, [recovery, returnUrl, userRoles, navigate]);
 
   return (
-  <ErrorShell
-    status="403"
-    titleKey="error_403_title"
-    fallbackTitle="403 - Không có quyền truy cập"
-    subtitleKey="error_403_subtitle"
-    fallbackSubtitle="Tài khoản của bạn không có quyền truy cập hoặc thao tác trên tính năng này."
-  />
+    <ErrorShell
+      status="403"
+      titleKey="error_403_title"
+      fallbackTitle="403 - Không có quyền truy cập"
+      subtitleKey="error_403_subtitle"
+      fallbackSubtitle="Tài khoản của bạn không có quyền truy cập hoặc thao tác trên tính năng này."
+    />
   );
 };
 
@@ -123,7 +126,11 @@ export const Error404: React.FC = () => {
       status="404"
       title={t('error_404_title', '404 - Không tìm thấy trang')}
       subTitle={t('error_404_subtitle', 'Xin lỗi, trang bạn truy cập không tồn tại.')}
-      extra={<Button type="primary" onClick={() => navigate('/')}>{t('back_home', 'Về trang chủ')}</Button>}
+      extra={
+        <Button type="primary" onClick={() => navigate('/')}>
+          {t('back_home', 'Về trang chủ')}
+        </Button>
+      }
     />
   );
 };
@@ -151,11 +158,17 @@ export const Error503: React.FC = () => (
 export const Maintenance: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <Layout style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff' }}>
+    <Layout
+      role="main"
+      style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff' }}
+    >
       <Result
         status="info"
         title={t('maintenance_title', 'Hệ thống đang bảo trì')}
-        subTitle={t('maintenance_subtitle', 'Chúng tôi đang nâng cấp hệ thống để phục vụ bạn tốt hơn. Vui lòng quay lại sau.')}
+        subTitle={t(
+          'maintenance_subtitle',
+          'Chúng tôi đang nâng cấp hệ thống để phục vụ bạn tốt hơn. Vui lòng quay lại sau.',
+        )}
       />
     </Layout>
   );
@@ -164,7 +177,10 @@ export const Maintenance: React.FC = () => {
 export const Upgrading: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <Layout style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff' }}>
+    <Layout
+      role="main"
+      style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff' }}
+    >
       <Result
         status="warning"
         title={t('upgrading_title', 'Đang nâng cấp hệ thống')}
@@ -184,8 +200,15 @@ export const ComingSoon: React.FC = () => {
       <Result
         status="info"
         title={t('coming_soon_title', 'Sắp ra mắt')}
-        subTitle={t('coming_soon_subtitle', 'Tính năng đang được hoàn thiện và sẽ sớm khả dụng. Vui lòng quay lại sau.')}
-        extra={<Button type="primary" onClick={() => navigate('/')}>{t('back_home', 'Về trang chủ')}</Button>}
+        subTitle={t(
+          'coming_soon_subtitle',
+          'Tính năng đang được hoàn thiện và sẽ sớm khả dụng. Vui lòng quay lại sau.',
+        )}
+        extra={
+          <Button type="primary" onClick={() => navigate('/')}>
+            {t('back_home', 'Về trang chủ')}
+          </Button>
+        }
       />
     </div>
   );

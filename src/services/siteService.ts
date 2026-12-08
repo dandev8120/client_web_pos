@@ -1,7 +1,7 @@
-import { DATA_SCOPE_UPDATED_EVENT, STORAGE_KEYS } from "@/constants/storageKeys";
-import { SESSION_CACHE_RESET_EVENT, getSessionCacheEpoch } from "@/utils/authStorage";
-import { scalarText } from "@/utils/text";
-import { apiPos } from "@/api/apiClient";
+import { DATA_SCOPE_UPDATED_EVENT, STORAGE_KEYS } from '@/constants/storageKeys';
+import { SESSION_CACHE_RESET_EVENT, getSessionCacheEpoch } from '@/utils/authStorage';
+import { scalarText } from '@/utils/text';
+import { apiPos } from '@/api/apiClient';
 
 let scopeRevision = 0;
 const getReferenceEpoch = () => `${getSessionCacheEpoch()}:${scopeRevision}`;
@@ -72,8 +72,8 @@ function normalizeBranch(raw: unknown): TenantBranch | null {
 
   const nhomSite = pickRecord(raw, 'nhomSite', 'NhomSite');
   const maNhomSite = textValue(
-    pickValue(raw, 'maNhomSite', 'MaNhomSite')
-    ?? (nhomSite ? pickValue(nhomSite, 'maNhomSite', 'MaNhomSite') : undefined)
+    pickValue(raw, 'maNhomSite', 'MaNhomSite') ??
+      (nhomSite ? pickValue(nhomSite, 'maNhomSite', 'MaNhomSite') : undefined),
   );
 
   return {
@@ -107,9 +107,7 @@ function normalizeBranches(data: unknown): TenantBranch[] {
     source = [];
   }
 
-  const branches = source
-    .map(normalizeBranch)
-    .filter((item): item is TenantBranch => Boolean(item));
+  const branches = source.map(normalizeBranch).filter((item): item is TenantBranch => Boolean(item));
 
   return branches.sort((a, b) => a.maSite.localeCompare(b.maSite, 'vi'));
 }
@@ -129,9 +127,11 @@ export function saveTenantBranches(branches: TenantBranch[]) {
   if (typeof window === 'undefined') return;
 
   localStorage.setItem(TENANT_BRANCHES_STORAGE_KEY, JSON.stringify(branches));
-  window.dispatchEvent(new CustomEvent(TENANT_BRANCHES_UPDATED_EVENT, {
-    detail: branches,
-  }));
+  window.dispatchEvent(
+    new CustomEvent(TENANT_BRANCHES_UPDATED_EVENT, {
+      detail: branches,
+    }),
+  );
 }
 
 export async function refreshTenantBranches() {
@@ -147,7 +147,11 @@ export async function refreshTenantBranches() {
     saveTenantBranches(branches);
     return branches;
   })();
-  try { return await tenantBranchesRefresh; } finally { if (epoch === getReferenceEpoch()) tenantBranchesRefresh = null; }
+  try {
+    return await tenantBranchesRefresh;
+  } finally {
+    if (epoch === getReferenceEpoch()) tenantBranchesRefresh = null;
+  }
 }
 
 export const siteService = {
@@ -160,7 +164,11 @@ if (typeof window !== 'undefined') {
   window.addEventListener(DATA_SCOPE_UPDATED_EVENT, () => {
     scopeRevision++;
     tenantBranchesRefresh = null;
-    try { localStorage.removeItem(TENANT_BRANCHES_STORAGE_KEY); } catch { /* Storage may be unavailable. */ }
+    try {
+      localStorage.removeItem(TENANT_BRANCHES_STORAGE_KEY);
+    } catch {
+      /* Storage may be unavailable. */
+    }
     window.dispatchEvent(new CustomEvent(TENANT_BRANCHES_UPDATED_EVENT, { detail: [] }));
     void refreshTenantBranches().catch(() => {});
   });

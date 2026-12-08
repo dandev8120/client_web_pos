@@ -33,7 +33,7 @@ export const DataSectionSkeleton: React.FC<DataSectionSkeletonProps> = ({
       </div>
 
       <div className="grid gap-3">
-        {skeletonSlots(rows).map(slot => (
+        {skeletonSlots(rows).map((slot) => (
           <div
             key={slot}
             className="grid gap-3 rounded-md border border-slate-100 p-3 md:grid-cols-[90px_1fr_1fr_1fr_120px]"

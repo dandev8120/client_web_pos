@@ -1,4 +1,4 @@
-import type { AppPreferencesDto } from "./appConfigContracts";
+import type { AppPreferencesDto } from './appConfigContracts';
 
 export interface AppPreferencesContext {
   themeMode: AppPreferencesDto['themeMode'];

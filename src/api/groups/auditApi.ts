@@ -1,20 +1,28 @@
-import { serializeQueryParams } from "@/api/queryParams";
-import type { HealthCheckResult } from "@/types/monitoringTypes";
-import { apiPos } from "@/api/apiClient";
-import { ApiResponse } from "@/api/apiResponse";
-import type { ApplicationLogEntryDto, AuditLogExportResponseDto, AuditLogResponseDto } from "@/types/auditLogContracts";
+import { serializeQueryParams } from '@/api/queryParams';
+import type { HealthCheckResult } from '@/types/monitoringTypes';
+import { apiPos } from '@/api/apiClient';
+import { ApiResponse } from '@/api/apiResponse';
+import type { AuditLogExportResponseDto, AuditLogResponseDto } from '@/types/auditLogContracts';
 
 const AUDIT_LOGS_API_PATH = '/api/v1/audit-logs';
 const HEALTH_CHECKS_API_PATH = '/api/health-checks';
 
 function auditLogPage<T>(response: ApiResponse<any>): ApiResponse<T[]> {
   const page = response.data?.data ? response.data : null;
-  return new ApiResponse<T[]>(response.success, (page?.data ?? response.data ?? []) as T[], response.message, response.code, page ? {
-    pageIndex: Number(page.pageIndex) || 1,
-    pageSize: Number(page.pageSize) || 50,
-    totalPages: Number(page.totalPages) || 0,
-    totalItems: Number(page.totalItems) || 0,
-  } : undefined);
+  return new ApiResponse<T[]>(
+    response.success,
+    (page?.data ?? response.data ?? []) as T[],
+    response.message,
+    response.code,
+    page
+      ? {
+          pageIndex: Number(page.pageIndex) || 1,
+          pageSize: Number(page.pageSize) || 50,
+          totalPages: Number(page.totalPages) || 0,
+          totalItems: Number(page.totalItems) || 0,
+        }
+      : undefined,
+  );
 }
 
 export const auditEndpoints = {
@@ -25,13 +33,17 @@ export const auditEndpoints = {
     const accepted = typeof payload === 'number' ? payload : Number(payload?.accepted);
     return new ApiResponse(response.success, Number.isFinite(accepted) ? accepted : 0, response.message, response.code);
   },
+  getAuditDetail: async (id: string): Promise<ApiResponse<AuditLogResponseDto>> => {
+    const response = await apiPos.get<{ data: AuditLogResponseDto }>(AUDIT_LOGS_API_PATH + '/' + encodeURIComponent(id));
+    return new ApiResponse(response.success, response.data?.data, response.message, response.code);
+  },
   getAuditLogs: async (params?: Record<string, any>): Promise<ApiResponse<AuditLogResponseDto[]>> =>
     auditLogPage<AuditLogResponseDto>(await apiPos.get<any>(AUDIT_LOGS_API_PATH, params)),
-  getApplicationLogs: async (params?: Record<string, unknown>): Promise<ApiResponse<ApplicationLogEntryDto[]>> =>
-    auditLogPage<ApplicationLogEntryDto>(await apiPos.get<any>(`${AUDIT_LOGS_API_PATH}/application`, params)),
-  exportAuditLogs: (params?: Record<string, any>, eventIds?: string[]): Promise<ApiResponse<AuditLogExportResponseDto>> => apiPos.get<AuditLogExportResponseDto>(`${AUDIT_LOGS_API_PATH}/export`, { ...params, eventIds }),
-  exportTextLogs: (params: { fromUtc: string; toUtc: string; eventName?: string; keyword?: string }): Promise<ApiResponse<Blob>> =>
-    apiPos.get<Blob>(`${AUDIT_LOGS_API_PATH}/export-text`, params, { responseType: 'blob' }),
+  exportAuditLogs: (
+    params?: Record<string, any>,
+    eventIds?: string[],
+  ): Promise<ApiResponse<AuditLogExportResponseDto>> =>
+    apiPos.get<AuditLogExportResponseDto>(`${AUDIT_LOGS_API_PATH}/export`, { ...params, eventIds }),
   deleteAuditLogs: async (params: Record<string, any>, eventIds?: string[]): Promise<ApiResponse<number>> => {
     const response = await apiPos.delete<any>(AUDIT_LOGS_API_PATH, {
       params: { ...params, eventIds },

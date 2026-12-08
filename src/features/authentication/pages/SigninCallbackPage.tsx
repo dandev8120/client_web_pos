@@ -1,11 +1,9 @@
-import { REDIRECT_LOCK_KEY, AUTH_RETURN_URL_KEY, normalizeReturnPath } from "@/utils/session";
+import { REDIRECT_LOCK_KEY, AUTH_RETURN_URL_KEY, normalizeReturnPath } from '@/utils/session';
 import { useEffect, useRef } from 'react';
 import { Spin } from 'antd';
 import { useAuth } from 'react-oidc-context';
 import { useNavigate } from 'react-router-dom';
-import { purgeOidcLoginState, recordOidcFailure } from "@/utils/oidcRecovery";
-
-
+import { purgeOidcLoginState, recordOidcFailure } from '@/utils/oidcRecovery';
 
 // Provider treo quá lâu không xong callback -> tự thoát lấy state mới.
 const CALLBACK_SAFETY_MS = 12_000;
@@ -14,8 +12,6 @@ const FRESH_REDIRECT_PARK_MS = 10_000;
 // Trần chờ signinRedirect resolve (wrapper lib nuốt lỗi nên luôn resolve;
 // quá hạn mà chưa navigate -> fallback /login).
 const REDIRECT_SETTLE_MS = 8_000;
-
-
 
 /**
  * Trang /signin-oidc — FULL TỰ ĐỘNG, không nút bấm.

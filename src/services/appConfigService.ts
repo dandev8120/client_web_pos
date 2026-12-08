@@ -1,8 +1,8 @@
-import { getAccessTokenSid, TOKEN_STORAGE_KEY } from "@/utils/authStorage";
-import { subscribeLocalStorage } from "@/utils/subscribeLocalStorage";
-import { appConfigEndpoints } from "@/api/endpoints";
-import { toApiResponseError } from "@/api/apiResponse";
-import { STORAGE_KEYS } from "@/constants/storageKeys";
+import { getAccessTokenSid, TOKEN_STORAGE_KEY } from '@/utils/authStorage';
+import { subscribeLocalStorage } from '@/utils/subscribeLocalStorage';
+import { appConfigEndpoints } from '@/api/endpoints';
+import { toApiResponseError } from '@/api/apiResponse';
+import { STORAGE_KEYS } from '@/constants/storageKeys';
 import type {
   RuntimeSettingsAdminDto,
   RuntimeSettingsRequestDto,
@@ -12,9 +12,9 @@ import type {
   AppPreferencesDto,
   UserAppearanceDto,
   UserAppearanceRequest,
-} from "@/types/appConfigContracts";
-import { APP_VERSION } from "@/generated/version";
-import { getServerNow, syncServerClock } from "@/utils/serverClock";
+} from '@/types/appConfigContracts';
+import { APP_VERSION } from '@/generated/version';
+import { getServerNow, syncServerClock } from '@/utils/serverClock';
 
 export const APP_CONFIG_UPDATED_EVENT = 'app-config-updated';
 
@@ -28,16 +28,20 @@ let appearanceWrites: Promise<unknown> = Promise.resolve();
 const LEGACY_CACHE_PREFIX = 'bitis.app-config.v1:';
 
 function readCache<T>(key: string): T | null {
-  try { return JSON.parse(localStorage.getItem(key) || 'null') as T | null; }
-  catch { return null; }
+  try {
+    return JSON.parse(localStorage.getItem(key) || 'null') as T | null;
+  } catch {
+    return null;
+  }
 }
 
 function writeCache<T>(key: string, value: T): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
     window.dispatchEvent(new Event(APP_CONFIG_UPDATED_EVENT));
+  } catch {
+    /* Storage may be unavailable or full; network remains source of truth. */
   }
-  catch { /* Storage may be unavailable or full; network remains source of truth. */ }
 }
 
 function removeLegacyCache(): void {
@@ -46,7 +50,9 @@ function removeLegacyCache(): void {
       const key = localStorage.key(index);
       if (key?.startsWith(LEGACY_CACHE_PREFIX)) localStorage.removeItem(key);
     }
-  } catch { /* Storage may be unavailable. */ }
+  } catch {
+    /* Storage may be unavailable. */
+  }
 }
 
 function unwrap<T>(response: any): T | null {
@@ -59,7 +65,9 @@ function matchesTokenSession(config: AppConfigDto): boolean {
   try {
     const sid = getAccessTokenSid(localStorage.getItem(TOKEN_STORAGE_KEY) ?? '');
     return !sid || config.deviceId === sid;
-  } catch { return true; }
+  } catch {
+    return true;
+  }
 }
 
 export const appConfigService = {
@@ -78,17 +86,29 @@ export const appConfigService = {
   setIdentity(userId: string | null, sessionKey: string | null = userId): void {
     if (currentUserId === userId && currentSessionKey === sessionKey) return;
     currentSessionKey = sessionKey;
-    try { localStorage.removeItem(CACHE_KEY); } catch { /* Storage may be blocked. */ }
+    try {
+      localStorage.removeItem(CACHE_KEY);
+    } catch {
+      /* Storage may be blocked. */
+    }
     currentUserId = userId;
     appearanceWrites = Promise.resolve();
     latestRequest++;
     inFlightLoad = null;
     featureFlags = {};
-    try { localStorage.removeItem('appPreferences'); } catch { /* Browser storage may be blocked. */ }
+    try {
+      localStorage.removeItem('appPreferences');
+    } catch {
+      /* Browser storage may be blocked. */
+    }
   },
   clear(): void {
     const cached = readCache<AppConfigDto>(CACHE_KEY);
-    try { if (cached?.userId === currentUserId) localStorage.removeItem(CACHE_KEY); } catch { /* Browser storage may be blocked. */ }
+    try {
+      if (cached?.userId === currentUserId) localStorage.removeItem(CACHE_KEY);
+    } catch {
+      /* Browser storage may be blocked. */
+    }
     this.setIdentity(null);
   },
   async getAdmin(): Promise<AppConfigAdminDto> {
@@ -110,20 +130,34 @@ export const appConfigService = {
   getCached(): AppConfigDto | null {
     removeLegacyCache();
     const config = readCache<AppConfigDto>(CACHE_KEY);
-    if (!currentUserId || config?.userId !== currentUserId || !['light', 'dark', 'system'].includes(config.themeMode)
-      || !matchesTokenSession(config) || !['sidebar', 'top'].includes(config.layout) || !['vi', 'en'].includes(config.defaultLanguage)) return null;
+    if (
+      !currentUserId ||
+      config?.userId !== currentUserId ||
+      !['light', 'dark', 'system'].includes(config.themeMode) ||
+      !matchesTokenSession(config) ||
+      !['sidebar', 'top'].includes(config.layout) ||
+      !['vi', 'en'].includes(config.defaultLanguage)
+    )
+      return null;
     return config;
   },
   subscribe(listener: (config: AppConfigDto | null) => void): () => void {
-    return subscribeLocalStorage([CACHE_KEY], () => {
-      const config = this.getCached();
-      featureFlags = config?.featureFlags ?? {};
-      listener(config);
-    }, APP_CONFIG_UPDATED_EVENT);
+    return subscribeLocalStorage(
+      [CACHE_KEY],
+      () => {
+        const config = this.getCached();
+        featureFlags = config?.featureFlags ?? {};
+        listener(config);
+      },
+      APP_CONFIG_UPDATED_EVENT,
+    );
   },
   load(force = false): Promise<AppConfigDto | null> {
     if (!currentUserId) return Promise.resolve(null);
-    if (force) { latestRequest++; inFlightLoad = null; }
+    if (force) {
+      latestRequest++;
+      inFlightLoad = null;
+    }
     if (inFlightLoad) return inFlightLoad;
     const userId = currentUserId;
     const requestId = ++latestRequest;
@@ -133,14 +167,24 @@ export const appConfigService = {
       if (requestId !== latestRequest || userId !== currentUserId) return null;
       if (!response.success) throw toApiResponseError(response);
       const config = unwrap<AppConfigDto>(response);
-      if (requestId !== latestRequest || userId !== currentUserId || config?.userId !== userId || !matchesTokenSession(config)) return null;
+      if (
+        requestId !== latestRequest ||
+        userId !== currentUserId ||
+        config?.userId !== userId ||
+        !matchesTokenSession(config)
+      )
+        return null;
       if (config.serverTime) syncServerClock(config.serverTime, startedAt, performance.now());
       featureFlags = config.featureFlags;
       writeCache(CACHE_KEY, config);
       return config;
     })();
     inFlightLoad = task;
-    void task.finally(() => { if (inFlightLoad === task) inFlightLoad = null; }).catch(() => {});
+    void task
+      .finally(() => {
+        if (inFlightLoad === task) inFlightLoad = null;
+      })
+      .catch(() => {});
     return task;
   },
   async savePreferences(value: AppPreferencesDto): Promise<void> {
@@ -148,28 +192,50 @@ export const appConfigService = {
     const sessionKey = currentSessionKey;
     if (!userId) throw new Error('Authentication required.');
     const requestId = ++latestRequest;
-    const task = appearanceWrites.catch(() => {}).then(async () => {
-      if (userId !== currentUserId || sessionKey !== currentSessionKey) return;
-      const response = await appConfigEndpoints.saveAppearance(value);
-      const config = unwrap<AppConfigDto>(response);
-      if (!config) throw new Error(response.message || 'Unable to save appearance.');
-      if (userId !== currentUserId || sessionKey !== currentSessionKey || requestId !== latestRequest || config.userId !== userId || !matchesTokenSession(config)) return;
-      featureFlags = config.featureFlags;
-      writeCache(CACHE_KEY, config);
-    });
+    const task = appearanceWrites
+      .catch(() => {})
+      .then(async () => {
+        if (userId !== currentUserId || sessionKey !== currentSessionKey) return;
+        const response = await appConfigEndpoints.saveAppearance(value);
+        const config = unwrap<AppConfigDto>(response);
+        if (!config) throw new Error(response.message || 'Unable to save appearance.');
+        if (
+          userId !== currentUserId ||
+          sessionKey !== currentSessionKey ||
+          requestId !== latestRequest ||
+          config.userId !== userId ||
+          !matchesTokenSession(config)
+        )
+          return;
+        featureFlags = config.featureFlags;
+        writeCache(CACHE_KEY, config);
+      });
     appearanceWrites = task;
     await task;
   },
-  async searchUsers(keyword: string, pageIndex: number, pageSize: number): Promise<{ items: UserAppearanceDto[]; total: number }> {
-    const response = await appConfigEndpoints.searchUsers({ keyword: keyword.trim() || undefined, pageIndex, pageSize });
+  async searchUsers(
+    keyword: string,
+    pageIndex: number,
+    pageSize: number,
+  ): Promise<{ items: UserAppearanceDto[]; total: number }> {
+    const response = await appConfigEndpoints.searchUsers({
+      keyword: keyword.trim() || undefined,
+      pageIndex,
+      pageSize,
+    });
     const data = unwrap<unknown>(response);
     if (!data) throw new Error(response.message || 'Unable to load user appearance.');
     const envelope = response.data as unknown as { data?: UserAppearanceDto[]; totalItems?: number };
     return { items: Array.isArray(data) ? data : [], total: envelope.totalItems ?? 0 };
   },
   async saveUserAppearance(value: UserAppearanceRequest): Promise<void> {
-    const payload = { ...value, userId: value.userId.trim(), username: value.username.trim(),
-      displayName: value.displayName.trim(), email: (value.email ?? '').trim() };
+    const payload = {
+      ...value,
+      userId: value.userId.trim(),
+      username: value.username.trim(),
+      displayName: value.displayName.trim(),
+      email: (value.email ?? '').trim(),
+    };
     const response = await appConfigEndpoints.saveUserAppearance(payload);
     if (!response.success || (response.data as { success?: boolean })?.success === false)
       throw new Error(response.message || 'Unable to save user appearance.');

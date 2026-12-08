@@ -1,5 +1,5 @@
-import { WILDCARD_GRANT } from "@/constants/functionCodes";
-import type { FunctionNodeDto, RoleResponseDto } from "@/types/accessControlContracts";
+import { WILDCARD_GRANT } from '@/constants/functionCodes';
+import type { FunctionNodeDto, RoleResponseDto } from '@/types/accessControlContracts';
 type FunctionTreeNode = FunctionNodeDto;
 
 export function isOwnerRole(role?: string | Pick<RoleResponseDto, 'grantsAll' | 'functionCodes'>): boolean {
@@ -13,7 +13,7 @@ export function countFunctionsByType(nodes: FunctionTreeNode[]) {
   let total = 0;
 
   const walk = (items: FunctionTreeNode[]) => {
-    items.forEach(node => {
+    items.forEach((node) => {
       if (node.status !== 1) return;
       total++;
       if (node.type === 'MODULE') modules++;
@@ -30,7 +30,7 @@ export function countFunctionsByType(nodes: FunctionTreeNode[]) {
 export function getActiveTreeKeys(nodes: FunctionTreeNode[]): string[] {
   const keys: string[] = [];
   const walk = (items: FunctionTreeNode[]) => {
-    items.forEach(item => {
+    items.forEach((item) => {
       if (item.status === 1) {
         keys.push(item.functionCode);
         if (item.children) walk(item.children);

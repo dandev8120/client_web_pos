@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { message } from "@/components/feedback/toastMessage";
+import { message } from '@/components/feedback/toastMessage';
 import { useTranslation } from 'react-i18next';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
@@ -22,7 +22,9 @@ export function AppUpdateNotifier() {
     const english = languageRef.current?.startsWith('en');
     message.info({
       title: english ? 'Application update' : 'Cập nhật ứng dụng',
-      description: english ? 'A new version is ready. The page will update shortly.' : 'Đã có phiên bản mới. Trang sẽ tự động cập nhật trong giây lát.',
+      description: english
+        ? 'A new version is ready. The page will update shortly.'
+        : 'Đã có phiên bản mới. Trang sẽ tự động cập nhật trong giây lát.',
       key: 'app-update',
       duration: UPDATE_NOTICE_MS / 1000 + 1,
     });
@@ -34,12 +36,25 @@ export function AppUpdateNotifier() {
 
   const checkForUpdate = useCallback(async () => {
     const registration = registrationRef.current;
-    if (!registration || checkingRef.current || !navigator.onLine || document.visibilityState === 'hidden' || pendingRef.current) return;
+    if (
+      !registration ||
+      checkingRef.current ||
+      !navigator.onLine ||
+      document.visibilityState === 'hidden' ||
+      pendingRef.current
+    )
+      return;
     checkingRef.current = true;
-    try { await registration.update(); }
-    catch (error) {
-      console.warn('AppUpdateNotifier: Chưa kiểm tra được bản web mới; sẽ thử lại khi trở lại tab hoặc có mạng.', error);
-    } finally { checkingRef.current = false; }
+    try {
+      await registration.update();
+    } catch (error) {
+      console.warn(
+        'AppUpdateNotifier: Chưa kiểm tra được bản web mới; sẽ thử lại khi trở lại tab hoặc có mạng.',
+        error,
+      );
+    } finally {
+      checkingRef.current = false;
+    }
   }, []);
 
   useRegisterSW({
@@ -49,7 +64,9 @@ export function AppUpdateNotifier() {
       void checkForUpdate();
     },
     onNeedReload: showUpdate,
-    onRegisterError(error) { console.warn('AppUpdateNotifier: Không đăng ký được service worker.', error); },
+    onRegisterError(error) {
+      console.warn('AppUpdateNotifier: Không đăng ký được service worker.', error);
+    },
   });
 
   useEffect(() => {

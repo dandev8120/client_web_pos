@@ -1,4 +1,4 @@
-import seedOverview from "@/seed/seedOverview.json";
+import seedOverview from '@/seed/seedOverview.json';
 
 export interface OverviewQuery {
   maSites: string[];
@@ -23,9 +23,21 @@ export interface OverviewData {
   pieData: { name: string; y: number; color: string }[];
   topStores: { name: string; id: string; revenue: number; percentage: number }[];
   topEmployees: { name: string; role: string; revenue: number; orders: number; avatar: string; rating: number }[];
-  bestSellers: { name: string; category: string; sales: number; revenue: number; stockPercent: number; trend: 'up' | 'down' }[];
+  bestSellers: {
+    name: string;
+    category: string;
+    sales: number;
+    revenue: number;
+    stockPercent: number;
+    trend: 'up' | 'down';
+  }[];
   newCustomers: { name: string; email: string; spent: number; orders: number; avatar: string; isPotential: boolean }[];
-  ratingMetrics: { average: number; totalBills: number; ratedBillsPercent: number; distribution: { rate: number; count: number; percent: number }[] };
+  ratingMetrics: {
+    average: number;
+    totalBills: number;
+    ratedBillsPercent: number;
+    distribution: { rate: number; count: number; percent: number }[];
+  };
 }
 
 const STORE_MULT: Record<string, number> = {
@@ -63,9 +75,21 @@ type SeedScenario = {
   pie: { name: string; y: number }[];
   topStores: { name: string; id: string; revenue: number; percentage: number }[];
   topEmployees: { name: string; role: string; revenue: number; orders: number; avatar: string; rating: number }[];
-  bestSellers: { name: string; category: string; sales: number; revenue: number; stockPercent: number; trend: 'up' | 'down' }[];
+  bestSellers: {
+    name: string;
+    category: string;
+    sales: number;
+    revenue: number;
+    stockPercent: number;
+    trend: 'up' | 'down';
+  }[];
   newCustomers: { name: string; email: string; spent: number; orders: number; avatar: string; isPotential: boolean }[];
-  rating: { average: number; totalBills: number; ratedBillsPercent: number; distribution: { rate: number; count: number; percent: number }[] };
+  rating: {
+    average: number;
+    totalBills: number;
+    ratedBillsPercent: number;
+    distribution: { rate: number; count: number; percent: number }[];
+  };
 };
 
 function applyStoreMultiplier(base: SeedScenario, storeMult: number, primaryColor: string): OverviewData {
@@ -87,15 +111,15 @@ function applyStoreMultiplier(base: SeedScenario, storeMult: number, primaryColo
       ...slice,
       color: [primaryColor, '#faad14', '#52c41a'][i % 3],
     })),
-    topStores: base.topStores.map(s => ({ ...s, revenue: r(s.revenue) })),
-    topEmployees: base.topEmployees.map(e => ({ ...e, revenue: r(e.revenue), orders: r(e.orders) })),
-    bestSellers: base.bestSellers.map(p => ({ ...p, sales: r(p.sales), revenue: r(p.revenue) })),
+    topStores: base.topStores.map((s) => ({ ...s, revenue: r(s.revenue) })),
+    topEmployees: base.topEmployees.map((e) => ({ ...e, revenue: r(e.revenue), orders: r(e.orders) })),
+    bestSellers: base.bestSellers.map((p) => ({ ...p, sales: r(p.sales), revenue: r(p.revenue) })),
     newCustomers: base.newCustomers,
     ratingMetrics: {
       average: base.rating.average,
       totalBills: r(base.rating.totalBills),
       ratedBillsPercent: base.rating.ratedBillsPercent,
-      distribution: base.rating.distribution.map(d => ({ ...d, count: r(d.count) })),
+      distribution: base.rating.distribution.map((d) => ({ ...d, count: r(d.count) })),
     },
   };
 }
@@ -108,7 +132,7 @@ export async function fetchOverviewData(
   const primaryColor = options?.primaryColor || '#1677ff';
 
   // Giả lập latency API với seed cứng.
-  await new Promise(resolve => setTimeout(resolve, 350));
+  await new Promise((resolve) => setTimeout(resolve, 350));
   const storeMult = query.maSites.length === 1 ? (STORE_MULT[query.maSites[0]] ?? 1.0) : 1.0;
   const base = (seedOverview as Record<string, SeedScenario>)[scenario] as SeedScenario;
   return applyStoreMultiplier(base, storeMult, primaryColor);

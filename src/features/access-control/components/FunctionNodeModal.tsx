@@ -2,10 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Form, Input, InputNumber, Select, Radio, TreeSelect } from 'antd';
 import { AppstoreOutlined, BranchesOutlined } from '@ant-design/icons';
-import { FunctionNodeDto } from "@/types/accessControlContracts";
-import { FunctionNodeFormData } from "@/utils/accessControlModels";
-import { getLocalizedFunctionTitle } from "@/utils/accessControlSelectors";
-import { accessControlService } from "@/services/accessControlService";
+import { FunctionNodeDto } from '@/types/accessControlContracts';
+import { FunctionNodeFormData } from '@/utils/accessControlModels';
+import { getLocalizedFunctionTitle } from '@/utils/accessControlSelectors';
+import { accessControlService } from '@/services/accessControlService';
 
 interface FunctionNodeModalProps {
   open: boolean;
@@ -20,26 +20,31 @@ interface FunctionNodeModalProps {
 }
 
 function buildFunctionFormValues(editingNode: FunctionNodeDto | null, parentNode: FunctionNodeDto | null) {
-  return editingNode ? {
-    functionCode: editingNode.functionCode,
-    titleVi: editingNode.titleName?.vi || editingNode.functionCode,
-    titleEn: editingNode.titleName?.en || editingNode.functionCode,
-    type: editingNode.type || 'ACTION',
-    parentId: editingNode.parentId ?? null,
-    url: editingNode.url || '',
-    icon: editingNode.icon || '',
-    sortOrder: editingNode.sortOrder ?? 1,
-    status: editingNode.status ?? 1,
-  } : {
-    type: parentNode ? accessControlService.getSuggestedChildType(parentNode.type) : 'MODULE',
-    functionCode: parentNode ? `${parentNode.functionCode}_` : '',
-    parentId: parentNode?.id ?? null,
-    sortOrder: accessControlService.getNextChildSortOrder(parentNode?.id ?? null),
-    status: 1,
-  };
+  return editingNode
+    ? {
+        functionCode: editingNode.functionCode,
+        titleVi: editingNode.titleName?.vi || editingNode.functionCode,
+        titleEn: editingNode.titleName?.en || editingNode.functionCode,
+        type: editingNode.type || 'ACTION',
+        parentId: editingNode.parentId ?? null,
+        url: editingNode.url || '',
+        icon: editingNode.icon || '',
+        sortOrder: editingNode.sortOrder ?? 1,
+        status: editingNode.status ?? 1,
+      }
+    : {
+        type: parentNode ? accessControlService.getSuggestedChildType(parentNode.type) : 'MODULE',
+        functionCode: parentNode ? `${parentNode.functionCode}_` : '',
+        parentId: parentNode?.id ?? null,
+        sortOrder: accessControlService.getNextChildSortOrder(parentNode?.id ?? null),
+        status: 1,
+      };
 }
 
-function FunctionFormTitle({ editingNode, parentNode }: Readonly<Pick<FunctionNodeModalProps, 'editingNode' | 'parentNode'>>) {
+function FunctionFormTitle({
+  editingNode,
+  parentNode,
+}: Readonly<Pick<FunctionNodeModalProps, 'editingNode' | 'parentNode'>>) {
   const { t } = useTranslation();
   if (editingNode) return t('access_control_function_edit_modal_title', { code: editingNode.functionCode });
   if (parentNode) return t('access_control_function_add_child_title', { code: parentNode.functionCode });
@@ -65,7 +70,7 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
   // Build tree data once when functionTree or editingNode changes
   useEffect(() => {
     const buildTreeSelectData = (nodes: FunctionNodeDto[]): any[] => {
-      return nodes.map(node => ({
+      return nodes.map((node) => ({
         title: `${getLocalizedFunctionTitle(node, language)} (${node.functionCode})`,
         value: node.id,
         key: node.id,
@@ -91,7 +96,7 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
   const initialValues = buildFunctionFormValues(editingNode, parentNode);
 
   const handleOk = () => {
-    form.validateFields().then(values => {
+    form.validateFields().then((values) => {
       onSubmit(values);
     });
   };
@@ -123,17 +128,13 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
       destroyOnHidden
     >
       <div className="py-2">
-        <Form
-          key={formKey}
-          form={form}
-          layout="vertical"
-          preserve={false}
-          initialValues={initialValues}
-        >
+        <Form key={formKey} form={form} layout="vertical" preserve={false} initialValues={initialValues}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Form.Item
               name="functionCode"
-              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_code_label')}</span>}
+              label={
+                <span className="font-semibold text-slate-700 text-xs">{t('access_control_function_code_label')}</span>
+              }
               rules={[
                 { required: true, message: t('access_control_function_code_required') },
                 {
@@ -145,14 +146,16 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
               <Input
                 disabled={isEditing}
                 placeholder={t('access_control_function_code_placeholder')}
-                onChange={e => form.setFieldsValue({ functionCode: e.target.value.toUpperCase() })}
+                onChange={(e) => form.setFieldsValue({ functionCode: e.target.value.toUpperCase() })}
                 className="font-mono uppercase"
               />
             </Form.Item>
 
             <Form.Item
               name="type"
-              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_type_label')}</span>}
+              label={
+                <span className="font-semibold text-slate-700 text-xs">{t('access_control_function_type_label')}</span>
+              }
               rules={[{ required: true }]}
             >
               <Select
@@ -171,7 +174,11 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Form.Item
               name="titleVi"
-              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_title_vi_label')}</span>}
+              label={
+                <span className="font-semibold text-slate-700 text-xs">
+                  {t('access_control_function_title_vi_label')}
+                </span>
+              }
               rules={[{ required: true, message: t('access_control_function_title_vi_required') }]}
             >
               <Input placeholder={t('access_control_function_title_vi_placeholder')} />
@@ -179,7 +186,11 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
 
             <Form.Item
               name="titleEn"
-              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_title_en_label')}</span>}
+              label={
+                <span className="font-semibold text-slate-700 text-xs">
+                  {t('access_control_function_title_en_label')}
+                </span>
+              }
               rules={[{ required: true, message: t('access_control_function_title_en_required') }]}
             >
               <Input placeholder={t('access_control_function_title_en_placeholder')} />
@@ -207,14 +218,18 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Form.Item
               name="url"
-              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_url_label')}</span>}
+              label={
+                <span className="font-semibold text-slate-700 text-xs">{t('access_control_function_url_label')}</span>
+              }
             >
               <Input placeholder={t('access_control_function_url_placeholder')} className="font-mono" />
             </Form.Item>
 
             <Form.Item
               name="icon"
-              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_icon_label')}</span>}
+              label={
+                <span className="font-semibold text-slate-700 text-xs">{t('access_control_function_icon_label')}</span>
+              }
             >
               <Input placeholder={t('access_control_function_icon_placeholder')} />
             </Form.Item>
@@ -223,7 +238,11 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Form.Item
               name="sortOrder"
-              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_sort_order_label')}</span>}
+              label={
+                <span className="font-semibold text-slate-700 text-xs">
+                  {t('access_control_function_sort_order_label')}
+                </span>
+              }
               rules={[{ required: true }]}
             >
               <InputNumber disabled={isEditing && !canReorder} min={1} max={999} className="w-full font-mono" />
@@ -231,15 +250,23 @@ export const FunctionNodeModal: React.FC<FunctionNodeModalProps> = ({
 
             <Form.Item
               name="status"
-              label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_function_status_label')}</span>}
+              label={
+                <span className="font-semibold text-slate-700 text-xs">
+                  {t('access_control_function_status_label')}
+                </span>
+              }
               rules={[{ required: true }]}
             >
               <Radio.Group disabled={isEditing && !canToggle}>
                 <Radio value={1}>
-                  <span className="text-xs text-emerald-700 font-medium">{t('access_control_function_status_active')}</span>
+                  <span className="text-xs text-emerald-700 font-medium">
+                    {t('access_control_function_status_active')}
+                  </span>
                 </Radio>
                 <Radio value={0}>
-                  <span className="text-xs text-slate-500 font-medium">{t('access_control_function_status_inactive')}</span>
+                  <span className="text-xs text-slate-500 font-medium">
+                    {t('access_control_function_status_inactive')}
+                  </span>
                 </Radio>
               </Radio.Group>
             </Form.Item>

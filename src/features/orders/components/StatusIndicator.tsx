@@ -11,28 +11,78 @@ interface StatusIndicatorProps {
   showLabel?: boolean;
 }
 
-export function StatusIcon({ label, icon, color, showLabel = false }: Readonly<{
+export function StatusIcon({
+  label,
+  icon,
+  color,
+  showLabel = false,
+}: Readonly<{
   label: string;
   icon: React.ReactNode;
   color?: TagProps['color'];
   showLabel?: boolean;
 }>) {
-  return <Tooltip title={label} trigger={['hover', 'focus']}>
-    <Tag role={showLabel ? undefined : 'img'} aria-label={label} title={label} tabIndex={0}
-      color={color} variant="outlined" icon={showLabel ? icon : <span>{icon}</span>}
-      styles={{ icon: { display: 'inline-flex', alignItems: 'center', verticalAlign: 'middle' } }}>
-      {showLabel ? label : undefined}
-    </Tag>
-  </Tooltip>;
+  return (
+    <Tooltip title={label} trigger={['hover', 'focus']}>
+      <Tag
+        role={showLabel ? undefined : 'img'}
+        aria-label={label}
+        title={label}
+        tabIndex={0}
+        color={color}
+        variant="outlined"
+        icon={showLabel ? icon : <span>{icon}</span>}
+        styles={{ icon: { display: 'inline-flex', alignItems: 'center', verticalAlign: 'middle' } }}
+      >
+        {showLabel ? label : undefined}
+      </Tag>
+    </Tooltip>
+  );
 }
 
 const badges = {
-  synced: { Icon: CheckCircleOutlined, label: 'Đã đồng bộ', tone: 'success', colors: 'bg-emerald-50 text-emerald-700 border-emerald-200', iconColor: 'text-emerald-600' },
-  failed: { Icon: CloseCircleOutlined, label: 'Thất bại', tone: 'error', colors: 'bg-rose-50 text-rose-700 border-rose-200', iconColor: 'text-rose-600' },
-  waiting: { Icon: SyncOutlined, label: 'Chờ', tone: 'warning', colors: 'bg-amber-50 text-amber-700 border-amber-200', iconColor: 'text-amber-600' },
-  completed: { Icon: CheckCircleOutlined, label: 'Hoàn thành', tone: 'success', colors: 'bg-blue-50 text-blue-700 border-blue-200', iconColor: 'text-blue-600' },
-  pending: { Icon: ClockCircleOutlined, label: 'Đang xử lý', tone: 'warning', colors: 'bg-amber-50 text-amber-700 border-amber-200', iconColor: 'text-amber-600' },
-  cancelled: { Icon: CloseCircleOutlined, label: 'Đã hủy', tone: 'neutral', colors: 'text-slate-500 bg-slate-100 border-slate-200', iconColor: 'text-slate-400' },
+  synced: {
+    Icon: CheckCircleOutlined,
+    label: 'Đã đồng bộ',
+    tone: 'success',
+    colors: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    iconColor: 'text-emerald-600',
+  },
+  failed: {
+    Icon: CloseCircleOutlined,
+    label: 'Thất bại',
+    tone: 'error',
+    colors: 'bg-rose-50 text-rose-700 border-rose-200',
+    iconColor: 'text-rose-600',
+  },
+  waiting: {
+    Icon: SyncOutlined,
+    label: 'Chờ',
+    tone: 'warning',
+    colors: 'bg-amber-50 text-amber-700 border-amber-200',
+    iconColor: 'text-amber-600',
+  },
+  completed: {
+    Icon: CheckCircleOutlined,
+    label: 'Hoàn thành',
+    tone: 'success',
+    colors: 'bg-blue-50 text-blue-700 border-blue-200',
+    iconColor: 'text-blue-600',
+  },
+  pending: {
+    Icon: ClockCircleOutlined,
+    label: 'Đang xử lý',
+    tone: 'warning',
+    colors: 'bg-amber-50 text-amber-700 border-amber-200',
+    iconColor: 'text-amber-600',
+  },
+  cancelled: {
+    Icon: CloseCircleOutlined,
+    label: 'Đã hủy',
+    tone: 'neutral',
+    colors: 'text-slate-500 bg-slate-100 border-slate-200',
+    iconColor: 'text-slate-400',
+  },
 };
 
 export function statusKey(status: unknown, type: StatusIndicatorProps['type']): keyof typeof badges {
@@ -50,12 +100,21 @@ export const StatusIndicator: React.FC<StatusIndicatorProps> = React.memo(({ sta
   const key = statusKey(status, type);
   const badge = badges[key];
   const { Icon } = badge;
-  if (tableStyle) return <StatusIcon label={showLabel ? t(`otc_status_${key}`) : badge.label}
-    showLabel={showLabel} color={badge.tone === 'neutral' ? 'default' : badge.tone} icon={<Icon />} />;
+  if (tableStyle)
+    return (
+      <StatusIcon
+        label={showLabel ? t(`otc_status_${key}`) : badge.label}
+        showLabel={showLabel}
+        color={badge.tone === 'neutral' ? 'default' : badge.tone}
+        icon={<Icon />}
+      />
+    );
   const density = type === 'sap' ? 'font-medium px-2' : 'font-semibold px-2.5';
   const className = `inline-flex items-center gap-1 text-[11px] rounded-full py-0.5 border ${density} ${badge.colors}`;
-  return <span className={className}>
-    <Icon spin={key === 'waiting'} className={badge.iconColor} />
-    <span>{badge.label}</span>
-  </span>;
+  return (
+    <span className={className}>
+      <Icon spin={key === 'waiting'} className={badge.iconColor} />
+      <span>{badge.label}</span>
+    </span>
+  );
 });

@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react';
 
-const editable = (element: Element | null): element is HTMLElement => element instanceof HTMLElement
-  && element.matches('input:not([readonly]):not([disabled]),textarea:not([readonly]):not([disabled]),[contenteditable="true"]');
+const editable = (element: Element | null): element is HTMLElement =>
+  element instanceof HTMLElement &&
+  element.matches(
+    'input:not([readonly]):not([disabled]),textarea:not([readonly]):not([disabled]),[contenteditable="true"]',
+  );
 
 export function useMobileInputViewport(route: string) {
   const finishRef = useRef<(() => void) | undefined>(undefined);
@@ -39,14 +42,27 @@ export function useMobileInputViewport(route: string) {
       clearTimeout(timer);
       clearTimeout(restoreTimer);
       restore();
-      if (baseline === undefined) { baseline = viewport.scale; pinched = false; }
+      if (baseline === undefined) {
+        baseline = viewport.scale;
+        pinched = false;
+      }
     };
     const touch = (event: TouchEvent) => {
-      if (event.touches.length > 1) { pinched = true; clearTimeout(restoreTimer); restore(); }
+      if (event.touches.length > 1) {
+        pinched = true;
+        clearTimeout(restoreTimer);
+        restore();
+      }
     };
     const outside = (event: PointerEvent) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (editable(document.activeElement) && target && !target.closest('input,textarea,select,[contenteditable="true"],.ant-select,.ant-select-dropdown,.ant-picker,.ant-picker-dropdown')) {
+      if (
+        editable(document.activeElement) &&
+        target &&
+        !target.closest(
+          'input,textarea,select,[contenteditable="true"],.ant-select,.ant-select-dropdown,.ant-picker,.ant-picker-dropdown',
+        )
+      ) {
         document.activeElement.blur();
       }
     };
@@ -71,5 +87,7 @@ export function useMobileInputViewport(route: string) {
       document.removeEventListener('touchstart', touch);
     };
   }, []);
-  useEffect(() => { finishRef.current?.(); }, [route]);
+  useEffect(() => {
+    finishRef.current?.();
+  }, [route]);
 }

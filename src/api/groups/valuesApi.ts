@@ -1,5 +1,5 @@
-import { apiPos } from "@/api/apiClient";
-import { ApiResponse } from "@/api/apiResponse";
+import { apiPos } from '@/api/apiClient';
+import { ApiResponse } from '@/api/apiResponse';
 
 const VALUES_API_PATH = '/api/values';
 

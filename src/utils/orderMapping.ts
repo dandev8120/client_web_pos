@@ -1,5 +1,5 @@
 import metadata from '../../metadata.json';
-import { scalarText } from "./text";
+import { scalarText } from './text';
 import {
   BackendOrderItemJsonb,
   BackendPaymentDetailItem,
@@ -7,15 +7,14 @@ import {
   OrderDetailFull,
   OrderItem,
   PaymentSplit,
-} from "@/types/orderModels";
+} from '@/types/orderModels';
 
 const ORDER_STATUS_LABELS = new Map<unknown, 'Đã hoàn thành' | 'Đã hủy'>([
   ['completed', 'Đã hoàn thành'],
-  ['cancelled', 'Đã hủy']
+  ['cancelled', 'Đã hủy'],
 ]);
 
-
-export function cleanSiteCode(rawSite?: unknown): string {
+export function cleanSiteCode(rawSite?: string | number | null): string {
   if (!rawSite || rawSite === 'null' || rawSite === 'undefined') return 'null';
   const str = String(rawSite).trim();
   if (/^\d{3,6}$/.test(str)) return str;
@@ -42,28 +41,47 @@ function toDisplayText(value: unknown): string {
 }
 
 function readReceiptText(values: Array<string | number | boolean | null | undefined>): string | undefined {
-  const value = values.find(item => Boolean(item) && item !== 'null');
+  const value = values.find((item) => Boolean(item) && item !== 'null');
   return value === undefined ? undefined : String(value);
 }
 
 function mapReceiptIdentity(raw: any) {
   const site = readReceiptText([raw.siteCode, raw.storeId]);
   const storeId = site !== undefined ? cleanSiteCode(site) : cleanSiteCode(raw.receiptInfo?.salesChannel || '1000');
-  const id = readReceiptText([raw.receiptNumber, raw.receiptInfo?.receiptNumber, raw.id])
-    ?? `HD-${Math.floor(100000 + Math.random() * 900000)}`;
+  const id =
+    readReceiptText([raw.receiptNumber, raw.receiptInfo?.receiptNumber, raw.id]) ??
+    `HD-${Math.floor(100000 + Math.random() * 900000)}`;
   const invoiceNo = readReceiptText([raw.invoiceNumber, raw.receiptInfo?.invoiceNumber, raw.invoiceNo]) ?? 'Chưa xuất';
-  const invoiceId = readReceiptText([raw.originalInvoiceId, raw.receiptInfo?.originalInvoiceId, raw.invoiceNo]) ?? 'null';
+  const invoiceId =
+    readReceiptText([raw.originalInvoiceId, raw.receiptInfo?.originalInvoiceId, raw.invoiceNo]) ?? 'null';
   return { storeId, id, invoiceNo, invoiceId };
 }
 
 function mapReceiptPayment(raw: any) {
-  let paymentInfo: { paymentMethod?: string; bankCode?: string; transactionCode?: string; transactionStatus?: string } | undefined;
+  let paymentInfo:
+    { paymentMethod?: string; bankCode?: string; transactionCode?: string; transactionStatus?: string } | undefined;
   let qrDetails: string[] = [];
 
-  const pmRaw = raw.payment?.paymentMethod ?? raw.payment?.PaymentMethod ?? raw.paymentMethod ?? raw.PaymentMethod ?? raw.paymentType;
+  const pmRaw =
+    raw.payment?.paymentMethod ??
+    raw.payment?.PaymentMethod ??
+    raw.paymentMethod ??
+    raw.PaymentMethod ??
+    raw.paymentType;
   const bcRaw = raw.payment?.bankCode ?? raw.payment?.BankCode ?? raw.bankCode ?? raw.BankCode;
-  const tcRaw = raw.payment?.transactionCode ?? raw.payment?.TransactionCode ?? raw.transactionCode ?? raw.TransactionCode ?? raw.qrTransactionId;
-  const stRaw = raw.payment?.transactionStatus ?? raw.payment?.TransactionStatus ?? raw.transactionStatus ?? raw.TransactionStatus ?? raw.paymentStatus ?? raw.PaymentStatus;
+  const tcRaw =
+    raw.payment?.transactionCode ??
+    raw.payment?.TransactionCode ??
+    raw.transactionCode ??
+    raw.TransactionCode ??
+    raw.qrTransactionId;
+  const stRaw =
+    raw.payment?.transactionStatus ??
+    raw.payment?.TransactionStatus ??
+    raw.transactionStatus ??
+    raw.TransactionStatus ??
+    raw.paymentStatus ??
+    raw.PaymentStatus;
 
   const pm = toDisplayText(pmRaw);
   const bc = toDisplayText(bcRaw);
@@ -75,7 +93,7 @@ function mapReceiptPayment(raw: any) {
       paymentMethod: pm,
       bankCode: bc,
       transactionCode: tc,
-      transactionStatus: st
+      transactionStatus: st,
     };
 
     if (pm) qrDetails.push(`PaymentMethod: ${pm}`);
@@ -121,8 +139,7 @@ function mapReceiptPeople(raw: any, storeId: string) {
 function calculateReceiptDiscount(raw: any, totalAmount: number) {
   let discountVal = 0;
   // Calculate discount amount in VND correctly
-  let pctVal = 0;
-  pctVal = Number(raw.discountPercentage ?? raw.DiscountPercentage ?? 0) || 0;
+  let pctVal = Number(raw.discountPercentage ?? raw.DiscountPercentage ?? 0) || 0;
   const sourceDiscount = raw.totalDiscount ?? raw.TotalDiscount;
   if (sourceDiscount !== undefined && sourceDiscount !== null) {
     const total = Number(sourceDiscount) || 0;
@@ -147,7 +164,10 @@ function mapReceiptDiscounts(raw: any) {
   let discountsList: string[] = [];
   const promoRawStr = raw.promotions?.promotionNote || raw.promotionNote;
   if (promoRawStr) {
-    discountsList = String(promoRawStr).split(',').map((s: string) => s.trim()).filter(Boolean);
+    discountsList = String(promoRawStr)
+      .split(',')
+      .map((s: string) => s.trim())
+      .filter(Boolean);
   } else if (Array.isArray(raw.discountsList)) {
     discountsList = raw.discountsList.filter(Boolean);
   }
@@ -248,11 +268,18 @@ export class OrderMapper {
       raw = {};
     }
 
-    if (raw.id && raw.storeId && !raw.siteCode && !raw.receiptNumber && raw.customer && typeof raw.customer === 'string') {
+    if (
+      raw.id &&
+      raw.storeId &&
+      !raw.siteCode &&
+      !raw.receiptNumber &&
+      raw.customer &&
+      typeof raw.customer === 'string'
+    ) {
       return {
         ...raw,
         storeId: cleanSiteCode(raw.storeId),
-        key: raw.key || keyIndex || String(Math.random())
+        key: raw.key || keyIndex || String(Math.random()),
       };
     }
 
@@ -280,9 +307,10 @@ export class OrderMapper {
       statusVAT = undefined;
     }
 
-    const calculatedQty = Array.isArray(raw.lineItems) && raw.lineItems.length > 0
-      ? raw.lineItems.reduce((acc: number, item: any) => acc + Number(item.quantity || 1), 0)
-      : 1;
+    const calculatedQty =
+      Array.isArray(raw.lineItems) && raw.lineItems.length > 0
+        ? raw.lineItems.reduce((acc: number, item: any) => acc + Number(item.quantity || 1), 0)
+        : 1;
 
     const result: OrderSummaryRow = {
       key: keyIndex || String(Math.random()),
@@ -315,7 +343,7 @@ export class OrderMapper {
       statusVAT,
       rid: `REQ-${id.slice(-5)}`,
       vatType: 'Doanh nghiệp',
-      rawJsonb: raw
+      rawJsonb: raw,
     };
 
     result.parsedPayment = parsePaymentDetails(result);
@@ -332,12 +360,6 @@ export class OrderMapper {
   }
 }
 
-
-
-
-
-
-
 /**
  * Parses discount codes string into separate display lines according to type (separated by comma)
  * and multiple codes of the same type (separated by hyphen).
@@ -353,7 +375,10 @@ export class OrderMapper {
 export function parseDiscountCodesToLines(rawStr: string): string[] {
   if (!rawStr?.trim()) return [];
 
-  const types = rawStr.split(',').map(s => s.trim()).filter(Boolean);
+  const types = rawStr
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
   const resultLines: string[] = [];
 
   types.forEach((typeStr, typeIndex) => {
@@ -379,8 +404,10 @@ export function parseDiscountCodesToLines(rawStr: string): string[] {
  * Trích xuất các trường thông tin thanh toán từ paymentInfo hoặc qrDetails
  */
 const PAYMENT_DETAIL_LABELS = [
-  ['PaymentMethod: ', 'paymentMethod'], ['BankCode: ', 'bankCode'],
-  ['TransactionCode: ', 'transactionCode'], ['TransactionStatus: ', 'transactionStatus'],
+  ['PaymentMethod: ', 'paymentMethod'],
+  ['BankCode: ', 'bankCode'],
+  ['TransactionCode: ', 'transactionCode'],
+  ['TransactionStatus: ', 'transactionStatus'],
 ] as const;
 
 function parsePaymentLabel(item: string) {
@@ -401,10 +428,28 @@ export function parsePaymentDetails(record: OrderSummaryRow): {
     return record.parsedPayment;
   }
 
-  let pm = toDisplayText(record.paymentInfo?.paymentMethod || record.paymentMethod || record.rawJsonb?.paymentMethod || record.rawJsonb?.payment?.paymentMethod);
-  let bc = toDisplayText(record.paymentInfo?.bankCode || record.bankCode || record.rawJsonb?.bankCode || record.rawJsonb?.payment?.bankCode);
-  let tc = toDisplayText(record.paymentInfo?.transactionCode || record.transactionCode || record.rawJsonb?.transactionCode || record.rawJsonb?.payment?.transactionCode);
-  let st = toDisplayText(record.paymentInfo?.transactionStatus || record.transactionStatus || record.paymentStatus || record.rawJsonb?.transactionStatus || record.rawJsonb?.payment?.transactionStatus);
+  let pm = toDisplayText(
+    record.paymentInfo?.paymentMethod ||
+      record.paymentMethod ||
+      record.rawJsonb?.paymentMethod ||
+      record.rawJsonb?.payment?.paymentMethod,
+  );
+  let bc = toDisplayText(
+    record.paymentInfo?.bankCode || record.bankCode || record.rawJsonb?.bankCode || record.rawJsonb?.payment?.bankCode,
+  );
+  let tc = toDisplayText(
+    record.paymentInfo?.transactionCode ||
+      record.transactionCode ||
+      record.rawJsonb?.transactionCode ||
+      record.rawJsonb?.payment?.transactionCode,
+  );
+  let st = toDisplayText(
+    record.paymentInfo?.transactionStatus ||
+      record.transactionStatus ||
+      record.paymentStatus ||
+      record.rawJsonb?.transactionStatus ||
+      record.rawJsonb?.payment?.transactionStatus,
+  );
   const rawList: string[] = [];
 
   const fields = { paymentMethod: pm, bankCode: bc, transactionCode: tc, transactionStatus: st };
@@ -423,20 +468,52 @@ export function parsePaymentDetails(record: OrderSummaryRow): {
 
 const ROW_TEXT_STR: Record<'vi' | 'en', Record<string, string>> = {
   vi: {
-    store: 'Mã cửa hàng', receipt: 'Số chứng từ', invoice: 'Số hóa đơn', qr: 'Mã giao dịch Qr',
-    customer: 'Khách hàng', custCode: 'Mã', phone: 'SĐT', employee: 'Nhân viên',
-    qty: 'Lượng hàng', discount: 'Chiết khấu', promo: 'Mã giảm giá', total: 'Thực thu',
-    shift: 'Tên ca', shiftDefault: 'Ca Sáng', kase: 'Tên vụ việc', time: 'Giờ chứng từ',
-    sap: 'Trạng thái SAP', sapSynced: 'Đã đồng bộ', sapPending: 'Chờ',
-    orderStatus: 'Trạng thái đơn', cancelled: 'Đã hủy', completed: 'Hoàn thành',
+    store: 'Mã cửa hàng',
+    receipt: 'Số chứng từ',
+    invoice: 'Số hóa đơn',
+    qr: 'Mã giao dịch Qr',
+    customer: 'Khách hàng',
+    custCode: 'Mã',
+    phone: 'SĐT',
+    employee: 'Nhân viên',
+    qty: 'Lượng hàng',
+    discount: 'Chiết khấu',
+    promo: 'Mã giảm giá',
+    total: 'Thực thu',
+    shift: 'Tên ca',
+    shiftDefault: 'Ca Sáng',
+    kase: 'Tên vụ việc',
+    time: 'Giờ chứng từ',
+    sap: 'Trạng thái SAP',
+    sapSynced: 'Đã đồng bộ',
+    sapPending: 'Chờ',
+    orderStatus: 'Trạng thái đơn',
+    cancelled: 'Đã hủy',
+    completed: 'Hoàn thành',
   },
   en: {
-    store: 'Store', receipt: 'Voucher no.', invoice: 'Invoice no.', qr: 'QR transaction',
-    customer: 'Customer', custCode: 'Code', phone: 'Phone', employee: 'Staff',
-    qty: 'Quantity', discount: 'Discount', promo: 'Promo code', total: 'Net amount',
-    shift: 'Shift', shiftDefault: 'Morning shift', kase: 'Case', time: 'Voucher time',
-    sap: 'SAP status', sapSynced: 'Synced', sapPending: 'Pending',
-    orderStatus: 'Order status', cancelled: 'Cancelled', completed: 'Completed',
+    store: 'Store',
+    receipt: 'Voucher no.',
+    invoice: 'Invoice no.',
+    qr: 'QR transaction',
+    customer: 'Customer',
+    custCode: 'Code',
+    phone: 'Phone',
+    employee: 'Staff',
+    qty: 'Quantity',
+    discount: 'Discount',
+    promo: 'Promo code',
+    total: 'Net amount',
+    shift: 'Shift',
+    shiftDefault: 'Morning shift',
+    kase: 'Case',
+    time: 'Voucher time',
+    sap: 'SAP status',
+    sapSynced: 'Synced',
+    sapPending: 'Pending',
+    orderStatus: 'Order status',
+    cancelled: 'Cancelled',
+    completed: 'Completed',
   },
 };
 
@@ -447,7 +524,12 @@ function formatCustomerContact(record: OrderSummaryRow, labels: Record<string, s
 }
 
 export function formatOrderRowToText(record: OrderSummaryRow, lang?: string): string {
-  const locale = String(lang || 'vi').split('-')[0].toLowerCase() === 'en' ? 'en' : 'vi';
+  const locale =
+    String(lang || 'vi')
+      .split('-')[0]
+      .toLowerCase() === 'en'
+      ? 'en'
+      : 'vi';
   const L = ROW_TEXT_STR[locale];
   let qrText: string;
   if (record.qrDetails?.length) {
@@ -467,9 +549,8 @@ export function formatOrderRowToText(record: OrderSummaryRow, lang?: string): st
     discountsText = '0 ₫';
   }
 
-  const sapStatusText = (record.sapStatus === 1 || record.sapStatus === '1' || record.sapStatus === true)
-    ? L.sapSynced
-    : L.sapPending;
+  const sapStatusText =
+    record.sapStatus === 1 || record.sapStatus === '1' || record.sapStatus === true ? L.sapSynced : L.sapPending;
 
   let orderStatusText: string;
   if (record.status === 'cancelled') {
@@ -486,7 +567,7 @@ export function formatOrderRowToText(record: OrderSummaryRow, lang?: string): st
     `${L.invoice}: ${record.invoiceNo || ''}`,
     `${L.qr}: ${qrText}`,
     `${L.customer}: ${formatCustomerContact(record, L)}`,
-    `${L.employee}: ${record.employee || ''}${record.employeeCode ? " (".concat(L.custCode, ": ").concat(record.employeeCode, ")") : ''}`,
+    `${L.employee}: ${record.employee || ''}${record.employeeCode ? ' ('.concat(L.custCode, ': ').concat(record.employeeCode, ')') : ''}`,
     `${L.qty}: ${record.quantity || 1}`,
     `${L.discount}: ${(record.lineDiscount || 0).toLocaleString('vi-VN')} ₫`,
     `${L.promo}: ${discountsText}`,
@@ -495,7 +576,7 @@ export function formatOrderRowToText(record: OrderSummaryRow, lang?: string): st
     `${L.kase}: ${record.caseCode || 'PXHH'}`,
     `${L.time}: ${record.time || ''}`,
     `${L.sap}: ${sapStatusText}`,
-    `${L.orderStatus}: ${orderStatusText}`
+    `${L.orderStatus}: ${orderStatusText}`,
   ].join('\n');
 }
 
@@ -506,15 +587,19 @@ export function renderValue(val: unknown, fallback = 'Không có dữ liệu'): 
     if (trimmed === '' || trimmed === 'null' || trimmed === 'undefined') return fallback;
     return trimmed;
   }
-  return String(val);
+  return scalarText(val, fallback);
 }
 
 function mapReceiptItem(item: any, orderId: string): OrderItem {
-  return ({
+  return {
     productName: renderValue(item.productName || item.name || item.title || item.product || `Sản phẩm (${orderId})`),
     sku: renderValue(item.productCode || item.sku || item.code),
     barcode: renderValue(item.barcode || item.barcodeNo),
-    category: renderValue(item.categoryName ? `${renderValue(item.categoryCode, '')} - ${item.categoryName}`.trim() : (item.categoryCode || item.category)),
+    category: renderValue(
+      item.categoryName
+        ? `${renderValue(item.categoryCode, '')} - ${item.categoryName}`.trim()
+        : item.categoryCode || item.category,
+    ),
     unit: renderValue(item.unit || item.unitName, 'Đôi'),
     quantity: Number(item.quantity || item.qty || 1),
     price: Number(item.unitPrice || item.price || 0),
@@ -522,13 +607,14 @@ function mapReceiptItem(item: any, orderId: string): OrderItem {
     discount: Number(item.discountAmount || item.discount || 0),
     vat: Number(item.vatAmount),
     total: Number(item.totalAmount || item.total || item.amount || 0),
-  });
+  };
 }
 
 function readReceiptItems(raw: any, order: OrderSummaryRow): OrderItem[] {
-  let itemsList: OrderItem[] = [];
-  const rawItems = [raw.lineItems, raw.items, raw.products, raw.details]
-    .find(value => Array.isArray(value) && value.length > 0) ?? [];
+  let itemsList: OrderItem[];
+  const rawItems =
+    [raw.lineItems, raw.items, raw.products, raw.details].find((value) => Array.isArray(value) && value.length > 0) ??
+    [];
 
   if (rawItems.length > 0) {
     itemsList = rawItems.map((item: any) => mapReceiptItem(item, order.id));
@@ -546,7 +632,7 @@ function readReceiptItems(raw: any, order: OrderSummaryRow): OrderItem[] {
         discount: order.discount || 0,
         vat: order.total || 0,
         total: order.total || 0,
-      }
+      },
     ];
   }
 
@@ -568,7 +654,7 @@ function readReceiptPaymentSplits(raw: any, order: OrderSummaryRow) {
       return {
         method: pm,
         amount: Number(p.amount || 0),
-        reference: ref
+        reference: ref,
       };
     });
     const firstP = raw.payments[0];
@@ -654,14 +740,12 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
 
   const voucherAmountVal = Number(receiptTotals.voucherAmount ?? 0);
 
-
   const { paymentSplits, paymentMethodStr, transactionIdStr } = readReceiptPaymentSplits(raw, order);
 
   // Employees
   const empName = v(employeeInfo.employeeName ?? (typeof order.employee === 'string' ? order.employee : undefined));
   const empCode = v(employeeInfo.employeeCode ?? order.employeeCode);
   const shiftName = v(employeeInfo.shiftName ?? order.shiftName);
-
 
   // Activity Logs
   const receiptCreated = v(activityLog.receipt?.createdAt ?? order.time);
@@ -678,15 +762,15 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
     {
       time: receiptCreated,
       action: 'Khởi tạo chứng từ bán lẻ POS',
-      user: `${empName} (${empCode})`
+      user: `${empName} (${empCode})`,
     },
     ...(paymentCreated !== 'Không có dữ liệu'
       ? [
           {
             time: paymentCreated,
             action: 'Xác nhận thanh toán thành công',
-            user: 'Hệ thống Cổng Thanh Toán'
-          }
+            user: 'Hệ thống Cổng Thanh Toán',
+          },
         ]
       : []),
     ...(invoiceCreated !== 'Không có dữ liệu'
@@ -694,8 +778,8 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
           {
             time: invoiceCreated,
             action: 'Tạo hóa đơn điện tử VAT',
-            user: 'Hệ thống VAT'
-          }
+            user: 'Hệ thống VAT',
+          },
         ]
       : []),
     ...(billPrinted !== 'Không có dữ liệu'
@@ -703,8 +787,8 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
           {
             time: billPrinted,
             action: 'In phiếu xuất bán lẻ',
-            user: `${empName} (${empCode})`
-          }
+            user: `${empName} (${empCode})`,
+          },
         ]
       : []),
     ...(sapSyncTime !== 'Không có dữ liệu'
@@ -712,10 +796,10 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
           {
             time: sapSyncTime,
             action: `Đồng bộ Middleware SAP ERP (${sapSyncStatus ? 'Thành công' : 'Chờ xử lý'})`,
-            user: 'System Bot'
-          }
+            user: 'System Bot',
+          },
         ]
-      : [])
+      : []),
   ];
 
   return {
@@ -744,7 +828,7 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
       invoiceNo: invoiceNumber,
       createdAt: receiptTime,
       paidAt: receiptValueOr(paymentCreated, receiptTime),
-      status: (ORDER_STATUS_LABELS.get(order.status) ?? 'Hoàn tất'),
+      status: ORDER_STATUS_LABELS.get(order.status) ?? 'Hoàn tất',
       orderType: transactionName,
       salesChannel: salesChannel,
       creator: `${empName} (${empCode})`,
@@ -795,9 +879,10 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
       changeAmount: `${changeAmountVal.toLocaleString('vi-VN')} ₫`,
       paymentStatus: 'Thành công (SUCCESS)',
       paymentTime: receiptValueOr(paymentCreated, receiptTime),
-      splits: paymentSplits.length > 0 ? paymentSplits : [
-        { method: paymentMethodStr, amount: totalAmountVal, reference: transactionIdStr }
-      ]
+      splits:
+        paymentSplits.length > 0
+          ? paymentSplits
+          : [{ method: paymentMethodStr, amount: totalAmountVal, reference: transactionIdStr }],
     },
     items: itemsList,
     totals: {
@@ -848,7 +933,7 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
         eInvoiceSentTime: invoiceCreated,
         eInvoiceSuccessTime: invoiceCreated,
         sapSyncTime: sapSyncTime,
-      }
+      },
     },
     receiptVoucher: {
       voucherType: businessType,
@@ -859,12 +944,15 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
       salesChannel: salesChannel,
       createdAt: receiptTime,
     },
-    lastError: lastError
+    lastError: lastError,
   };
 }
 
 /** Resolve legacy detail URLs and query aliases without changing decoding/defaults. */
-export function resolveOrderDetailRoute(routeParams: Record<string, string | undefined>, searchParams: URLSearchParams) {
+export function resolveOrderDetailRoute(
+  routeParams: Record<string, string | undefined>,
+  searchParams: URLSearchParams,
+) {
   const safeDecode = (str: string): string => {
     if (!str) return '';
     try {
@@ -879,7 +967,7 @@ export function resolveOrderDetailRoute(routeParams: Record<string, string | und
       searchParams.get('receipt') ||
       searchParams.get('receiptNumber') ||
       searchParams.get('detailOrderId') ||
-      ''
+      '',
   );
   const wildcardParam = routeParams['*'] || '';
   if (wildcardParam && !rawReceipt) {
@@ -904,6 +992,6 @@ export function resolveOrderDetailRoute(routeParams: Record<string, string | und
   }
   return {
     siteParam: cleanSiteCode(rawSite),
-    receiptParam: rawReceipt ? safeDecode(rawReceipt) : ''
+    receiptParam: rawReceipt ? safeDecode(rawReceipt) : '',
   };
 }

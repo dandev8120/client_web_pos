@@ -1,6 +1,6 @@
-import seedCustomersJson from "@/seed/seedCustomers.json";
-import { CustomerRequestDto, CustomerResponseDto, CustomerMapper } from "@/types/customerContracts";
-import { STORAGE_KEYS } from "@/constants/storageKeys";
+import seedCustomersJson from '@/seed/seedCustomers.json';
+import { CustomerRequestDto, CustomerResponseDto, CustomerMapper } from '@/types/customerContracts';
+import { STORAGE_KEYS } from '@/constants/storageKeys';
 
 const LOCAL_STORAGE_KEY = STORAGE_KEYS.CUSTOMERS;
 
@@ -55,7 +55,7 @@ export class CustomerService {
     const customers = this.getCustomers();
     let updatedCust: CustomerResponseDto | null = null;
 
-    const newList = customers.map(c => {
+    const newList = customers.map((c) => {
       if (c.key === key || c.id === key) {
         updatedCust = { ...c, ...updates };
         return updatedCust;
@@ -74,7 +74,7 @@ export class CustomerService {
    */
   public deleteCustomer(key: string): boolean {
     const customers = this.getCustomers();
-    const filtered = customers.filter(c => c.key !== key && c.id !== key);
+    const filtered = customers.filter((c) => c.key !== key && c.id !== key);
     if (filtered.length !== customers.length) {
       this.saveCustomers(filtered);
       return true;

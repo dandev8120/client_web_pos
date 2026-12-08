@@ -1,7 +1,7 @@
-import { SESSION_CACHE_RESET_EVENT, getSessionCacheEpoch } from "@/utils/authStorage";
-import { scalarText } from "@/utils/text";
-import { STORAGE_KEYS } from "@/constants/storageKeys";
-import { valuesEndpoints } from "@/api/endpoints";
+import { SESSION_CACHE_RESET_EVENT, getSessionCacheEpoch } from '@/utils/authStorage';
+import { scalarText } from '@/utils/text';
+import { STORAGE_KEYS } from '@/constants/storageKeys';
+import { valuesEndpoints } from '@/api/endpoints';
 
 export const VALUES_VUVIEC_STORAGE_KEY = STORAGE_KEYS.VALUES_VUVIEC;
 export const VALUES_LHKD_STORAGE_KEY = STORAGE_KEYS.VALUES_LHKD;
@@ -73,7 +73,7 @@ function normalizeList<T>(data: unknown, normalize: (raw: unknown) => T | null, 
   const list = source
     .map(normalize)
     .filter((item): item is T => Boolean(item))
-    .filter(item => {
+    .filter((item) => {
       const k = sortKey(item);
       if (!k || seen.has(k)) return false;
       seen.add(k);
@@ -119,7 +119,11 @@ export async function refreshValuesVuViecs() {
     saveValuesVuViecs(list);
     return list;
   })();
-  try { return await vuViecRefresh; } finally { if (epoch === getSessionCacheEpoch()) vuViecRefresh = null; }
+  try {
+    return await vuViecRefresh;
+  } finally {
+    if (epoch === getSessionCacheEpoch()) vuViecRefresh = null;
+  }
 }
 
 export function getValuesLHKDs(): ValuesLHKD[] {
@@ -143,11 +147,19 @@ export async function refreshValuesLHKDs() {
     saveValuesLHKDs(list);
     return list;
   })();
-  try { return await lhkdRefresh; } finally { if (epoch === getSessionCacheEpoch()) lhkdRefresh = null; }
+  try {
+    return await lhkdRefresh;
+  } finally {
+    if (epoch === getSessionCacheEpoch()) lhkdRefresh = null;
+  }
 }
 
 export function getValuesNhanViens(): ValuesNhanVien[] {
-  return readCache(VALUES_NHANVIEN_STORAGE_KEY, (data) => normalizeList(data, normalizeNhanVien, (item) => item.manv), []);
+  return readCache(
+    VALUES_NHANVIEN_STORAGE_KEY,
+    (data) => normalizeList(data, normalizeNhanVien, (item) => item.manv),
+    [],
+  );
 }
 
 export function saveValuesNhanViens(list: ValuesNhanVien[]) {
@@ -167,7 +179,11 @@ export async function refreshValuesNhanViens() {
     saveValuesNhanViens(list);
     return list;
   })();
-  try { return await nhanVienRefresh; } finally { if (epoch === getSessionCacheEpoch()) nhanVienRefresh = null; }
+  try {
+    return await nhanVienRefresh;
+  } finally {
+    if (epoch === getSessionCacheEpoch()) nhanVienRefresh = null;
+  }
 }
 
 export const valuesService = {

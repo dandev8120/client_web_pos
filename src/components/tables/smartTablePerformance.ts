@@ -1,7 +1,10 @@
 import type { ColumnType } from 'antd/es/table';
 
 /** Opt-in for immutable records. A new renderer creates a new cache, so closures stay current. */
-export const cacheCellRendering = <T extends object>(render: NonNullable<ColumnType<T>['render']>, resolveRecord: (record: T) => T = record => record) => {
+export const cacheCellRendering = <T extends object>(
+  render: NonNullable<ColumnType<T>['render']>,
+  resolveRecord: (record: T) => T = (record) => record,
+) => {
   const cache = new WeakMap<T, { value: unknown; index: number; result: ReturnType<typeof render> }>();
   const cachedRender: NonNullable<ColumnType<T>['render']> = (value, record, index) => {
     const source = resolveRecord(record);
@@ -13,7 +16,8 @@ export const cacheCellRendering = <T extends object>(render: NonNullable<ColumnT
   };
   return {
     render: cachedRender,
-    shouldCellUpdate: (record: T, previous: T) => !cache.has(resolveRecord(record)) || !sameRecordValues(record, previous),
+    shouldCellUpdate: (record: T, previous: T) =>
+      !cache.has(resolveRecord(record)) || !sameRecordValues(record, previous),
   };
 };
 
@@ -21,5 +25,5 @@ export const cacheCellRendering = <T extends object>(render: NonNullable<ColumnT
 export const sameRecordValues = <T extends object>(source: T, record: T): boolean => {
   if (source === record) return true;
   const keys = Object.keys(source) as (keyof T)[];
-  return keys.length === Object.keys(record).length && keys.every(key => Object.is(source[key], record[key]));
+  return keys.length === Object.keys(record).length && keys.every((key) => Object.is(source[key], record[key]));
 };

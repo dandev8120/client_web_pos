@@ -1,5 +1,9 @@
-import { renderStoreOption, renderProductOption, renderBarcodeOption } from "@/features/catalogs/components/CatalogOptionContent";
-import { formatThousands } from "@/utils/text";
+import {
+  renderStoreOption,
+  renderProductOption,
+  renderBarcodeOption,
+} from '@/features/catalogs/components/CatalogOptionContent';
+import { formatThousands } from '@/utils/text';
 import { PAGE_TOUR_TARGETS } from '@/constants/pageTours';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Form, Row, Col, InputNumber, Select, Button, Tooltip } from 'antd';
@@ -19,10 +23,15 @@ import {
   SALES_PRODUCTS_SEARCH_ADVANCED,
   SALES_PRODUCTS_SEARCH_RESET,
   SALES_PRODUCTS_SEARCH_SUBMIT,
-} from "@/constants/functionCodes";
-import { getFunctionTitleByCode } from "@/utils/accessControlSelectors";
+} from '@/constants/functionCodes';
+import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
 import { useTranslation } from 'react-i18next';
-import { siteService, TENANT_BRANCHES_STORAGE_KEY, TENANT_BRANCHES_UPDATED_EVENT, TenantBranch } from "@/services/siteService";
+import {
+  siteService,
+  TENANT_BRANCHES_STORAGE_KEY,
+  TENANT_BRANCHES_UPDATED_EVENT,
+  TenantBranch,
+} from '@/services/siteService';
 import {
   stockMetaService,
   STOCK_MAHHBC_STORAGE_KEY,
@@ -30,7 +39,7 @@ import {
   STOCK_MAHHBC_UPDATED_EVENT,
   STOCK_MAKHO_UPDATED_EVENT,
   StockMaHHBC,
-} from "@/services/stockMetaService";
+} from '@/services/stockMetaService';
 
 interface StockFilterBarProps {
   form: any;
@@ -43,7 +52,9 @@ interface StockFilterBarProps {
 }
 
 const labelWrap = (icon: React.ReactNode, text: string) => (
-  <span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider">{icon} {text}</span>
+  <span className="bg-white px-1 font-semibold text-slate-700 text-[11px] uppercase tracking-wider">
+    {icon} {text}
+  </span>
 );
 
 export const StockFilterBar: React.FC<StockFilterBarProps> = ({
@@ -75,8 +86,16 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
     window.addEventListener(STOCK_MAKHO_UPDATED_EVENT, syncMaKho);
     window.addEventListener('storage', onStorage);
     // Cache rỗng → refresh nền (best-effort, lỗi thì thôi)
-    if (maHHBCList.length === 0) stockMetaService.refreshStockMaHHBC(false).then(syncMaHHBC).catch(() => {});
-    if (maKhoList.length === 0) stockMetaService.refreshStockMaKho().then(syncMaKho).catch(() => {});
+    if (maHHBCList.length === 0)
+      stockMetaService
+        .refreshStockMaHHBC(false)
+        .then(syncMaHHBC)
+        .catch(() => {});
+    if (maKhoList.length === 0)
+      stockMetaService
+        .refreshStockMaKho()
+        .then(syncMaKho)
+        .catch(() => {});
     return () => {
       window.removeEventListener(TENANT_BRANCHES_UPDATED_EVENT, syncBranches);
       window.removeEventListener(STOCK_MAHHBC_UPDATED_EVENT, syncMaHHBC);
@@ -86,41 +105,53 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const siteOptions = useMemo(() => tenantBranches.map(branch => {
-    const maNhomSite = branch.maNhomSite || branch.nhomSite?.maNhomSite || '';
-    const tenSite = branch.tenSite || t('ofb_no_store_name');
-    return {
-      value: branch.maSite,
-      label: `${branch.maSite}(${tenSite})`,
-      searchText: `${maNhomSite} ${branch.maSite} ${tenSite} ${branch.nhomSite?.tenNhomSite || ''}`,
-      branch: { ...branch, maNhomSite, tenSite },
-    };
-  }), [tenantBranches]);
+  const siteOptions = useMemo(
+    () =>
+      tenantBranches.map((branch) => {
+        const maNhomSite = branch.maNhomSite || branch.nhomSite?.maNhomSite || '';
+        const tenSite = branch.tenSite || t('ofb_no_store_name');
+        return {
+          value: branch.maSite,
+          label: `${branch.maSite}(${tenSite})`,
+          searchText: `${maNhomSite} ${branch.maSite} ${tenSite} ${branch.nhomSite?.tenNhomSite || ''}`,
+          branch: { ...branch, maNhomSite, tenSite },
+        };
+      }),
+    [t, tenantBranches],
+  );
 
-  const maKhoOptions = useMemo(() => maKhoList.map(maKho => ({
-    value: maKho,
-    label: maKho,
-    searchText: maKho,
-  })), [maKhoList]);
+  const maKhoOptions = useMemo(
+    () =>
+      maKhoList.map((maKho) => ({
+        value: maKho,
+        label: maKho,
+        searchText: maKho,
+      })),
+    [maKhoList],
+  );
 
-  const maHHOptions = useMemo(() => maHHBCList.map(item => ({
-    value: item.maHH,
-    label: `${item.maHH} (${item.maBC || '—'})${item.tenHH ? " — ".concat(item.tenHH, "") : ''}`,
-    searchText: `${item.maHH} ${item.maBC} ${item.tenHH}`,
-    item,
-  })), [maHHBCList]);
+  const maHHOptions = useMemo(
+    () =>
+      maHHBCList.map((item) => ({
+        value: item.maHH,
+        label: `${item.maHH} (${item.maBC || '—'})${item.tenHH ? ' — '.concat(item.tenHH, '') : ''}`,
+        searchText: `${item.maHH} ${item.maBC} ${item.tenHH}`,
+        item,
+      })),
+    [maHHBCList],
+  );
 
   const maBCOptions = useMemo(() => {
     const seen = new Set<string>();
     return maHHBCList
-      .filter(item => {
+      .filter((item) => {
         if (!item.maBC || seen.has(item.maBC)) return false;
         seen.add(item.maBC);
         return true;
       })
-      .map(item => ({
+      .map((item) => ({
         value: item.maBC,
-        label: `${item.maBC} (${item.maHH})${item.tenHH ? " — ".concat(item.tenHH, "") : ''}`,
+        label: `${item.maBC} (${item.maHH})${item.tenHH ? ' — '.concat(item.tenHH, '') : ''}`,
         searchText: `${item.maBC} ${item.maHH} ${item.tenHH}`,
         item,
       }));
@@ -226,12 +257,16 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
           exit={{ opacity: 0, height: 0 }}
           className="pt-4 mt-4 border-t border-slate-100 bg-slate-50/60 p-4 rounded-xl space-y-3"
         >
-          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-            {t('ofb_advanced')}
-          </div>
+          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">{t('ofb_advanced')}</div>
           <Row gutter={[12, 12]}>
             <Col xs={24} sm={12} md={12}>
-              <Form.Item name="maNhom" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('sfb_group')}</span>} className="floating-label-wrap">
+              <Form.Item
+                name="maNhom"
+                label={
+                  <span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('sfb_group')}</span>
+                }
+                className="floating-label-wrap"
+              >
                 <Select
                   mode="tags"
                   placeholder={t('sfb_group_ph')}
@@ -242,13 +277,37 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
               </Form.Item>
             </Col>
             <Col xs={24} sm={12} md={6}>
-              <Form.Item name="donGiaMin" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('sfb_price_from')}</span>} className="floating-label-wrap">
-                <InputNumber className="w-full" style={{ width: "100%" }} placeholder="0" formatter={value => formatThousands(value)} />
+              <Form.Item
+                name="donGiaMin"
+                label={
+                  <span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">
+                    {t('sfb_price_from')}
+                  </span>
+                }
+                className="floating-label-wrap"
+              >
+                <InputNumber
+                  className="w-full"
+                  style={{ width: '100%' }}
+                  placeholder="0"
+                  formatter={(value) => formatThousands(value)}
+                />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12} md={6}>
-              <Form.Item name="donGiaMax" label={<span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('sfb_price_to')}</span>} className="floating-label-wrap">
-                <InputNumber className="w-full" style={{ width: "100%" }} placeholder={t('ofb_max')} formatter={value => formatThousands(value)} />
+              <Form.Item
+                name="donGiaMax"
+                label={
+                  <span className="bg-[#f8fafc] px-1 text-slate-700 text-[11px] font-medium">{t('sfb_price_to')}</span>
+                }
+                className="floating-label-wrap"
+              >
+                <InputNumber
+                  className="w-full"
+                  style={{ width: '100%' }}
+                  placeholder={t('ofb_max')}
+                  formatter={(value) => formatThousands(value)}
+                />
               </Form.Item>
             </Col>
           </Row>
@@ -257,41 +316,41 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
 
       <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-3 border-t border-slate-100 mt-3">
         {!isActionHidden(SALES_PRODUCTS_SEARCH_ADVANCED) && (
-        <Button
-          type="text"
-          icon={<FilterOutlined />}
-          onClick={onToggleExpand}
-          data-tour={PAGE_TOUR_TARGETS.advanced}
-          className={`transition-colors text-xs font-medium shrink-0 ${isExpanded ? 'text-blue-600 bg-blue-50' : 'text-slate-600 bg-slate-50'}`}
-        >
-          <span className="whitespace-nowrap">{isExpanded ? t('ofb_basic') : t('ofb_advanced_btn')}</span>
-          {isExpanded ? <UpOutlined /> : <DownOutlined />}
-        </Button>
+          <Button
+            type="text"
+            icon={<FilterOutlined />}
+            onClick={onToggleExpand}
+            data-tour={PAGE_TOUR_TARGETS.advanced}
+            className={`transition-colors text-xs font-medium shrink-0 ${isExpanded ? 'text-blue-600 bg-blue-50' : 'text-slate-600 bg-slate-50'}`}
+          >
+            <span className="whitespace-nowrap">{isExpanded ? t('ofb_basic') : t('ofb_advanced_btn')}</span>
+            {isExpanded ? <UpOutlined /> : <DownOutlined />}
+          </Button>
         )}
 
         <div className="flex items-center gap-2 shrink-0 ml-auto">
           {!isActionHidden(SALES_PRODUCTS_SEARCH_RESET) && (
-          <Tooltip title={t('ofb_clear_tip')}>
-            <Button
-              icon={<ReloadOutlined className="text-slate-600" />}
-              onClick={onReset}
-              className="hover:border-slate-400 whitespace-nowrap"
-            >
-              {getFunctionTitleByCode(SALES_PRODUCTS_SEARCH_RESET, t('sfb_reset'), i18n.language)}
-            </Button>
-          </Tooltip>
+            <Tooltip title={t('ofb_clear_tip')}>
+              <Button
+                icon={<ReloadOutlined className="text-slate-600" />}
+                onClick={onReset}
+                className="hover:border-slate-400 whitespace-nowrap"
+              >
+                {getFunctionTitleByCode(SALES_PRODUCTS_SEARCH_RESET, t('sfb_reset'), i18n.language)}
+              </Button>
+            </Tooltip>
           )}
 
           {!isActionHidden(SALES_PRODUCTS_SEARCH_SUBMIT) && (
-          <Button
-            type="primary"
-            htmlType="submit"
-            data-tour={PAGE_TOUR_TARGETS.submit}
-            className="bg-blue-600 font-medium px-5 whitespace-nowrap"
-            icon={<SearchOutlined />}
-          >
+            <Button
+              type="primary"
+              htmlType="submit"
+              data-tour={PAGE_TOUR_TARGETS.submit}
+              className="bg-blue-600 font-medium px-5 whitespace-nowrap"
+              icon={<SearchOutlined />}
+            >
               {getFunctionTitleByCode(SALES_PRODUCTS_SEARCH_SUBMIT, t('sfb_submit'), i18n.language)}
-          </Button>
+            </Button>
           )}
         </div>
       </div>

@@ -1,8 +1,10 @@
 import React from 'react';
 import { Result, Button } from 'antd';
 
-
-export class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: unknown }> {
+export class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; error: unknown }
+> {
   constructor(props: { children: React.ReactNode }) {
     super(props);
     this.state = { hasError: false, error: null };
@@ -27,7 +29,13 @@ export class AppErrorBoundary extends React.Component<{ children: React.ReactNod
             title="500"
             subTitle="Xin lỗi, có lỗi xảy ra từ phía máy chủ."
             extra={[
-              <Button key="home" type="primary" onClick={() => { window.location.href = '/'; }}>
+              <Button
+                key="home"
+                type="primary"
+                onClick={() => {
+                  window.location.href = '/';
+                }}
+              >
                 Quay lại trang chủ
               </Button>,
               <Button key="retry" onClick={() => window.location.reload()}>

@@ -1,4 +1,4 @@
-import { advanceBubble, ensureBubblePosition } from "@/utils/bubblePhysics";
+import { advanceBubble, ensureBubblePosition } from '@/utils/bubblePhysics';
 import type { Variants } from 'motion/react';
 import { motion, useReducedMotion } from 'motion/react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -14,15 +14,20 @@ const splitVariants: Variants = {
 const charVariants: Variants = {
   hidden: { opacity: 0, y: 20, filter: 'blur(8px)' },
   visible: {
-    opacity: 1, y: 0, filter: 'blur(0px)',
+    opacity: 1,
+    y: 0,
+    filter: 'blur(0px)',
     transition: { duration: 0.45, ease: [0.25, 0.46, 0.45, 0.94] },
   },
 };
 const SplitText: React.FC<{ text: string }> = ({ text }) => (
   <motion.span variants={splitVariants} initial="hidden" animate="visible" aria-label={text}>
     {text.split('').map((ch, i) => (
-      <motion.span key={`${ch}-${i}`} variants={charVariants}
-        style={{ display: 'inline-block', whiteSpace: ch === ' ' ? 'pre' : undefined }}>
+      <motion.span
+        key={`${ch}-${i}`}
+        variants={charVariants}
+        style={{ display: 'inline-block', whiteSpace: ch === ' ' ? 'pre' : undefined }}
+      >
         {ch}
       </motion.span>
     ))}
@@ -33,33 +38,46 @@ const SplitText: React.FC<{ text: string }> = ({ text }) => (
 const DOT_COLORS = ['#93c5fd', '#c4b5fd', '#6ee7b7', '#fca5a5', '#fcd34d', '#818cf8', '#f9a8d4', '#67e8f9'];
 const rand = (seed: number) => {
   let s = seed;
-  return () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  return () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
 };
 const rnd = rand(20260920);
 /* Màu ngẫu nhiên thật — không set cứng: quay hue HSL */
 const randomColor = () => `hsl(${Math.floor(Math.random() * 360)} 90% 65%)`;
 interface DotCfg {
   id: string;
-  size: number; color: string;
-  fx: number; fy: number;      // neo (0-1) theo khung
-  ax: number; ay: number;      // biên độ lang thang (px)
-  sx: number; sy: number;      // tốc độ lang thang
-  px: number; py: number;      // pha
-  blink: number; delay: number;
+  size: number;
+  color: string;
+  fx: number;
+  fy: number; // neo (0-1) theo khung
+  ax: number;
+  ay: number; // biên độ lang thang (px)
+  sx: number;
+  sy: number; // tốc độ lang thang
+  px: number;
+  py: number; // pha
+  blink: number;
+  delay: number;
 }
 const BASE_DOTS: DotCfg[] = Array.from({ length: 60 }, (_, i) => ({
   id: `b${i}`,
   size: 8 + rnd() * 8,
   color: DOT_COLORS[i % DOT_COLORS.length],
-  fx: rnd(), fy: rnd(),
-  ax: 40 + rnd() * 60, ay: 40 + rnd() * 60,
-  sx: 0.0003 + rnd() * 0.0006, sy: 0.0003 + rnd() * 0.0006,
-  px: rnd() * Math.PI * 2, py: rnd() * Math.PI * 2,
+  fx: rnd(),
+  fy: rnd(),
+  ax: 40 + rnd() * 60,
+  ay: 40 + rnd() * 60,
+  sx: 0.0003 + rnd() * 0.0006,
+  sy: 0.0003 + rnd() * 0.0006,
+  px: rnd() * Math.PI * 2,
+  py: rnd() * Math.PI * 2,
   blink: 1.2 + rnd() * 1.6,
   delay: rnd() * 2,
 }));
 
-const MOUSE_RADIUS = 300;   // tầm hút chuột (px)
+const MOUSE_RADIUS = 300; // tầm hút chuột (px)
 const MOUSE_IDLE_MS = 500; // quá từng này không di chuột → bay tự do
 const MAX_EXTRA_DOTS = 120; // trần dot sinh thêm (giữ 60fps)
 let extraSeq = 0;
@@ -77,16 +95,16 @@ const HomePage: React.FC = () => {
   const lastShakeRef = useRef(0);
   const [extras, setExtras] = useState<DotCfg[]>([]);
   const [bursts, setBursts] = useState<Record<string, number>>({});
-  const allDots = useMemo(() => extras.length ? [...BASE_DOTS, ...extras] : BASE_DOTS, [extras]);
+  const allDots = useMemo(() => (extras.length ? [...BASE_DOTS, ...extras] : BASE_DOTS), [extras]);
   const dotsRef = useRef(allDots);
   dotsRef.current = allDots;
 
   useEffect(() => {
-    const activeIds = new Set(allDots.map(dot => dot.id));
+    const activeIds = new Set(allDots.map((dot) => dot.id));
     for (const map of [dotEls.current, posRef.current, kickRef.current]) {
       for (const id of map.keys()) if (!activeIds.has(id)) map.delete(id);
     }
-    setBursts(previous => {
+    setBursts((previous) => {
       const entries = Object.entries(previous).filter(([id]) => activeIds.has(id));
       return entries.length === Object.keys(previous).length ? previous : Object.fromEntries(entries);
     });
@@ -106,7 +124,10 @@ const HomePage: React.FC = () => {
       const mouseActive = mouse.x >= 0 && timestamp - mouse.t < MOUSE_IDLE_MS;
       const interval = 1000 / (mouseActive || kickRef.current.size ? 60 : 30) - 1;
       const elapsed = lastTsRef.current === null ? interval : timestamp - lastTsRef.current;
-      if (!reducedMotion && elapsed < interval) { raf = requestAnimationFrame(loop); return; }
+      if (!reducedMotion && elapsed < interval) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
       const dt = Math.min(0.04, elapsed / 1000);
       lastTsRef.current = timestamp;
       const smoothing = 1 - Math.exp(-dt * 7);
@@ -119,15 +140,25 @@ const HomePage: React.FC = () => {
         if (!reducedMotion) {
           const impulse = kickRef.current.get(dot.id);
           if (impulse) kickRef.current.delete(dot.id);
-          advanceBubble(position, dot, { timestamp, dt, width, height, gravity, mouse,
-            mouseActive, mouseRadius: MOUSE_RADIUS, impulse });
+          advanceBubble(position, dot, {
+            timestamp,
+            dt,
+            width,
+            height,
+            gravity,
+            mouse,
+            mouseActive,
+            mouseRadius: MOUSE_RADIUS,
+            impulse,
+          });
         }
         element.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
       }
       if (!reducedMotion) raf = requestAnimationFrame(loop);
     };
     const observer = new ResizeObserver(([entry]) => {
-      const nextWidth = entry.contentRect.width, nextHeight = entry.contentRect.height;
+      const nextWidth = entry.contentRect.width,
+        nextHeight = entry.contentRect.height;
       if (width > 0 && height > 0 && nextWidth > 0 && nextHeight > 0) {
         for (const position of posRef.current.values()) {
           position.x *= nextWidth / width;
@@ -159,17 +190,24 @@ const HomePage: React.FC = () => {
     let lastAcceleration: { x: number; y: number; z: number } | null = null;
     const clamp = (value: number) => Math.max(-1, Math.min(1, value));
     const onOrient = (event: DeviceOrientationEvent) => {
-      if (event.beta === null || event.gamma === null || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
+      if (event.beta === null || event.gamma === null || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma))
+        return;
       baseline ??= { beta: event.beta, gamma: event.gamma };
-      const angle = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
+      const angle = ((screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI) / 180;
       const x = clamp((event.gamma - baseline.gamma) / 25);
       const y = clamp((event.beta - baseline.beta) / 25);
-      gravityRef.current = { x: x * Math.cos(angle) + y * Math.sin(angle), y: y * Math.cos(angle) - x * Math.sin(angle) };
+      gravityRef.current = {
+        x: x * Math.cos(angle) + y * Math.sin(angle),
+        y: y * Math.cos(angle) - x * Math.sin(angle),
+      };
     };
     const onMotion = (event: DeviceMotionEvent) => {
       const acceleration = event.acceleration;
-      const sample = acceleration && (Number.isFinite(acceleration.x) || Number.isFinite(acceleration.y) || Number.isFinite(acceleration.z))
-        ? acceleration : event.accelerationIncludingGravity;
+      const sample =
+        acceleration &&
+        (Number.isFinite(acceleration.x) || Number.isFinite(acceleration.y) || Number.isFinite(acceleration.z))
+          ? acceleration
+          : event.accelerationIncludingGravity;
       if (!sample) return;
       const next = { x: sample.x ?? 0, y: sample.y ?? 0, z: sample.z ?? 0 };
       const previous = lastAcceleration;
@@ -180,7 +218,8 @@ const HomePage: React.FC = () => {
       if (jerk > 12 && now - lastShakeRef.current > 500) {
         lastShakeRef.current = now;
         for (const dot of dotsRef.current) {
-          const angle = Math.random() * Math.PI * 2, speed = 140 + Math.random() * 100;
+          const angle = Math.random() * Math.PI * 2,
+            speed = 140 + Math.random() * 100;
           kickRef.current.set(dot.id, { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed });
         }
       }
@@ -208,10 +247,12 @@ const HomePage: React.FC = () => {
     motionGrantedRef.current = true;
     type SensorPermission = { requestPermission?: () => Promise<string> };
     const sensors: SensorPermission[] = [];
-    if (typeof DeviceOrientationEvent !== 'undefined') sensors.push(DeviceOrientationEvent as unknown as SensorPermission);
+    if (typeof DeviceOrientationEvent !== 'undefined')
+      sensors.push(DeviceOrientationEvent as unknown as SensorPermission);
     if (typeof DeviceMotionEvent !== 'undefined') sensors.push(DeviceMotionEvent as unknown as SensorPermission);
     for (const sensor of sensors) {
-      if (sensor.requestPermission) void sensor.requestPermission().catch(error => console.warn('Home: Không lấy được quyền cảm biến.', error));
+      if (sensor.requestPermission)
+        void sensor.requestPermission().catch((error) => console.warn('Home: Không lấy được quyền cảm biến.', error));
     }
   };
 
@@ -234,7 +275,8 @@ const HomePage: React.FC = () => {
     const px = e.detail === 0 ? r.width / 2 : e.clientX - r.left;
     const py = e.detail === 0 ? r.height / 2 : e.clientY - r.top;
     posRef.current.set(id, { x: px, y: py, vx: 0, vy: 0 }); // neo vị trí thật ngay → không nhảy frame đầu
-    const kang = Math.random() * Math.PI * 2, ksp = 60 + Math.random() * 90;
+    const kang = Math.random() * Math.PI * 2,
+      ksp = 60 + Math.random() * 90;
     kickRef.current.set(id, { x: Math.cos(kang) * ksp, y: Math.sin(kang) * ksp }); // bật tỏa ra
     const dot: DotCfg = {
       id,
@@ -242,17 +284,21 @@ const HomePage: React.FC = () => {
       color: randomColor(),
       fx: px / r.width,
       fy: py / r.height,
-      ax: 40 + Math.random() * 70, ay: 40 + Math.random() * 70,
-      sx: 0.0003 + Math.random() * 0.0007, sy: 0.0003 + Math.random() * 0.0007,
-      px: Math.random() * Math.PI * 2, py: Math.random() * Math.PI * 2,
+      ax: 40 + Math.random() * 70,
+      ay: 40 + Math.random() * 70,
+      sx: 0.0003 + Math.random() * 0.0007,
+      sy: 0.0003 + Math.random() * 0.0007,
+      px: Math.random() * Math.PI * 2,
+      py: Math.random() * Math.PI * 2,
       blink: 1.1 + Math.random() * 1.6,
       delay: 0,
     };
-    setExtras(prev => [...prev.slice(-(MAX_EXTRA_DOTS - 1)), dot]);
+    setExtras((prev) => [...prev.slice(-(MAX_EXTRA_DOTS - 1)), dot]);
   };
 
   return (
-    <button type="button"   
+    <button
+      type="button"
       ref={rootRef}
       className="native-action relative flex w-full min-w-0 select-none items-center justify-center overflow-hidden"
       style={{ minHeight: 'calc(100svh - 160px)', contain: 'layout paint', isolation: 'isolate', touchAction: 'pan-y' }}
@@ -261,13 +307,14 @@ const HomePage: React.FC = () => {
       onClick={handleSpawn}
     >
       {/* Dots tương tác chuột */}
-      {allDots.map(d => (
+      {allDots.map((d) => (
         <div
           key={d.id}
-          ref={el => {
+          ref={(el) => {
             dotEls.current.set(d.id, el);
             const position = posRef.current.get(d.id);
-            if (el && reducedMotion && position) el.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
+            if (el && reducedMotion && position)
+              el.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
           }}
           className="pointer-events-none absolute left-0 top-0"
           style={{ willChange: reducedMotion ? undefined : 'transform' }}
@@ -275,23 +322,28 @@ const HomePage: React.FC = () => {
           <motion.div
             className="absolute cursor-pointer rounded-full"
             style={{
-              width: d.size, height: d.size,
-              marginLeft: -d.size / 2, marginTop: -d.size / 2,
-              background: d.color, boxShadow: `0 0 14px 4px ${d.color}`,
+              width: d.size,
+              height: d.size,
+              marginLeft: -d.size / 2,
+              marginTop: -d.size / 2,
+              background: d.color,
+              boxShadow: `0 0 14px 4px ${d.color}`,
               pointerEvents: 'auto',
             }}
             animate={reducedMotion ? { opacity: 0.7 } : { scale: [1, 1.12, 1], opacity: [0.65, 0.9, 0.65] }}
             transition={{ duration: d.blink, repeat: Infinity, ease: 'easeInOut', delay: d.delay }}
             whileTap={{ scale: 2.4 }}
-            onClick={() => setBursts(prev => ({ ...prev, [d.id]: (prev[d.id] || 0) + 1 }))}
+            onClick={() => setBursts((prev) => ({ ...prev, [d.id]: (prev[d.id] || 0) + 1 }))}
           />
           {(bursts[d.id] || 0) > 0 && (
             <motion.span
               key={bursts[d.id]}
               className="pointer-events-none absolute rounded-full border-2"
               style={{
-                width: d.size, height: d.size,
-                marginLeft: -d.size / 2, marginTop: -d.size / 2,
+                width: d.size,
+                height: d.size,
+                marginLeft: -d.size / 2,
+                marginTop: -d.size / 2,
                 borderColor: d.color,
               }}
               initial={{ scale: 1, opacity: 0.9 }}

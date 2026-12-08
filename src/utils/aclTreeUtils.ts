@@ -1,9 +1,9 @@
-import { scalarText } from "./text";
-import type { FunctionNodeDto, PermissionNodeDto } from "@/types/accessControlContracts";
-import { FUNCTION_STATUS, NAV_TYPES, WILDCARD_GRANT } from "@/constants/functionCodes";
-import { cloneJson } from "./aclJson";
+import { scalarText } from './text';
+import type { FunctionNodeDto, PermissionNodeDto } from '@/types/accessControlContracts';
+import { FUNCTION_STATUS, NAV_TYPES, WILDCARD_GRANT } from '@/constants/functionCodes';
+import { cloneJson } from './aclJson';
 
-export { safeJsonParse, cloneJson } from "./aclJson";
+export { safeJsonParse, cloneJson } from './aclJson';
 
 const titleKeyFallbacks: Record<string, string> = {
   overview: 'Tổng quan',
@@ -24,7 +24,7 @@ function toReadableTitle(value: string): string {
   return String(value || '')
     .replace(/^accessControl\./, '')
     .replace(/[._-]+/g, ' ')
-    .replace(/\b\w/g, char => char.toUpperCase());
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 export function cloneTree(tree: FunctionNodeDto[]): FunctionNodeDto[] {
@@ -77,7 +77,9 @@ export function validateFunctionTree(tree: FunctionNodeDto[]): string[] {
       seen.add(node.functionCode);
       const legacyMap = (node as unknown as Record<string, unknown>).mapFunctionCode;
       if (legacyMap) {
-        errors.push(`[LEGACY MAP] node id=${node.id} (${node.functionCode}) còn mapFunctionCode="${scalarText(legacyMap)}" — đã bỏ mô hình 2 tầng`);
+        errors.push(
+          `[LEGACY MAP] node id=${node.id} (${node.functionCode}) còn mapFunctionCode="${scalarText(legacyMap)}" — đã bỏ mô hình 2 tầng`,
+        );
       }
       if (node.children?.length) walk(node.children);
     }
@@ -104,8 +106,8 @@ export function sortFunctionTree(nodes: FunctionNodeDto[]): FunctionNodeDto[] {
 export function filterActiveNodes(nodes: FunctionNodeDto[]): FunctionNodeDto[] {
   if (!Array.isArray(nodes) || nodes.length === 0) return [];
   return nodes
-    .filter(node => node.status === FUNCTION_STATUS.ACTIVE)
-    .map(node => ({
+    .filter((node) => node.status === FUNCTION_STATUS.ACTIVE)
+    .map((node) => ({
       ...node,
       children: node.children ? filterActiveNodes(node.children) : undefined,
     }));
@@ -170,10 +172,14 @@ export function buildPermissionTreeFromFunctionTree(nodes: FunctionNodeDto[]): P
   };
 
   return nodes
-    .filter(node => node.status === FUNCTION_STATUS.ACTIVE)
-    .map(node => ({
+    .filter((node) => node.status === FUNCTION_STATUS.ACTIVE)
+    .map((node) => ({
       key: node.functionCode,
-      title: node.titleName?.vi || node.titleName?.en || titleKeyFallbacks[node.titleKey || ''] || toReadableTitle(node.functionCode),
+      title:
+        node.titleName?.vi ||
+        node.titleName?.en ||
+        titleKeyFallbacks[node.titleKey || ''] ||
+        toReadableTitle(node.functionCode),
       titleName: node.titleName,
       type: mapType(node.type),
       code: node.functionCode,

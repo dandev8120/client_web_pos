@@ -1,33 +1,33 @@
-import { SmartTable } from "@/components/tables/SmartTable";
+import { SmartTable } from '@/components/tables/SmartTable';
 import type { ModalProps } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Form, Input, Switch, Button, Space, Tooltip, Tag, Modal, Drawer, App } from 'antd';
 import { EditOutlined, DeleteOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { emailService } from "@/services/emailService";
+import { emailService } from '@/services/emailService';
 import {
   EmailTemplateDto,
   EmailTemplateRequestDto,
   EmailTemplateVariableDto,
   EmailPreviewResultDto,
-} from "@/types/emailContracts";
-import type { SmartTableColumn } from "@/components/tables/SmartTable";
-import DataSectionSkeleton from "@/components/feedback/DataSectionSkeleton";
-import { useDelayedLoading } from "@/hooks/useDelayedLoading";
-import { message } from "@/components/feedback/toastMessage";
-import { getFunctionTitleByCode } from "@/utils/accessControlSelectors";
-import { SYSTEM_EMAIL_CREATE, SYSTEM_EMAIL_EDIT, SYSTEM_EMAIL_DELETE } from "@/constants/functionCodes";
+} from '@/types/emailContracts';
+import type { SmartTableColumn } from '@/components/tables/SmartTable';
+import DataSectionSkeleton from '@/components/feedback/DataSectionSkeleton';
+import { useDelayedLoading } from '@/hooks/useDelayedLoading';
+import { message } from '@/components/feedback/toastMessage';
+import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
+import { SYSTEM_EMAIL_CREATE, SYSTEM_EMAIL_EDIT, SYSTEM_EMAIL_DELETE } from '@/constants/functionCodes';
 
 interface Props {
   access: Record<string, boolean>;
 }
 
 const renderTemplateActions: ModalProps['footer'] = (_, { OkBtn, CancelBtn }) => (
-          <Space>
-            <CancelBtn />
-            <OkBtn />
-          </Space>
-        );
+  <Space>
+    <CancelBtn />
+    <OkBtn />
+  </Space>
+);
 
 const EMPTY: EmailTemplateRequestDto = {
   usageCode: '',
@@ -59,7 +59,7 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
   const [previewData, setPreviewData] = useState('{\n  "customer_name": "Nguyễn Văn A"\n}');
 
   const showSkeleton = useDelayedLoading(loading, 400);
-  const can = (code: string) => access[code] === true;
+  const can = useCallback((code: string) => access[code] === true, [access]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,20 +90,23 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
     setFormOpen(true);
   };
 
-  const openEdit = (record: EmailTemplateDto) => {
-    setEditingId(record.id);
-    form.setFieldsValue({
-      usageCode: record.usageCode,
-      name: record.name,
-      description: record.description ?? '',
-      subject: record.subject,
-      htmlBody: record.htmlBody,
-      textBody: record.textBody ?? '',
-      enabled: record.enabled,
-    });
-    setVariables(record.variables.map(variable => ({ ...variable, dataKey: variable.dataKey ?? variable.key })));
-    setFormOpen(true);
-  };
+  const openEdit = useCallback(
+    (record: EmailTemplateDto) => {
+      setEditingId(record.id);
+      form.setFieldsValue({
+        usageCode: record.usageCode,
+        name: record.name,
+        description: record.description ?? '',
+        subject: record.subject,
+        htmlBody: record.htmlBody,
+        textBody: record.textBody ?? '',
+        enabled: record.enabled,
+      });
+      setVariables(record.variables.map((variable) => ({ ...variable, dataKey: variable.dataKey ?? variable.key })));
+      setFormOpen(true);
+    },
+    [form],
+  );
 
   const handleSave = async () => {
     // Thêm mới cần CREATE, sửa cần EDIT.
@@ -133,27 +136,30 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
     }
   };
 
-  const handleDelete = (record: EmailTemplateDto) => {
-    modal.confirm({
-      title: t('eml_template_delete_confirm'),
-      content: t('eml_template_delete_desc', { name: record.name }),
-      okText: getFunctionTitleByCode(SYSTEM_EMAIL_DELETE, t('eml_delete'), i18n.language),
-      okButtonProps: { danger: true },
-      cancelText: t('eml_cancel'),
-      onOk: async () => {
-        try {
-          await emailService.deleteTemplate(record.id);
-          message.success(t('eml_template_deleted'));
-          await load();
-        } catch (e: any) {
-          message.error(e?.message || t('eml_delete_failed'));
-        }
-      },
-    });
-  };
+  const handleDelete = useCallback(
+    (record: EmailTemplateDto) => {
+      modal.confirm({
+        title: t('eml_template_delete_confirm'),
+        content: t('eml_template_delete_desc', { name: record.name }),
+        okText: getFunctionTitleByCode(SYSTEM_EMAIL_DELETE, t('eml_delete'), i18n.language),
+        okButtonProps: { danger: true },
+        cancelText: t('eml_cancel'),
+        onOk: async () => {
+          try {
+            await emailService.deleteTemplate(record.id);
+            message.success(t('eml_template_deleted'));
+            await load();
+          } catch (e: any) {
+            message.error(e?.message || t('eml_delete_failed'));
+          }
+        },
+      });
+    },
+    [i18n.language, load, modal, t],
+  );
 
   const handleDeleteSelected = () => {
-    const selected = rows.filter(row => selectedRowKeys.includes(row.id));
+    const selected = rows.filter((row) => selectedRowKeys.includes(row.id));
     if (!selected.length) return;
     modal.confirm({
       title: t('eml_delete_selected_confirm'),
@@ -162,8 +168,8 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
       okButtonProps: { danger: true },
       cancelText: t('eml_cancel'),
       onOk: async () => {
-        const results = await Promise.allSettled(selected.map(row => emailService.deleteTemplate(row.id)));
-        const deleted = results.filter(result => result.status === 'fulfilled').length;
+        const results = await Promise.allSettled(selected.map((row) => emailService.deleteTemplate(row.id)));
+        const deleted = results.filter((result) => result.status === 'fulfilled').length;
         const failed = results.length - deleted;
         setSelectedRowKeys([]);
         if (deleted) message.success(t('eml_bulk_delete_success', { count: deleted }));
@@ -173,24 +179,26 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
     });
   };
 
-
-  const handlePreview = async (record: EmailTemplateDto) => {
-    setPreviewOpen(true);
-    setPreviewLoading(true);
-    try {
-      let data: Record<string, any> = {};
+  const handlePreview = useCallback(
+    async (record: EmailTemplateDto) => {
+      setPreviewOpen(true);
+      setPreviewLoading(true);
       try {
-        data = JSON.parse(previewData);
-      } catch {
-        message.warning(t('eml_preview_data_invalid'));
+        let data: Record<string, any> = {};
+        try {
+          data = JSON.parse(previewData);
+        } catch {
+          message.warning(t('eml_preview_data_invalid'));
+        }
+        setPreview(await emailService.preview({ templateId: record.id, data }));
+      } catch (e: any) {
+        message.error(e?.message || t('eml_preview_failed'));
+      } finally {
+        setPreviewLoading(false);
       }
-      setPreview(await emailService.preview({ templateId: record.id, data }));
-    } catch (e: any) {
-      message.error(e?.message || t('eml_preview_failed'));
-    } finally {
-      setPreviewLoading(false);
-    }
-  };
+    },
+    [previewData, t],
+  );
 
   const columns: SmartTableColumn<EmailTemplateDto>[] = useMemo(
     () => [
@@ -250,19 +258,19 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
                 onClick={() => handlePreview(record)}
               />
             </Tooltip>
-              <Button
-                size="small"
-                type="text"
-                danger
-                icon={<DeleteOutlined />}
-                disabled={!can(SYSTEM_EMAIL_DELETE)}
-                onClick={() => handleDelete(record)}
-              />
+            <Button
+              size="small"
+              type="text"
+              danger
+              icon={<DeleteOutlined />}
+              disabled={!can(SYSTEM_EMAIL_DELETE)}
+              onClick={() => handleDelete(record)}
+            />
           </Space>
         ),
       },
     ],
-    [t, can],
+    [t, can, i18n.language, openEdit, handlePreview, handleDelete],
   );
 
   const updateVariable = (index: number, field: keyof EmailTemplateVariableDto, val: any) => {
@@ -331,11 +339,7 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
       width: 90,
       align: 'center' as const,
       render: (v: boolean, _: any, index: number) => (
-        <Switch
-          size="small"
-          checked={Boolean(v)}
-          onChange={(val) => updateVariable(index, 'required', val)}
-        />
+        <Switch size="small" checked={Boolean(v)} onChange={(val) => updateVariable(index, 'required', val)} />
       ),
     },
     {
@@ -357,7 +361,7 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
   return (
     <>
       <Space>
-          <Button type="primary" icon={<PlusOutlined />} disabled={!can(SYSTEM_EMAIL_CREATE)} onClick={openCreate}>
+        <Button type="primary" icon={<PlusOutlined />} disabled={!can(SYSTEM_EMAIL_CREATE)} onClick={openCreate}>
           {getFunctionTitleByCode(SYSTEM_EMAIL_CREATE, t('eml_add_template'), i18n.language)}
         </Button>
       </Space>
@@ -365,12 +369,16 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
         <DataSectionSkeleton rows={4} />
       ) : (
         <SmartTable
-              responsiveExpanded={false}
-              allowBatchExport={false}
+          responsiveExpanded={false}
+          allowBatchExport={false}
           dataSource={rows}
           columns={columns}
           rowKey="id"
-          rowSelection={can(SYSTEM_EMAIL_DELETE) ? { selectedRowKeys, onChange: setSelectedRowKeys, preserveSelectedRowKeys: false } : undefined}
+          rowSelection={
+            can(SYSTEM_EMAIL_DELETE)
+              ? { selectedRowKeys, onChange: setSelectedRowKeys, preserveSelectedRowKeys: false }
+              : undefined
+          }
           selectedRowKeys={selectedRowKeys}
           onBatchDelete={handleDeleteSelected}
           size="small"
@@ -387,7 +395,11 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
         onCancel={closeForm}
         onOk={handleSave}
         confirmLoading={saving}
-        title={editingId ? getFunctionTitleByCode(SYSTEM_EMAIL_EDIT, t('eml_edit_template'), i18n.language) : getFunctionTitleByCode(SYSTEM_EMAIL_CREATE, t('eml_add_template'), i18n.language)}
+        title={
+          editingId
+            ? getFunctionTitleByCode(SYSTEM_EMAIL_EDIT, t('eml_edit_template'), i18n.language)
+            : getFunctionTitleByCode(SYSTEM_EMAIL_CREATE, t('eml_add_template'), i18n.language)
+        }
         okText={getFunctionTitleByCode(SYSTEM_EMAIL_EDIT, t('eml_save'), i18n.language)}
         cancelText={t('eml_cancel')}
         footer={renderTemplateActions}
@@ -416,7 +428,11 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
             </Form.Item>
           </div>
 
-          <Form.Item name="subject" label={t('eml_col_subject')} rules={[{ required: true, message: t('eml_required') }]}>
+          <Form.Item
+            name="subject"
+            label={t('eml_col_subject')}
+            rules={[{ required: true, message: t('eml_required') }]}
+          >
             <Input placeholder={t('eml_subject_placeholder')} />
           </Form.Item>
 
@@ -437,7 +453,15 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
                 onClick={() =>
                   setVariables((prev) => [
                     ...prev,
-                    { key: '', dataKey: '', label: '', sample: '', required: false, group: '', sortOrder: prev.length + 1 },
+                    {
+                      key: '',
+                      dataKey: '',
+                      label: '',
+                      sample: '',
+                      required: false,
+                      group: '',
+                      sortOrder: prev.length + 1,
+                    },
                   ])
                 }
               >
@@ -495,7 +519,7 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
               <DataSectionSkeleton rows={4} />
             ) : (
               <iframe
-              title={t('eml_preview')}
+                title={t('eml_preview')}
                 className="w-full rounded border border-slate-200 bg-white"
                 style={{ height: 420 }}
                 sandbox=""
@@ -509,7 +533,11 @@ export default function EmailTemplatePanel({ access }: Readonly<Props>) {
               <div className="text-xs text-gray-500 mb-1">{t('eml_placeholders_found')}</div>
               <Space size={4} wrap>
                 {preview.placeholders.map((p) => (
-                  <Tag key={p} className="font-mono">{'{{'}{p}{'}}'}</Tag>
+                  <Tag key={p} className="font-mono">
+                    {'{{'}
+                    {p}
+                    {'}}'}
+                  </Tag>
                 ))}
               </Space>
             </div>

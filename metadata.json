@@ -7,9 +7,7 @@
   "logoUrlVAT": "/images/logo.ico",
   "description": "Imported from GitHub: dandev8120/client_web_pos duongchidan software developer",
   "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_POSCENTER_API"
-  ],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_POSCENTER_API"],
   "title": "POS CENTER",
   "header": "Biti's Software - POS CENTER Portal",
   "footer": "© 2026 Biti's Software - POS CENTER Portal.",

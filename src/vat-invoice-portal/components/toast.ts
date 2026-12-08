@@ -4,24 +4,18 @@
  * ngược lên hạ tầng quản trị; thay đổi toast quản trị không ảnh hưởng trang public.
  */
 import type { ReactNode } from 'react';
-import {
-  gooeyToast,
-  type GooeyToastAction,
-  type GooeyToastOptions,
-  type GooeyToasterProps,
-} from 'goey-toast';
+import { gooeyToast, type GooeyToastAction, type GooeyToastOptions, type GooeyToasterProps } from 'goey-toast';
 
 const TOAST_TITLES = new Map<unknown, 'Thành công' | 'Có lỗi xảy ra' | 'Cảnh báo'>([
   ['success', 'Thành công'],
   ['error', 'Có lỗi xảy ra'],
-  ['warning', 'Cảnh báo']
+  ['warning', 'Cảnh báo'],
 ]);
 
 const TOAST_DURATIONS = new Map<unknown, 6500 | 5500>([
   ['error', 6500],
-  ['warning', 5500]
+  ['warning', 5500],
 ]);
-
 
 export const goeyToasterConfig: GooeyToasterProps = {
   position: 'top-center',
@@ -45,10 +39,9 @@ type ToastInput = ReactNode | null | undefined;
 
 function show(kind: 'success' | 'error' | 'info' | 'warning' | 'default', input?: ToastInput) {
   const description = typeof input === 'string' || input ? (input as ReactNode) : undefined;
-  const title =
-    (TOAST_TITLES.get(kind) ?? 'Thông báo');
+  const title = TOAST_TITLES.get(kind) ?? 'Thông báo';
   const options: GooeyToastOptions = {
-    duration: (TOAST_DURATIONS.get(kind) ?? 3500),
+    duration: TOAST_DURATIONS.get(kind) ?? 3500,
     preset: kind === 'error' || kind === 'warning' ? 'snappy' : 'smooth',
     showProgress: true,
     ...(description !== undefined ? { description } : {}),

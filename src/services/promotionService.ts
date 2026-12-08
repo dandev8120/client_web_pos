@@ -1,12 +1,12 @@
-import seedPromotionsJson from "@/seed/seedPromotions.json";
+import seedPromotionsJson from '@/seed/seedPromotions.json';
 import {
   VisualPresetDto,
   ConsoleMenuDto,
   PromotionRequestDto,
   PromotionResponseDto,
   PromotionMapper,
-} from "@/types/promotionContracts";
-import { STORAGE_KEYS } from "@/constants/storageKeys";
+} from '@/types/promotionContracts';
+import { STORAGE_KEYS } from '@/constants/storageKeys';
 
 const PRESETS_STORAGE_KEY = STORAGE_KEYS.PROMO_PRESETS;
 const MENUS_STORAGE_KEY = STORAGE_KEYS.POS_CONSOLE_MENUS;
@@ -86,7 +86,7 @@ export class PromotionService {
 
   public deletePromotion(key: string): boolean {
     const list = this.getPromotions();
-    const filtered = list.filter(p => p.key !== key && p.code !== key);
+    const filtered = list.filter((p) => p.key !== key && p.code !== key);
     if (filtered.length !== list.length) {
       this.savePromotions(filtered);
       return true;

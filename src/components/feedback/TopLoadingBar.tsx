@@ -52,7 +52,7 @@ export const TopLoadingBar: React.FC = () => {
             transition={{ ease: 'easeOut', duration: 0.25 }}
           >
             {/* Shimmer light effect overlay */}
-            <motion.div 
+            <motion.div
               className="absolute inset-0 bg-gradient-to-r from-transparent via-white/60 to-transparent w-full h-full"
               animate={{ x: ['-100%', '100%'] }}
               transition={{ repeat: Infinity, duration: 0.8, ease: 'linear' }}
@@ -65,4 +65,3 @@ export const TopLoadingBar: React.FC = () => {
 };
 
 export default TopLoadingBar;
-

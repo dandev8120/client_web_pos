@@ -1,10 +1,10 @@
-import { createClientId } from "@/utils/clientId";
+import { createClientId } from '@/utils/clientId';
 import axios, { AxiosError, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
-import { APP_VERSION } from "@/generated/version";
-import { STORAGE_KEYS } from "@/constants/storageKeys";
-import { TOKEN_STORAGE_KEY, getAccessTokenSid } from "@/utils/authStorage";
-import { API_CONFIG } from "@/api/config";
-import { ApiResponse } from "@/api/apiResponse";
+import { APP_VERSION } from '@/generated/version';
+import { STORAGE_KEYS } from '@/constants/storageKeys';
+import { TOKEN_STORAGE_KEY, getAccessTokenSid } from '@/utils/authStorage';
+import { API_CONFIG } from '@/api/config';
+import { ApiResponse } from '@/api/apiResponse';
 
 export const CLIENT_APP_NAME = 'POS-CLIENT-APP';
 const AUDIT_EVENT = 'pos:audit-http';
@@ -19,7 +19,9 @@ function getIssuedDeviceId() {
     const config = JSON.parse(localStorage.getItem(STORAGE_KEYS.APP_CONFIG) || 'null') as { deviceId?: string } | null;
     const sid = getAccessTokenSid(getStoredToken());
     return sid && config?.deviceId === sid ? sid : '';
-  } catch { return ''; }
+  } catch {
+    return '';
+  }
 }
 
 function setHeader(config: InternalAxiosRequestConfig, key: string, value: string) {
@@ -72,7 +74,7 @@ export function createHttpClient(config: AxiosRequestConfig = {}) {
 
   client.interceptors.request.use((requestConfig) => {
     const requestUrl = new URL(client.getUri(requestConfig), window.location.origin);
-    if (['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.io'].some(suffix => requestUrl.hostname.endsWith(suffix))) {
+    if (['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.io'].some((suffix) => requestUrl.hostname.endsWith(suffix))) {
       setHeader(requestConfig, 'ngrok-skip-browser-warning', 'true');
     }
     Object.entries(getDefaultHeaders()).forEach(([key, value]) => {
@@ -91,40 +93,48 @@ export function createHttpClient(config: AxiosRequestConfig = {}) {
   });
 
   client.interceptors.response.use(
-    response => {
-      window.dispatchEvent(new CustomEvent(AUDIT_EVENT, { detail: {
-        traceId: (response.config as any).__auditTraceId,
-        startedAt: (response.config as any).__auditStartedAt,
-        method: response.config.method || 'get',
-        url: client.getUri(response.config),
-        baseURL: response.config.baseURL,
-        requestBody: response.config.data,
-        requestHeaders: response.config.headers,
-        responseHeaders: response.headers,
-        status: response.status,
-        body: response.data,
-      } }));
+    (response) => {
+      window.dispatchEvent(
+        new CustomEvent(AUDIT_EVENT, {
+          detail: {
+            traceId: (response.config as any).__auditTraceId,
+            startedAt: (response.config as any).__auditStartedAt,
+            method: response.config.method || 'get',
+            url: client.getUri(response.config),
+            baseURL: response.config.baseURL,
+            requestBody: response.config.data,
+            requestHeaders: response.config.headers,
+            responseHeaders: response.headers,
+            status: response.status,
+            body: response.data,
+          },
+        }),
+      );
       return response;
     },
-    error => {
+    (error) => {
       const requestConfig = error?.config;
       if (requestConfig && typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent(AUDIT_EVENT, { detail: {
-          traceId: requestConfig.__auditTraceId,
-          startedAt: requestConfig.__auditStartedAt,
-          method: requestConfig.method || 'get',
-          url: client.getUri(requestConfig),
-          baseURL: requestConfig.baseURL,
-          requestBody: requestConfig.data,
-          requestHeaders: requestConfig.headers,
-          responseHeaders: error.response?.headers,
-          status: error.response?.status || 0,
-          body: error.response?.data,
-          error: error.message || 'Network Failure',
-        } }));
+        window.dispatchEvent(
+          new CustomEvent(AUDIT_EVENT, {
+            detail: {
+              traceId: requestConfig.__auditTraceId,
+              startedAt: requestConfig.__auditStartedAt,
+              method: requestConfig.method || 'get',
+              url: client.getUri(requestConfig),
+              baseURL: requestConfig.baseURL,
+              requestBody: requestConfig.data,
+              requestHeaders: requestConfig.headers,
+              responseHeaders: error.response?.headers,
+              status: error.response?.status || 0,
+              body: error.response?.data,
+              error: error.message || 'Network Failure',
+            },
+          }),
+        );
       }
       return Promise.reject(error);
-    }
+    },
   );
 
   return client;
@@ -145,10 +155,7 @@ function toMessage(value: unknown, fallback: string) {
   return typeof value === 'string' && value.trim() ? value : fallback;
 }
 
-export function getAxiosErrorMessage<T = unknown>(
-  error: unknown,
-  fallback = 'Network Request Failed'
-): ApiResponse<T> {
+export function getAxiosErrorMessage<T = unknown>(error: unknown, fallback = 'Network Request Failed'): ApiResponse<T> {
   if (!axios.isAxiosError(error)) {
     return ApiResponse.error<T>(error instanceof Error ? error.message : fallback, 500);
   }
@@ -163,10 +170,7 @@ export function getAxiosErrorMessage<T = unknown>(
   }
 
   const responseBody = body as BackendErrorResponse<T>;
-  const message = toMessage(
-    responseBody.message,
-    toMessage(responseBody.error, axiosError.message || fallback)
-  );
+  const message = toMessage(responseBody.message, toMessage(responseBody.error, axiosError.message || fallback));
   let data: T | undefined;
   if (responseBody.data !== undefined) {
     data = responseBody.data;
@@ -176,12 +180,7 @@ export function getAxiosErrorMessage<T = unknown>(
     data = undefined;
   }
 
-  return new ApiResponse<T>(
-    false,
-    (data ?? null) as T,
-    message,
-    statusCode
-  );
+  return new ApiResponse<T>(false, (data ?? null) as T, message, statusCode);
 }
 
 export const httpClient = createHttpClient();

@@ -17,13 +17,7 @@ export class ApiResponse<T> {
   public timestamp: string;
   public pagination?: PaginationMeta;
 
-  constructor(
-    success: boolean,
-    data: T,
-    message: string = '',
-    code: number = 200,
-    pagination?: PaginationMeta
-  ) {
+  constructor(success: boolean, data: T, message: string = '', code: number = 200, pagination?: PaginationMeta) {
     this.success = success;
     this.data = data;
     this.message = message;
@@ -32,7 +26,12 @@ export class ApiResponse<T> {
     this.pagination = pagination;
   }
 
-  static success<T>(data: T, message: string = 'Success', code: number = 200, pagination?: PaginationMeta): ApiResponse<T> {
+  static success<T>(
+    data: T,
+    message: string = 'Success',
+    code: number = 200,
+    pagination?: PaginationMeta,
+  ): ApiResponse<T> {
     return new ApiResponse<T>(true, data, message, code, pagination);
   }
 
@@ -55,9 +54,7 @@ export class ApiResponseError<T = unknown> extends Error {
   }
 }
 
-export function toApiResponseError<T = unknown>(
-  response: ApiResponse<T>
-): ApiResponseError<T> {
+export function toApiResponseError<T = unknown>(response: ApiResponse<T>): ApiResponseError<T> {
   return new ApiResponseError(response);
 }
 
@@ -67,18 +64,16 @@ export function extractErrorMessage(data: unknown): string | null {
   }
 
   const messages = Object.values(data)
-    .flatMap(value => Array.isArray(value) ? value : [value])
-    .filter(value => typeof value === 'string' && value.trim());
+    .flatMap((value) => (Array.isArray(value) ? value : [value]))
+    .filter((value) => typeof value === 'string' && value.trim());
 
-  return messages.length > 0
-    ? [...new Set(messages)].join('\n')
-    : null;
+  return messages.length > 0 ? [...new Set(messages)].join('\n') : null;
 }
 
 export function createApiErrorResponse<T = unknown>(
   payload: any,
   fallbackMessage: string = 'Internal Error',
-  fallbackCode: number = 500
+  fallbackCode: number = 500,
 ): ApiResponse<T> {
   const rawCode = payload?.code ?? fallbackCode;
   const code = Number.isFinite(Number(rawCode)) ? Number(rawCode) : fallbackCode;

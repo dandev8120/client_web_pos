@@ -1,4 +1,4 @@
-import { scalarText } from "@/utils/text";
+import { scalarText } from '@/utils/text';
 /**
  * Admin-side VAT registration service (dùng trong trang quản trị:
  * VatConfig preview + OrderDetailView "lấy link VAT").
@@ -6,8 +6,8 @@ import { scalarText } from "@/utils/text";
  * Khác với `src/vat-invoice-portal/service.ts` (public, fetch độc lập):
  * file này ĐƯỢC PHÉP dùng API adapter quản trị `./api/vatApi` và contract dùng chung.
  */
-import { VatRegistrationLinkRequest } from "@/types/vatContracts";
-import { vatRegistrationEndpoints } from "@/api/endpoints";
+import { VatRegistrationLinkRequest } from '@/types/vatContracts';
+import { vatRegistrationEndpoints } from '@/api/endpoints';
 
 function beError(code: unknown, message: unknown, fallback: string): Error {
   const err: any = new Error(scalarText(message) || fallback);
@@ -22,7 +22,7 @@ export async function buildRegistrationUrl(req: VatRegistrationLinkRequest): Pro
   if (!ok) {
     throw beError(json?.code, json?.message || (result as any)?.message, 'Không tạo được liên kết đăng ký VAT.');
   }
-  const payload = (json.data ?? json);
+  const payload = json.data ?? json;
   const data = payload?.data ?? payload;
   const url = String(data?.url || '');
   if (!url) throw beError(data?.code, null, 'BE không trả về URL liên kết.');

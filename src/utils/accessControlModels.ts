@@ -1,5 +1,5 @@
-import { WILDCARD_GRANT } from "@/constants/functionCodes";
-import { FunctionNodeDto, RoleResponseDto } from "@/types/accessControlContracts";
+import { WILDCARD_GRANT } from '@/constants/functionCodes';
+import { FunctionNodeDto, RoleResponseDto } from '@/types/accessControlContracts';
 
 export interface AccessControlStats {
   totalRoles: number;
@@ -120,7 +120,7 @@ export class RoleEntity {
   }
 
   removeFunctionCode(code: string): void {
-    this.functionCodes = this.functionCodes.filter(c => c !== code);
+    this.functionCodes = this.functionCodes.filter((c) => c !== code);
   }
 
   isOwner(): boolean {
@@ -164,7 +164,7 @@ export class FunctionNodeEntity {
       icon: dto.icon,
       sortOrder: dto.sortOrder,
       status: dto.status,
-      children: (dto.children || []).map(c => FunctionNodeEntity.fromDto(c)),
+      children: (dto.children || []).map((c) => FunctionNodeEntity.fromDto(c)),
     });
   }
 
@@ -182,7 +182,7 @@ export class FunctionNodeEntity {
       url: this.url,
       sortOrder: this.sortOrder,
       status: this.status,
-      children: this.children.map(c => c.toDto()),
+      children: this.children.map((c) => c.toDto()),
     };
   }
 
@@ -200,11 +200,11 @@ export class FunctionNodeEntity {
   }
 
   removeChild(code: string): void {
-    this.children = this.children.filter(c => c.functionCode !== code);
+    this.children = this.children.filter((c) => c.functionCode !== code);
   }
 
   findChild(code: string): FunctionNodeEntity | undefined {
-    return this.children.find(c => c.functionCode === code);
+    return this.children.find((c) => c.functionCode === code);
   }
 }
 
@@ -234,7 +234,7 @@ export class UserGrantEntity {
   }
 
   removeFunctionCode(code: string): void {
-    this.functionCodes = this.functionCodes.filter(c => c !== code);
+    this.functionCodes = this.functionCodes.filter((c) => c !== code);
   }
 
   clear(): void {
@@ -259,8 +259,8 @@ export class AccessControlDataEntity {
     userGrants?: Record<string, string[]>;
   }): AccessControlDataEntity {
     return new AccessControlDataEntity({
-      roles: dtos.roles.map(r => RoleEntity.fromDto(r)),
-      functionTree: dtos.functionTree.map(f => FunctionNodeEntity.fromDto(f)),
+      roles: dtos.roles.map((r) => RoleEntity.fromDto(r)),
+      functionTree: dtos.functionTree.map((f) => FunctionNodeEntity.fromDto(f)),
       userGrants: dtos.userGrants ? UserGrantEntity.fromMap(dtos.userGrants) : [],
     });
   }
@@ -271,14 +271,14 @@ export class AccessControlDataEntity {
     userGrants: Record<string, string[]>;
   } {
     return {
-      roles: this.roles.map(r => r.toDto()),
-      functionTree: this.functionTree.map(f => f.toDto()),
-      userGrants: Object.fromEntries(this.userGrants.map(g => [g.subject, g.functionCodes])),
+      roles: this.roles.map((r) => r.toDto()),
+      functionTree: this.functionTree.map((f) => f.toDto()),
+      userGrants: Object.fromEntries(this.userGrants.map((g) => [g.subject, g.functionCodes])),
     };
   }
 
   getRole(code: string): RoleEntity | undefined {
-    return this.roles.find(r => r.code === code);
+    return this.roles.find((r) => r.code === code);
   }
 
   getFunctionNode(code: string): FunctionNodeEntity | undefined {
@@ -294,7 +294,7 @@ export class AccessControlDataEntity {
   }
 
   getUserGrant(subject: string): UserGrantEntity | undefined {
-    return this.userGrants.find(g => g.subject === subject);
+    return this.userGrants.find((g) => g.subject === subject);
   }
 
   addRole(role: RoleEntity): void {
@@ -307,7 +307,7 @@ export class AccessControlDataEntity {
   }
 
   removeRole(code: string): void {
-    this.roles = this.roles.filter(r => r.code !== code);
+    this.roles = this.roles.filter((r) => r.code !== code);
   }
 
   addUserGrant(grant: UserGrantEntity): void {
@@ -320,6 +320,6 @@ export class AccessControlDataEntity {
   }
 
   removeUserGrant(subject: string): void {
-    this.userGrants = this.userGrants.filter(g => g.subject !== subject);
+    this.userGrants = this.userGrants.filter((g) => g.subject !== subject);
   }
 }

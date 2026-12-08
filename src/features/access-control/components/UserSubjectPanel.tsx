@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Button, Input, Tag, Modal, Dropdown, App } from 'antd';
 import type { ColumnsType, TableProps } from 'antd/es/table';
-import { SmartTable } from "@/components/tables/SmartTable";
+import { SmartTable } from '@/components/tables/SmartTable';
 import {
   PlusOutlined,
   DeleteOutlined,
@@ -13,14 +13,14 @@ import {
   MoreOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { getFunctionTitleByCode } from "@/utils/accessControlSelectors";
+import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
 import {
   SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE,
   SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE,
   SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT,
   SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT,
   SYSTEM_ACCESS_CONTROL_REFRESH,
-} from "@/constants/functionCodes";
+} from '@/constants/functionCodes';
 
 interface UserSubjectPanelProps {
   subjects: string[];
@@ -128,7 +128,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
       okButtonProps: { danger: true },
       onOk: async () => {
         const deleted = await onBulkDelete(keys);
-        setBulkSelectedKeys(current => current.filter(key => !deleted.includes(String(key))));
+        setBulkSelectedKeys((current) => current.filter((key) => !deleted.includes(String(key))));
       },
     });
   };
@@ -139,7 +139,9 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
       dataIndex: 'subject',
       key: 'subject',
       render: (text: string) => (
-        <span className="font-mono text-xs text-slate-800 truncate block" title={text}>{text}</span>
+        <span className="font-mono text-xs text-slate-800 truncate block" title={text}>
+          {text}
+        </span>
       ),
     },
     {
@@ -148,9 +150,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
       key: 'count',
       width: 90,
       align: 'center' as const,
-      render: (_: any, record: UserRow) => (
-        <UserGrantCount count={grantsCountMap[record.subject] ?? 0} />
-      ),
+      render: (_: any, record: UserRow) => <UserGrantCount count={grantsCountMap[record.subject] ?? 0} />,
     },
     {
       title: '',
@@ -164,8 +164,12 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
           danger
           icon={<DeleteOutlined />}
           disabled={!canDelete}
-          aria-label={getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE, t('access_control_common_delete'), lang)}
-          onClick={e => {
+          aria-label={getFunctionTitleByCode(
+            SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE,
+            t('access_control_common_delete'),
+            lang,
+          )}
+          onClick={(e) => {
             e.stopPropagation();
             setConfirmDelete(record.subject);
           }}
@@ -201,7 +205,11 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
             disabled={!canCreate}
             className="bg-blue-600 hover:bg-blue-700 text-xs shadow-xs"
           >
-            {getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE, t('access_control_user_add_button'), lang)}
+            {getFunctionTitleByCode(
+              SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE,
+              t('access_control_user_add_button'),
+              lang,
+            )}
           </Button>
 
           <Dropdown
@@ -209,14 +217,22 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
               items: [
                 {
                   key: 'import',
-                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT, t('access_control_common_import_excel'), lang),
+                  label: getFunctionTitleByCode(
+                    SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT,
+                    t('access_control_common_import_excel'),
+                    lang,
+                  ),
                   icon: <ImportOutlined />,
                   onClick: onImport,
                   disabled: transferLoading || !onImport,
                 },
                 {
                   key: 'export',
-                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT, t('access_control_common_export_excel'), lang),
+                  label: getFunctionTitleByCode(
+                    SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT,
+                    t('access_control_common_export_excel'),
+                    lang,
+                  ),
                   icon: <ExportOutlined />,
                   onClick: onExportUser,
                   disabled: transferLoading,
@@ -226,7 +242,11 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
                 },
                 {
                   key: 'refresh',
-                  label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_REFRESH, t('access_control_common_refresh_data'), lang),
+                  label: getFunctionTitleByCode(
+                    SYSTEM_ACCESS_CONTROL_REFRESH,
+                    t('access_control_common_refresh_data'),
+                    lang,
+                  ),
                   icon: <ReloadOutlined />,
                   onClick: onRefresh,
                 },
@@ -234,7 +254,13 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
             }}
             trigger={['click']}
           >
-            <Button size="small" loading={transferLoading} icon={<MoreOutlined className="text-slate-500 hover:text-slate-800" />} onClick={e => e.stopPropagation()} className="text-slate-600 border-slate-200 !min-h-[32px] !min-w-[32px] !h-8 !w-8" />
+            <Button
+              size="small"
+              loading={transferLoading}
+              icon={<MoreOutlined className="text-slate-500 hover:text-slate-800" />}
+              onClick={(e) => e.stopPropagation()}
+              className="text-slate-600 border-slate-200 !min-h-[32px] !min-w-[32px] !h-8 !w-8"
+            />
           </Dropdown>
         </div>
       </div>
@@ -246,7 +272,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
           placeholder={t('access_control_user_search_placeholder')}
           prefix={<SearchOutlined className="text-slate-400 text-xs" />}
           value={quickSearch}
-          onChange={e => handleKeywordChange(e.target.value)}
+          onChange={(e) => handleKeywordChange(e.target.value)}
           allowClear
           className="rounded-lg"
         />
@@ -263,7 +289,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
         <SmartTable<UserRow>
           rowKey="subject"
           columns={columns}
-          dataSource={subjects.map(s => ({ key: s, subject: s }))}
+          dataSource={subjects.map((s) => ({ key: s, subject: s }))}
           rowSelection={rowSelection}
           selectedRowKeys={bulkSelectedKeys}
           onBatchDelete={canDelete ? handleConfirmBulkDelete : undefined}
@@ -280,16 +306,16 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
             showSizeChanger: true,
             pageSizeOptions: ['5', '6', '10', '20'],
             onChange: (page, pSize) => onPaginationChange?.(page, pSize),
-            showTotal: total => t('access_control_user_pagination_total', { total }),
+            showTotal: (total) => t('access_control_user_pagination_total', { total }),
           }}
-          rowClassName={record =>
+          rowClassName={(record) =>
             `cursor-pointer transition-colors ${
               record.subject === selectedSubject
                 ? 'bg-blue-50/80 border-l-4 border-blue-600 font-medium'
                 : 'hover:bg-slate-50'
             }`
           }
-          onRow={record => ({
+          onRow={(record) => ({
             onClick: () => {
               if (record.subject === selectedSubject) return;
               onSelect(record.subject);
@@ -313,7 +339,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
             placeholder={t('access_control_user_add_input_placeholder')}
             prefix={<SearchOutlined className="text-slate-400 text-xs" />}
             value={draft}
-            onChange={e => setDraft(e.target.value)}
+            onChange={(e) => setDraft(e.target.value)}
             onPressEnter={submitAdd}
             className="rounded-lg h-9 font-mono"
           />
@@ -322,9 +348,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
               {t('access_control_user_use_my_username', { username: mySubject })}
             </Button>
           )}
-          <p className="text-xs text-slate-400">
-            {t('access_control_user_add_helper_text')}
-          </p>
+          <p className="text-xs text-slate-400">{t('access_control_user_add_helper_text')}</p>
         </div>
       </Modal>
 

@@ -1,4 +1,4 @@
-import { scalarText } from "@/utils/text";
+import { scalarText } from '@/utils/text';
 import {
   VatInvoiceMapper,
   VatLinkSessionCache,
@@ -6,8 +6,8 @@ import {
   VatRegistrationLinkParams,
   VatRegistrationLinkRequest,
   VatRegistrationSubmitEnvelope,
-} from "@/types/vatContracts";
-import { vatInvoicePortalApi } from "./vatInvoicePortalApi";
+} from '@/types/vatContracts';
+import { vatInvoicePortalApi } from './vatInvoicePortalApi';
 
 /**
  * vatInvoicePortalService.ts — nghiệp vụ VAT public, dùng types/vatContracts và vatInvoicePortalApi.
@@ -31,7 +31,9 @@ function saveLinkSession(session: VatLinkSessionCache) {
   try {
     localStorage.setItem(LINK_SESSION_KEY, JSON.stringify(session));
     localStorage.removeItem(LEGACY_LINK_SESSION_KEY);
-  } catch { /* private mode → vẫn cho đi tiếp */ }
+  } catch {
+    /* private mode → vẫn cho đi tiếp */
+  }
 }
 
 function beError(code: unknown, message: unknown, fallback: string): Error {
@@ -45,7 +47,7 @@ function readPayload(result: any): { ok: boolean; json: any; payload: any } {
   if (!result?.success || !json || json.success === false) {
     return { ok: false, json, payload: null };
   }
-  const payload = (json.data ?? json);
+  const payload = json.data ?? json;
   return { ok: true, json, payload };
 }
 
@@ -53,12 +55,17 @@ async function sha256Hex(input: string): Promise<string> {
   try {
     if (typeof crypto !== 'undefined' && crypto.subtle) {
       const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      return Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
     }
-  } catch { /* môi trường không secure-context → tính tay */ }
-  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  } catch {
+    /* môi trường không secure-context → tính tay */
+  }
+  let h1 = 0xdeadbeef,
+    h2 = 0x41c6ce57;
   for (const character of input.split('')) {
-    const ch = (character.codePointAt(0) ?? 0);
+    const ch = character.codePointAt(0) ?? 0;
     h1 = Math.imul(h1 ^ ch, 2654435761);
     h2 = Math.imul(h2 ^ ch, 1597334677);
   }
@@ -73,15 +80,13 @@ export async function buildRegistrationUrl(req: VatRegistrationLinkRequest): Pro
   if (!ok || !payload || payload.success === false) {
     throw beError(json?.code, json?.message || result.message, 'Không tạo được liên kết đăng ký VAT.');
   }
-  const data = (payload.data ?? payload);
+  const data = payload.data ?? payload;
   const url = String(data?.url || '');
   if (!url) throw beError(data?.code, null, 'BE không trả về URL liên kết.');
   return url;
 }
 
-export async function verifyRegistrationLink(
-  params: Partial<VatRegistrationLinkParams>,
-): Promise<VatLinkVerifyResult> {
+export async function verifyRegistrationLink(params: Partial<VatRegistrationLinkParams>): Promise<VatLinkVerifyResult> {
   const site = (params.site || '').trim();
   const receipt = (params.receipt || '').trim();
   const amount = (params.amount || '').trim();
@@ -93,11 +98,20 @@ export async function verifyRegistrationLink(
   }
 
   const result = await vatInvoicePortalApi.verifyRegistrationLink({
-    site, receipt, amount, o, sig, v: VAT_INVOICE_PORTAL_CLIENT_VERSION,
+    site,
+    receipt,
+    amount,
+    o,
+    sig,
+    v: VAT_INVOICE_PORTAL_CLIENT_VERSION,
   });
   const { ok, json, payload } = readPayload(result);
   if (!ok || !payload || typeof payload !== 'object' || !payload.status) {
-    throw beError(json?.code || payload?.code, json?.message || payload?.message || result.message, 'Không kiểm tra được liên kết.');
+    throw beError(
+      json?.code || payload?.code,
+      json?.message || payload?.message || result.message,
+      'Không kiểm tra được liên kết.',
+    );
   }
   if (payload.status !== 'invalid') {
     const session: VatLinkSessionCache = {
@@ -135,7 +149,9 @@ export function getLinkSessionCache(): VatLinkSessionCache | null {
         try {
           localStorage.setItem(LINK_SESSION_KEY, raw);
           localStorage.removeItem(LEGACY_LINK_SESSION_KEY);
-        } catch { /* giữ key cũ để lần sau thử lại */ }
+        } catch {
+          /* giữ key cũ để lần sau thử lại */
+        }
       }
     }
     return raw ? JSON.parse(raw) : null;
@@ -158,7 +174,9 @@ export async function submitVatRegistration(input: {
     return left < right ? -1 : 1;
   });
   const canonical = JSON.stringify(input.values, keys);
-  const mac = await sha256Hex([canonical, session?.publicKey || FALLBACK_PUBLIC_KEY, session?.pkceVerifier || ''].join('|'));
+  const mac = await sha256Hex(
+    [canonical, session?.publicKey || FALLBACK_PUBLIC_KEY, session?.pkceVerifier || ''].join('|'),
+  );
   const envelope = {
     bill: input.bill,
     sig: input.sig,

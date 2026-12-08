@@ -4,12 +4,6 @@
   min-width: 0;
 }
 
-.smart-table-user-sized .ant-table-container table {
-  /* rc-table writes inline widths; user-resized columns must take precedence. */
-  width: var(--smart-table-width) !important;
-  min-width: var(--smart-table-width) !important;
-}
-
 .smart-table .ant-table {
   max-width: 100%;
 }
@@ -140,7 +134,7 @@
 }
 
 .smart-table-resize-handle::after {
-  content: "";
+  content: '';
   position: absolute;
   right: 0;
   top: 15%;
@@ -198,5 +192,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .smart-table-resize-handle::after { transition: none; }
+  .smart-table-resize-handle::after {
+    transition: none;
+  }
 }

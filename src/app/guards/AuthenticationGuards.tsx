@@ -2,11 +2,11 @@ import React, { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from 'react-oidc-context';
 import { UserManager } from 'oidc-client-ts';
-import { oidcConfig } from "@/utils/oidcConfig";
-import { purgeOidcLoginState, claimBusyReload } from "@/utils/oidcRecovery";
+import { oidcConfig } from '@/utils/oidcConfig';
+import { purgeOidcLoginState, claimBusyReload } from '@/utils/oidcRecovery';
 
-import { FullScreenLoading } from "@/components/feedback/FullScreenLoading";
-import { AUTH_RETURN_URL_KEY, normalizeReturnPath, getReturnPathFromLocation, type UserSession } from "@/utils/session";
+import { FullScreenLoading } from '@/components/feedback/FullScreenLoading';
+import { AUTH_RETURN_URL_KEY, normalizeReturnPath, getReturnPathFromLocation, type UserSession } from '@/utils/session';
 
 export function RequireAuthenticatedLayout({
   user,
@@ -53,7 +53,9 @@ export function ProviderBusyWatchdog({ auth }: Readonly<{ auth: ReturnType<typeo
       console.warn('[OIDC] Provider kẹt bận quá lâu ở', window.location.pathname, {
         isLoading: auth.isLoading,
         activeNavigator: auth.activeNavigator,
-        error: err ? [err.source, err.name, err.message].filter((value): value is string => typeof value === 'string').join(': ') : null,
+        error: err
+          ? [err.source, err.name, err.message].filter((value): value is string => typeof value === 'string').join(': ')
+          : null,
       });
       if (claimBusyReload()) {
         purgeOidcLoginState();

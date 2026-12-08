@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { DisconnectOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { message } from "@/components/feedback/toastMessage";
+import { message } from '@/components/feedback/toastMessage';
 
 const NETWORK_STATUS_TOAST_KEY = 'network-status-toast';
 

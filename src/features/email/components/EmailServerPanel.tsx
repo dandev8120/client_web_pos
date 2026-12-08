@@ -1,16 +1,21 @@
-import { isEmailAddress } from "@/utils/text";
+import { isEmailAddress } from '@/utils/text';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Form, Input, InputNumber, Select, Button, Space, Tooltip, Modal, App } from 'antd';
 import { EditOutlined, DeleteOutlined, SendOutlined, PlusOutlined, MailOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { emailService } from "@/services/emailService";
-import { EmailServerDto, EmailServerRequestDto } from "@/types/emailContracts";
-import { SmartTable, SmartTableColumn } from "@/components/tables/SmartTable";
-import DataSectionSkeleton from "@/components/feedback/DataSectionSkeleton";
-import { useDelayedLoading } from "@/hooks/useDelayedLoading";
-import { message } from "@/components/feedback/toastMessage";
-import { getFunctionTitleByCode } from "@/utils/accessControlSelectors";
-import { SYSTEM_EMAIL_CREATE, SYSTEM_EMAIL_EDIT, SYSTEM_EMAIL_DELETE, SYSTEM_EMAIL_SEND_TEST } from "@/constants/functionCodes";
+import { emailService } from '@/services/emailService';
+import { EmailServerDto, EmailServerRequestDto } from '@/types/emailContracts';
+import { SmartTable, SmartTableColumn } from '@/components/tables/SmartTable';
+import DataSectionSkeleton from '@/components/feedback/DataSectionSkeleton';
+import { useDelayedLoading } from '@/hooks/useDelayedLoading';
+import { message } from '@/components/feedback/toastMessage';
+import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
+import {
+  SYSTEM_EMAIL_CREATE,
+  SYSTEM_EMAIL_EDIT,
+  SYSTEM_EMAIL_DELETE,
+  SYSTEM_EMAIL_SEND_TEST,
+} from '@/constants/functionCodes';
 
 interface Props {
   /** Danh sách mã quyền user hiện tại — trang cha truyền xuống để ẩn nút. */
@@ -48,7 +53,7 @@ export default function EmailServerPanel({ access }: Readonly<Props>) {
   const [form] = Form.useForm<EmailServerRequestDto>();
 
   const showSkeleton = useDelayedLoading(loading, 400);
-  const can = (code: string) => access[code] === true;
+  const can = useCallback((code: string) => access[code] === true, [access]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -71,28 +76,31 @@ export default function EmailServerPanel({ access }: Readonly<Props>) {
     setOpen(true);
   };
 
-  const openEdit = (record: EmailServerDto) => {
-    setEditingId(record.id);
-    // Giữ nguyên các tuỳ chọn kỹ thuật của bản ghi đang sửa; chỉ cho admin
-    // chỉnh 5 trường nghiệp vụ.
-    form.setFieldsValue({
-      ...EMPTY,
-      name: record.defaultSenderName ?? '',
-      host: record.host,
-      port: record.port,
-      username: record.username ?? undefined,
-      password: undefined,
-      defaultSender: record.defaultSender ?? '',
-      enableSsl: record.enableSsl,
-      enableStartTls: record.enableStartTls,
-      isDefault: record.isDefault,
-      enabled: record.enabled,
-      timeoutMs: record.timeoutMs,
-      maxRetries: record.maxRetries,
-      sortOrder: record.sortOrder,
-    });
-    setOpen(true);
-  };
+  const openEdit = useCallback(
+    (record: EmailServerDto) => {
+      setEditingId(record.id);
+      // Giữ nguyên các tuỳ chọn kỹ thuật của bản ghi đang sửa; chỉ cho admin
+      // chỉnh 5 trường nghiệp vụ.
+      form.setFieldsValue({
+        ...EMPTY,
+        name: record.defaultSenderName ?? '',
+        host: record.host,
+        port: record.port,
+        username: record.username ?? undefined,
+        password: undefined,
+        defaultSender: record.defaultSender ?? '',
+        enableSsl: record.enableSsl,
+        enableStartTls: record.enableStartTls,
+        isDefault: record.isDefault,
+        enabled: record.enabled,
+        timeoutMs: record.timeoutMs,
+        maxRetries: record.maxRetries,
+        sortOrder: record.sortOrder,
+      });
+      setOpen(true);
+    },
+    [form],
+  );
 
   const handleSave = async () => {
     // Thêm mới cần CREATE, sửa cần EDIT.
@@ -127,24 +135,27 @@ export default function EmailServerPanel({ access }: Readonly<Props>) {
     }
   };
 
-  const handleDelete = (record: EmailServerDto) => {
-    modal.confirm({
-      title: t('eml_server_delete_confirm'),
-      content: t('eml_server_delete_desc', { name: record.name }),
-      okText: getFunctionTitleByCode(SYSTEM_EMAIL_DELETE, t('eml_delete'), i18n.language),
-      okButtonProps: { danger: true },
-      cancelText: t('eml_cancel'),
-      onOk: async () => {
-        try {
-          await emailService.deleteServer(record.id);
-          message.success(t('eml_server_deleted'));
-          await load();
-        } catch (e: any) {
-          message.error(e?.message || t('eml_delete_failed'));
-        }
-      },
-    });
-  };
+  const handleDelete = useCallback(
+    (record: EmailServerDto) => {
+      modal.confirm({
+        title: t('eml_server_delete_confirm'),
+        content: t('eml_server_delete_desc', { name: record.name }),
+        okText: getFunctionTitleByCode(SYSTEM_EMAIL_DELETE, t('eml_delete'), i18n.language),
+        okButtonProps: { danger: true },
+        cancelText: t('eml_cancel'),
+        onOk: async () => {
+          try {
+            await emailService.deleteServer(record.id);
+            message.success(t('eml_server_deleted'));
+            await load();
+          } catch (e: any) {
+            message.error(e?.message || t('eml_delete_failed'));
+          }
+        },
+      });
+    },
+    [i18n.language, load, modal, t],
+  );
 
   // Gửi thử chạy ĐỒNG BỘ để admin thấy ngay kết quả (khác luồng thật là ghi
   // outbox rồi Worker gửi sau). Nhập nhiều địa chỉ: Enter hoặc dấu phẩy cách.
@@ -160,13 +171,7 @@ export default function EmailServerPanel({ access }: Readonly<Props>) {
   };
 
   const runTest = async () => {
-    const recipients = Array.from(
-      new Set(
-        testTo
-          .map((x) => x.trim().toLowerCase())
-          .filter((x) => isEmailAddress(x))
-      ),
-    );
+    const recipients = Array.from(new Set(testTo.map((x) => x.trim().toLowerCase()).filter((x) => isEmailAddress(x))));
 
     if (recipients.length === 0) {
       message.warning(t('eml_test_email_required'));
@@ -222,9 +227,7 @@ export default function EmailServerPanel({ access }: Readonly<Props>) {
                 </span>
               )}
             </div>
-            {record.defaultSenderName && (
-              <div className="text-xs text-gray-500">{record.defaultSenderName}</div>
-            )}
+            {record.defaultSenderName && <div className="text-xs text-gray-500">{record.defaultSenderName}</div>}
           </div>
         ),
       },
@@ -274,25 +277,29 @@ export default function EmailServerPanel({ access }: Readonly<Props>) {
               />
             </Tooltip>
             <Button
-                size="small"
-                type="text"
-                danger
-                icon={<DeleteOutlined />}
-                disabled={!can(SYSTEM_EMAIL_DELETE)}
-                onClick={() => handleDelete(record)}
-              />
+              size="small"
+              type="text"
+              danger
+              icon={<DeleteOutlined />}
+              disabled={!can(SYSTEM_EMAIL_DELETE)}
+              onClick={() => handleDelete(record)}
+            />
           </Space>
         ),
       },
     ],
-    [t, can],
+    [t, can, i18n.language, openEdit, handleDelete],
   );
 
   return (
     <>
-    <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <Space>
-          <Button icon={<SendOutlined />} disabled={!can(SYSTEM_EMAIL_SEND_TEST) || rows.length === 0} onClick={() => openTest(rows[0])}>
+          <Button
+            icon={<SendOutlined />}
+            disabled={!can(SYSTEM_EMAIL_SEND_TEST) || rows.length === 0}
+            onClick={() => openTest(rows[0])}
+          >
             {getFunctionTitleByCode(SYSTEM_EMAIL_SEND_TEST, t('eml_test_send'), i18n.language)}
           </Button>
           <Button type="primary" icon={<PlusOutlined />} disabled={!can(SYSTEM_EMAIL_CREATE)} onClick={openCreate}>
@@ -314,7 +321,19 @@ export default function EmailServerPanel({ access }: Readonly<Props>) {
         />
       )}
 
-      <Modal open={open} onCancel={() => setOpen(false)} onOk={handleSave} confirmLoading={saving} title={editingId ? getFunctionTitleByCode(SYSTEM_EMAIL_EDIT, t('eml_edit_server'), i18n.language) : getFunctionTitleByCode(SYSTEM_EMAIL_CREATE, t('eml_add_server'), i18n.language)} okText={t('eml_save')} cancelText={t('eml_cancel')}>
+      <Modal
+        open={open}
+        onCancel={() => setOpen(false)}
+        onOk={handleSave}
+        confirmLoading={saving}
+        title={
+          editingId
+            ? getFunctionTitleByCode(SYSTEM_EMAIL_EDIT, t('eml_edit_server'), i18n.language)
+            : getFunctionTitleByCode(SYSTEM_EMAIL_CREATE, t('eml_add_server'), i18n.language)
+        }
+        okText={t('eml_save')}
+        cancelText={t('eml_cancel')}
+      >
         <Form form={form} layout="vertical" className="pt-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Form.Item name="host" label={t('eml_col_host')} rules={[{ required: true, message: t('eml_required') }]}>

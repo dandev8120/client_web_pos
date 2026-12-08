@@ -1,5 +1,6 @@
-import { createClientId } from "@/utils/clientId";
-import { getServerNow } from "@/utils/serverClock";
+import { auditPreview } from '@/utils/auditPreview';
+import { createClientId } from '@/utils/clientId';
+import { getServerNow } from '@/utils/serverClock';
 
 /**
  * Audit Log domain — mọi trường đều là class (không dùng JSONB khô).
@@ -8,9 +9,10 @@ import { getServerNow } from "@/utils/serverClock";
  */
 
 export interface AuditLogRawBodyDto {
-  preview: string;
+  preview: unknown;
   encoding?: string;
-  truncated?: boolean;
+  fields?: Record<string, string[]>;
+  files?: { id: string; fileName: string; contentType: string; length: number; downloadUrl: string }[];
 }
 
 export interface AuditLogResponseDto {
@@ -24,10 +26,29 @@ export interface AuditLogResponseDto {
   path: string;
   text?: string;
   value?: string;
-  user: { sub?: string; preferred_username?: string; roles?: string[]; machineName?: string; userDomainName?: string; operatingSystem?: string; processId?: number };
+  user: {
+    sub?: string;
+    preferred_username?: string;
+    roles?: string[];
+    machineName?: string;
+    userDomainName?: string;
+    operatingSystem?: string;
+    processId?: number;
+  };
   request?: { method: string; url: string; headers: Record<string, string>; body: AuditLogRawBodyDto | null } | null;
-  response?: { status: number; durationMs: number; headers: Record<string, string>; body: AuditLogRawBodyDto | null; error?: string } | null;
-  meta: Record<string, unknown> & { traceId: string; ipAddress?: string; browserName?: string; browserVersion?: string };
+  response?: {
+    status: number;
+    durationMs: number;
+    headers: Record<string, string>;
+    body: AuditLogRawBodyDto | null;
+    error?: string;
+  } | null;
+  meta: Record<string, unknown> & {
+    traceId: string;
+    ipAddress?: string;
+    browserName?: string;
+    browserVersion?: string;
+  };
 }
 
 export interface AuditLogExportFileDto {
@@ -41,36 +62,69 @@ export interface AuditLogExportResponseDto {
 
 /** One complete preview of captured data; old queued logs remain readable. */
 export class AuditRawBody {
-  constructor(public preview: string, public truncated = false, public encoding?: string) {}
+  constructor(
+    public preview: unknown,
+    public encoding?: string,
+    public fields?: AuditLogRawBodyDto['fields'],
+    public files?: AuditLogRawBodyDto['files'],
+  ) {}
 
-  static from(value: unknown, serializedJson?: string, truncated = false): AuditRawBody {
-    return new AuditRawBody(serializedJson ?? (typeof value === 'string' ? value : JSON.stringify(value) ?? 'null'), truncated);
+  static from(value: unknown): AuditRawBody {
+    return new AuditRawBody(
+      typeof value === 'string' ? value : (JSON.stringify(value) ?? 'null'),
+    );
   }
 
   toJSON(): Record<string, unknown> {
-    return { preview: this.preview, ...(this.encoding ? { encoding: this.encoding } : {}), ...(this.truncated ? { truncated: true } : {}) };
+    return {
+      preview: auditPreview(this.preview),
+      ...(this.encoding ? { encoding: this.encoding } : {}),
+      ...(this.fields ? { fields: this.fields } : {}),
+      ...(this.files ? { files: this.files } : {}),
+    };
   }
 
   static fromJSON(o: any): AuditRawBody {
-    return Object.hasOwn(o ?? {}, 'value')
-      ? AuditRawBody.from(o.value, undefined, o?.truncated === true)
-      : new AuditRawBody(o?.preview ?? '', o?.truncated === true, o?.encoding);
+    if (Object.hasOwn(o ?? {}, 'value')) return AuditRawBody.from(o.value);
+    const preview = Object.hasOwn(o ?? {}, 'preview') ? o.preview : '';
+    return new AuditRawBody(preview, o?.encoding, o?.fields, o?.files);
   }
 }
 
 /** Preserve the API account roles or the Worker machine identity returned by BE. */
 export class AuditUser {
-  constructor(public sub?: string, public preferred_username?: string, public roles?: string[],
-    public machineName?: string, public userDomainName?: string, public operatingSystem?: string, public processId?: number) {}
+  constructor(
+    public sub?: string,
+    public preferred_username?: string,
+    public roles?: string[],
+    public machineName?: string,
+    public userDomainName?: string,
+    public operatingSystem?: string,
+    public processId?: number,
+  ) {}
 
   toJSON(): Record<string, unknown> {
-    return { sub: this.sub, preferred_username: this.preferred_username, roles: this.roles,
-      machineName: this.machineName, userDomainName: this.userDomainName, operatingSystem: this.operatingSystem, processId: this.processId };
+    return {
+      sub: this.sub,
+      preferred_username: this.preferred_username,
+      roles: this.roles,
+      machineName: this.machineName,
+      userDomainName: this.userDomainName,
+      operatingSystem: this.operatingSystem,
+      processId: this.processId,
+    };
   }
 
   static fromJSON(o: any): AuditUser {
-    return new AuditUser(o?.sub ?? o?.userId, o?.preferred_username ?? o?.userName,
-      Array.isArray(o?.roles) ? o.roles : undefined, o?.machineName, o?.userDomainName, o?.operatingSystem, o?.processId);
+    return new AuditUser(
+      o?.sub ?? o?.userId,
+      o?.preferred_username ?? o?.userName,
+      Array.isArray(o?.roles) ? o.roles : undefined,
+      o?.machineName,
+      o?.userDomainName,
+      o?.operatingSystem,
+      o?.processId,
+    );
   }
 }
 
@@ -87,7 +141,12 @@ export class AuditRequest {
   }
 
   static fromJSON(o: any): AuditRequest {
-    return new AuditRequest(o?.method ?? 'GET', o?.url ?? '', o?.body ? AuditRawBody.fromJSON(o.body) : null, o?.headers ?? {});
+    return new AuditRequest(
+      o?.method ?? 'GET',
+      o?.url ?? '',
+      o?.body ? AuditRawBody.fromJSON(o.body) : null,
+      o?.headers ?? {},
+    );
   }
 }
 
@@ -101,12 +160,23 @@ export class AuditResponse {
   ) {}
 
   toJSON(): Record<string, unknown> {
-    return { status: this.status, durationMs: this.durationMs, headers: this.headers, body: this.body?.toJSON() ?? null, error: this.error };
+    return {
+      status: this.status,
+      durationMs: this.durationMs,
+      headers: this.headers,
+      body: this.body?.toJSON() ?? null,
+      error: this.error,
+    };
   }
 
   static fromJSON(o: any): AuditResponse {
-    return new AuditResponse(Number(o?.status) || 0, Number(o?.durationMs) || 0,
-      o?.body ? AuditRawBody.fromJSON(o.body) : null, o?.error, o?.headers ?? {});
+    return new AuditResponse(
+      Number(o?.status) || 0,
+      Number(o?.durationMs) || 0,
+      o?.body ? AuditRawBody.fromJSON(o.body) : null,
+      o?.error,
+      o?.headers ?? {},
+    );
   }
 }
 
@@ -197,7 +267,7 @@ export class AuditLog {
     id?: string,
     public eventId?: string,
     public eventName?: string,
-    public source = 'FE',
+    public source = 'Client',
   ) {
     this.id = id || createClientId();
   }
@@ -224,8 +294,11 @@ export class AuditLog {
   static fromJSON(o: any): AuditLog {
     let path = o?.path;
     if (!path) {
-      try { path = new URL(o?.meta?.locationHref || o?.request?.url || '/', 'https://audit.local').pathname; }
-      catch { path = '/'; }
+      try {
+        path = new URL(o?.meta?.locationHref || o?.request?.url || '/', 'https://audit.local').pathname;
+      } catch {
+        path = '/';
+      }
     }
     return new AuditLog(
       o?.timestamp ?? new Date().toISOString(),
@@ -241,7 +314,7 @@ export class AuditLog {
       o?.id,
       o?.eventId,
       o?.eventName ?? o?.text ?? o?.element ?? o?.action,
-      o?.source ?? 'FE',
+      o?.source ?? 'Client',
     );
   }
 }
@@ -276,14 +349,4 @@ export function createAuditLog(input: AuditLogInput): AuditLog {
     undefined,
     undefined,
   );
-}
-
-
-export interface ApplicationLogEntryDto {
-  id: string;
-  timestamp: string;
-  level: string;
-  source: string;
-  eventName: string;
-  message: string;
 }

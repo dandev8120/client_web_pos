@@ -61,8 +61,14 @@ function normalizeStockImages(raw: any): string[] {
   let source: unknown[] = [];
   if (Array.isArray(raw.images)) source = raw.images;
   else if (Array.isArray(raw.Images)) source = raw.Images;
-  return Array.from(new Set(source.filter((image): image is string => typeof image === 'string')
-    .map(image => image.trim()).filter(Boolean)));
+  return Array.from(
+    new Set(
+      source
+        .filter((image): image is string => typeof image === 'string')
+        .map((image) => image.trim())
+        .filter(Boolean),
+    ),
+  );
 }
 
 export class StockMapper {

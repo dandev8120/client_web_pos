@@ -1,5 +1,5 @@
-import { SmartTable } from "@/components/tables/SmartTable";
-import { keyedEntries } from "@/utils/text";
+import { SmartTable } from '@/components/tables/SmartTable';
+import { keyedEntries } from '@/utils/text';
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -42,11 +42,11 @@ import {
   Tooltip,
   Typography,
 } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { useFunctionAccessSet } from "@/features/access-control/components/FunctionGate";
-import PageContainer from "@/components/common/PageContainer";
+import { useFunctionAccessSet } from '@/features/access-control/components/FunctionGate';
+import PageContainer from '@/components/common/PageContainer';
 import {
   SYSTEM_VAT_CONFIG_CREATE,
   SYSTEM_VAT_CONFIG_DELETE,
@@ -54,51 +54,70 @@ import {
   SYSTEM_VAT_CONFIG_PREVIEW,
   SYSTEM_VAT_CONFIG_SAVE,
   SYSTEM_VAT_CONFIG_VIEW,
-} from "@/constants/functionCodes";
-import { VatFormConfigDto, VatFormFieldDto, VatTypeConfigDto } from "@/types/vatContracts";
-import { message } from "@/components/feedback/toastMessage";
-import { vatRegistrationService } from "@/services/vatRegistrationService";
-import { vatService } from "@/services/vatService";
-import { copyToClipboard } from "@/utils/clipboard";
-import { errorPath } from "@/utils/errorRoutes";
+} from '@/constants/functionCodes';
+import { VatFormConfigDto, VatFormFieldDto, VatTypeConfigDto } from '@/types/vatContracts';
+import { message } from '@/components/feedback/toastMessage';
+import { vatRegistrationService } from '@/services/vatRegistrationService';
+import { vatService } from '@/services/vatService';
+import { copyToClipboard } from '@/utils/clipboard';
+import { errorPath } from '@/utils/errorRoutes';
 
 function VatPreviewInput({ field, previewLang }: Readonly<{ field: FieldConfig; previewLang: string }>) {
   const { t } = useTranslation();
-  const pvLabel = (value: string, english?: string) => previewLang === 'en' ? english || value : value;
-  if (field.type === 'checkbox') return (<div className="flex items-start gap-2 py-1">
-                                  <input
-                                    type="checkbox"
-                                    disabled
-                                    checked={field.defaultValue === 'true'}
-                                    className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                  />
-                                  <div className="flex flex-col">
-                                    <label className="text-[11px] font-semibold text-slate-600">
-                                      {pvLabel(field.label, field.labelEn)} {field.required && <span className="text-rose-500 text-[10px]">* {previewLang === 'en' ? t('vat_config_required_en') : t('vat_config_required')}</span>}
-                                    </label>
-                                    {pvLabel(field.placeholder, field.placeholderEn) && (
-                                      <span className="text-[10px] text-slate-400">{pvLabel(field.placeholder, field.placeholderEn)}</span>
-                                    )}
-                                  </div>
-                                </div>);
-  if (field.type === 'select') return (<select className="h-8 text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 text-slate-700 outline-none w-full" disabled>
-                                  <option>{pvLabel(field.placeholder, field.placeholderEn) || t('vat_config_select_placeholder_vi')}</option>
-                                  {field.options?.map(o => <option key={o.value}>{previewLang === 'en' ? (o.textEn || o.text) : o.text}</option>)}
-                                </select>);
-  if (field.type === 'textarea') return (<textarea
-                                  className="text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 py-1.5 text-slate-700 outline-none w-full resize-none"
-                                  rows={2}
-                                  placeholder={pvLabel(field.placeholder, field.placeholderEn)}
-                                  disabled
-                                />);
-  return (<input
-                                  className="h-8 text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 text-slate-700 outline-none w-full"
-                                  placeholder={pvLabel(field.placeholder, field.placeholderEn)}
-                                  disabled
-                                />);
+  const pvLabel = (value: string, english?: string) => (previewLang === 'en' ? english || value : value);
+  if (field.type === 'checkbox')
+    return (
+      <div className="flex items-start gap-2 py-1">
+        <input
+          type="checkbox"
+          disabled
+          checked={field.defaultValue === 'true'}
+          className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+        />
+        <div className="flex flex-col">
+          <label className="text-[11px] font-semibold text-slate-600">
+            {pvLabel(field.label, field.labelEn)}{' '}
+            {field.required && (
+              <span className="text-rose-500 text-[10px]">
+                * {previewLang === 'en' ? t('vat_config_required_en') : t('vat_config_required')}
+              </span>
+            )}
+          </label>
+          {pvLabel(field.placeholder, field.placeholderEn) && (
+            <span className="text-[10px] text-slate-400">{pvLabel(field.placeholder, field.placeholderEn)}</span>
+          )}
+        </div>
+      </div>
+    );
+  if (field.type === 'select')
+    return (
+      <select
+        className="h-8 text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 text-slate-700 outline-none w-full"
+        disabled
+      >
+        <option>{pvLabel(field.placeholder, field.placeholderEn) || t('vat_config_select_placeholder_vi')}</option>
+        {field.options?.map((o) => (
+          <option key={o.value}>{previewLang === 'en' ? o.textEn || o.text : o.text}</option>
+        ))}
+      </select>
+    );
+  if (field.type === 'textarea')
+    return (
+      <textarea
+        className="text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 py-1.5 text-slate-700 outline-none w-full resize-none"
+        rows={2}
+        placeholder={pvLabel(field.placeholder, field.placeholderEn)}
+        disabled
+      />
+    );
+  return (
+    <input
+      className="h-8 text-xs border border-slate-200 rounded-lg bg-slate-50 px-2 text-slate-700 outline-none w-full"
+      placeholder={pvLabel(field.placeholder, field.placeholderEn)}
+      disabled
+    />
+  );
 }
-
-
 
 const { Text } = Typography;
 
@@ -134,10 +153,10 @@ export default function VatConfigPage() {
   const [isJsonbOpen, setIsJsonbOpen] = useState(true);
   // Ngôn ngữ xem trước mock UI — render đúng 1:1 như trang public (?lang=en)
   const [previewLang, setPreviewLang] = useState<'vi' | 'en'>('vi');
-  const pvLabel = (v: string, en?: string) => (previewLang === 'en' ? (en || v) : v);
+  const pvLabel = (v: string, en?: string) => (previewLang === 'en' ? en || v : v);
   const formatPreviewTitle = (title?: string, titleEn?: string): string => {
     const prefix = previewLang === 'en' ? t('vat_config_form_title_prefix_en') : t('vat_config_form_title_prefix_vi');
-    const name = ((previewLang === 'en' ? (titleEn || title) : title) || '').trim();
+    const name = ((previewLang === 'en' ? titleEn || title : title) || '').trim();
     if (!name) return prefix;
     const low = name.toLowerCase();
     if (low === prefix.toLowerCase() || low.startsWith(prefix.toLowerCase() + ' ')) return name;
@@ -150,7 +169,6 @@ export default function VatConfigPage() {
   // Modal thêm loại đối tượng mới (Hộ kinh doanh, ...)
   const [isAddTypeOpen, setIsAddTypeOpen] = useState(false);
   const [addTypeForm] = Form.useForm();
-
 
   const vatAccess = useFunctionAccessSet([
     SYSTEM_VAT_CONFIG_VIEW,
@@ -168,20 +186,20 @@ export default function VatConfigPage() {
   const canView = vatAccess[SYSTEM_VAT_CONFIG_VIEW];
 
   const getType = (typeKey: string): VatTypeConfigDto | undefined =>
-    (config.types || []).find(t => t.type === typeKey);
+    (config.types || []).find((t) => t.type === typeKey);
   const typeDisplayName = (t?: VatTypeConfigDto) => t?.title?.trim() || t?.type || '?';
-  const viewableTypes = canView ? (config.types || []) : [];
-  const enabledTypes = (config.types || []).filter(t => t.enabled);
+  const viewableTypes = canView ? config.types || [] : [];
+  const enabledTypes = (config.types || []).filter((t) => t.enabled);
 
   // Load configuration on mount
-  const loadConfig = async () => {
+  const loadConfig = useCallback(async () => {
     setLoading(true);
     try {
       const next = await vatService.getConfig();
       setConfig(next);
-      const keys = (next.types || []).map(t => t.type);
+      const keys = (next.types || []).map((t) => t.type);
       const qpTab = searchParams.get('tab');
-      const pick = (qpTab && keys.includes(qpTab)) ? qpTab : (keys[0] || '');
+      const pick = qpTab && keys.includes(qpTab) ? qpTab : keys[0] || '';
       setActiveTab(pick);
       if (pick) setSearchParams({ tab: pick }, { replace: true });
     } catch (err: any) {
@@ -190,16 +208,16 @@ export default function VatConfigPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [searchParams, setSearchParams, t]);
 
   useEffect(() => {
     void loadConfig();
-  }, []);
+  }, [loadConfig]);
 
   // Active tab đang trỏ tới type đã bị xóa/không có quyền → chuyển về tab đầu xem được.
   useEffect(() => {
     if (loading) return;
-    if (!viewableTypes.some(t => t.type === activeTab) && viewableTypes.length > 0) {
+    if (!viewableTypes.some((t) => t.type === activeTab) && viewableTypes.length > 0) {
       setActiveTab(viewableTypes[0].type);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -209,7 +227,7 @@ export default function VatConfigPage() {
   // Mọi thông tin cấu hình bắt buộc song ngữ Việt/Anh — thiếu thì chặn lưu.
   const validateBilingual = (): string[] => {
     const issues: string[] = [];
-    (config.types || []).forEach(cfg => {
+    (config.types || []).forEach((cfg) => {
       if (!cfg.enabled) return;
       const typeName = typeDisplayName(cfg);
       if (!cfg.title?.trim()) issues.push(t('vat_config_validation_missing_title_vi', { typeName }));
@@ -226,7 +244,8 @@ export default function VatConfigPage() {
         }
         if (!f.enabled) return;
         if (!f.label?.trim()) issues.push(t('vat_config_validation_missing_label_vi', { typeName, key: f.key || '?' }));
-        if (!f.labelEn?.trim()) issues.push(t('vat_config_validation_missing_label_en', { typeName, key: f.key || '?' }));
+        if (!f.labelEn?.trim())
+          issues.push(t('vat_config_validation_missing_label_en', { typeName, key: f.key || '?' }));
       });
     });
     if (enabledTypes.length === 0) issues.push(t('vat_config_validation_no_enabled_type'));
@@ -242,7 +261,9 @@ export default function VatConfigPage() {
           <div className="max-h-[40vh] overflow-auto">
             <p className="text-xs text-slate-500">{t('vat_config_modal_incomplete_bilingual_desc')}</p>
             <ul className="text-xs text-slate-700 list-disc pl-5 space-y-1">
-              {keyedEntries(issues, String).map(({ item: msg, key }) => <li key={key}>{msg}</li>)}
+              {keyedEntries(issues, String).map(({ item: msg, key }) => (
+                <li key={key}>{msg}</li>
+              ))}
             </ul>
           </div>
         ),
@@ -257,14 +278,14 @@ export default function VatConfigPage() {
       };
       const savedConfig = await vatService.saveConfig(payload);
       setConfig(savedConfig);
-      const keys = (savedConfig.types || []).map(t => t.type);
-      selectTab(keys.includes(activeTab) ? activeTab : (keys[0] || ''));
+      const keys = (savedConfig.types || []).map((t) => t.type);
+      selectTab(keys.includes(activeTab) ? activeTab : keys[0] || '');
       if (savedConfig) {
         const jsonbSize = (JSON.stringify(savedConfig).length / 1024).toFixed(2);
         message.success({
           title: t('vat_config_save_success_title'),
           description: t('vat_config_save_success_desc', { jsonbSize }),
-          duration: 4.5
+          duration: 4.5,
         });
       }
     } catch (err: any) {
@@ -275,19 +296,18 @@ export default function VatConfigPage() {
     }
   };
 
-
   // Cập nhật 1 loại đối tượng (header: enabled/title/titleEn...)
   const patchType = (typeKey: string, patch: Partial<VatTypeConfigDto>) => {
-    setConfig(prev => ({
+    setConfig((prev) => ({
       ...prev,
-      types: (prev.types || []).map(t => (t.type === typeKey ? { ...t, ...patch } : t)),
+      types: (prev.types || []).map((t) => (t.type === typeKey ? { ...t, ...patch } : t)),
     }));
   };
 
   // Đổi vị trí tab (thứ tự hiển thị ngoài public = thứ tự mảng, sortOrder gán lúc lưu)
   const handleMoveType = (typeKey: string, dir: -1 | 1) => {
     const arr = [...(config.types || [])];
-    const i = arr.findIndex(t => t.type === typeKey);
+    const i = arr.findIndex((t) => t.type === typeKey);
     const j = i + dir;
     if (i < 0 || j < 0 || j >= arr.length) return;
     [arr[i], arr[j]] = [arr[j], arr[i]];
@@ -312,11 +332,11 @@ export default function VatConfigPage() {
       cancelText: t('vat_config_cancel'),
       okButtonProps: { danger: true },
       onOk: () => {
-        const rest = (config.types || []).filter(t => t.type !== typeKey);
+        const rest = (config.types || []).filter((t) => t.type !== typeKey);
         setConfig({ ...config, types: rest });
         if (activeTab === typeKey) selectTab(rest[0]?.type || '');
         message.success(t('vat_config_type_removed', { name: typeDisplayName(target) }));
-      }
+      },
     });
   };
 
@@ -328,7 +348,7 @@ export default function VatConfigPage() {
       message.error(t('vat_config_type_key_invalid'));
       return;
     }
-    if ((config.types || []).some(t => t.type === key)) {
+    if ((config.types || []).some((t) => t.type === key)) {
       message.error(t('vat_config_type_key_exists', { key }));
       return;
     }
@@ -340,7 +360,7 @@ export default function VatConfigPage() {
       enabled: values.enabled !== false,
       title: values.title,
       titleEn: values.titleEn,
-      fields: (source?.fields || []).map(f => ({ ...f, options: f.options?.map(o => ({ ...o })) })),
+      fields: (source?.fields || []).map((f) => ({ ...f, options: f.options?.map((o) => ({ ...o })) })),
     };
     setConfig({ ...config, types: [...(config.types || []), newType] });
     setIsAddTypeOpen(false);
@@ -348,14 +368,15 @@ export default function VatConfigPage() {
     message.success(t('vat_config_type_added', { name: values.title }));
   };
 
-
   // Sửa field theo INDEX dòng (Mã trường sửa trực tiếp inline nên không match theo key được).
   const handleFieldChange = (typeKey: string, index: number, param: keyof FieldConfig, value: any) => {
-    setConfig(prev => ({
+    setConfig((prev) => ({
       ...prev,
-      types: (prev.types || []).map(t => (t.type === typeKey
-        ? { ...t, fields: (t.fields || []).map((f, i) => (i === index ? { ...f, [param]: value } : f)) }
-        : t)),
+      types: (prev.types || []).map((t) =>
+        t.type === typeKey
+          ? { ...t, fields: (t.fields || []).map((f, i) => (i === index ? { ...f, [param]: value } : f)) }
+          : t,
+      ),
     }));
   };
 
@@ -375,11 +396,11 @@ export default function VatConfigPage() {
       defaultValue: '',
       validation: undefined,
     }));
-    setConfig(prev => ({
+    setConfig((prev) => ({
       ...prev,
-      types: (prev.types || []).map(t => (t.type === typeKey
-        ? { ...t, fields: [...(t.fields || []), ...blanks] }
-        : t)),
+      types: (prev.types || []).map((t) =>
+        t.type === typeKey ? { ...t, fields: [...(t.fields || []), ...blanks] } : t,
+      ),
     }));
     setAddCount('');
   };
@@ -408,11 +429,9 @@ export default function VatConfigPage() {
         const type = getType(typeKey);
         patchType(typeKey, { fields: (type?.fields || []).filter((_, i) => i !== index) });
         message.success(t('vat_config_field_removed', { key }));
-      }
+      },
     });
   };
-
-
 
   const tableColumns = (typeKey: string) => [
     {
@@ -430,7 +449,7 @@ export default function VatConfigPage() {
           disabled={!canEditField}
           status={!text?.trim() ? 'error' : undefined}
         />
-      )
+      ),
     },
     {
       title: t('vat_config_col_label'),
@@ -445,7 +464,7 @@ export default function VatConfigPage() {
           className="rounded"
           disabled={!canEditField}
         />
-      )
+      ),
     },
     {
       title: t('vat_config_col_label_en'),
@@ -461,7 +480,7 @@ export default function VatConfigPage() {
           placeholder={t('vat_config_placeholder_label_en')}
           disabled={!canEditField}
         />
-      )
+      ),
     },
     {
       title: t('vat_config_col_type'),
@@ -483,7 +502,7 @@ export default function VatConfigPage() {
             { value: 'select', label: t('vat_config_field_type_select') },
           ]}
         />
-      )
+      ),
     },
     {
       title: t('vat_config_col_enabled'),
@@ -497,7 +516,7 @@ export default function VatConfigPage() {
           onChange={(e) => handleFieldChange(typeKey, index, 'enabled', e.target.checked)}
           disabled={!canEditField}
         />
-      )
+      ),
     },
     {
       title: t('vat_config_col_required'),
@@ -511,7 +530,7 @@ export default function VatConfigPage() {
           disabled={!record.enabled || !canEditField}
           onChange={(e) => handleFieldChange(typeKey, index, 'required', e.target.checked)}
         />
-      )
+      ),
     },
     {
       title: t('vat_config_col_placeholder'),
@@ -527,7 +546,7 @@ export default function VatConfigPage() {
           placeholder={t('vat_config_placeholder_placeholder')}
           className="rounded text-xs"
         />
-      )
+      ),
     },
     {
       title: t('vat_config_col_placeholder_en'),
@@ -543,7 +562,7 @@ export default function VatConfigPage() {
           placeholder={t('vat_config_placeholder_placeholder_en')}
           className="rounded text-xs"
         />
-      )
+      ),
     },
     {
       title: t('vat_config_col_regex'),
@@ -559,7 +578,7 @@ export default function VatConfigPage() {
           placeholder={t('vat_config_placeholder_regex')}
           className="rounded text-xs font-mono"
         />
-      )
+      ),
     },
     {
       title: t('vat_config_col_actions'),
@@ -569,63 +588,87 @@ export default function VatConfigPage() {
       render: (_: any, _record: FieldConfig, index: number) => {
         const fields = getType(typeKey)?.fields || [];
         return (
-        <Space size={2}>
-          <Tooltip title={t('vat_config_move_up')}>
-            <Button
-              size="small" type="text"
-              icon={<ArrowUpOutlined />}
-              disabled={!canEditField || index === 0}
-              onClick={() => handleMoveField(typeKey, index, -1)}
-            />
-          </Tooltip>
-          <Tooltip title={t('vat_config_move_down')}>
-            <Button
-              size="small" type="text"
-              icon={<ArrowDownOutlined />}
-              disabled={!canEditField || index === fields.length - 1}
-              onClick={() => handleMoveField(typeKey, index, 1)}
-            />
-          </Tooltip>
-          {canDeleteField && (
-            <Tooltip title={t('vat_config_delete_field')}>
+          <Space size={2}>
+            <Tooltip title={t('vat_config_move_up')}>
               <Button
                 size="small"
                 type="text"
-                danger
-                icon={<DeleteOutlined />}
-                onClick={() => handleDeleteField(typeKey, index)}
+                icon={<ArrowUpOutlined />}
+                disabled={!canEditField || index === 0}
+                onClick={() => handleMoveField(typeKey, index, -1)}
               />
             </Tooltip>
-          )}
-        </Space>
+            <Tooltip title={t('vat_config_move_down')}>
+              <Button
+                size="small"
+                type="text"
+                icon={<ArrowDownOutlined />}
+                disabled={!canEditField || index === fields.length - 1}
+                onClick={() => handleMoveField(typeKey, index, 1)}
+              />
+            </Tooltip>
+            {canDeleteField && (
+              <Tooltip title={t('vat_config_delete_field')}>
+                <Button
+                  size="small"
+                  type="text"
+                  danger
+                  icon={<DeleteOutlined />}
+                  onClick={() => handleDeleteField(typeKey, index)}
+                />
+              </Tooltip>
+            )}
+          </Space>
         );
-      }
-    }
+      },
+    },
   ];
 
   const renderTypePanel = (typeKey: string) => {
     const typeConfig = getType(typeKey);
     if (!typeConfig) return <Alert type="warning" showIcon title={t('vat_config_type_not_found')} />;
     if (!canView) {
-      return <Alert type="info" showIcon title={t('vat_config_no_permission_view_type', { typeKey })} className="rounded-lg text-xs" />;
+      return (
+        <Alert
+          type="info"
+          showIcon
+          title={t('vat_config_no_permission_view_type', { typeKey })}
+          className="rounded-lg text-xs"
+        />
+      );
     }
-    const typeIndex = (config.types || []).findIndex(x => x.type === typeKey);
+    const typeIndex = (config.types || []).findIndex((x) => x.type === typeKey);
     const activeLabel = typeDisplayName(typeConfig);
     return (
       <div className="pt-2">
         <div className="bg-slate-50 p-4 rounded-xl mb-4 border border-slate-100 flex items-center justify-between gap-2">
           <div className="min-w-0">
             <Text strong className="block mb-1">
-              {t('vat_config_activate_type', { name: activeLabel })} <code className="text-xs bg-slate-200 px-1.5 py-0.5 rounded font-mono">{typeConfig.type}</code>
+              {t('vat_config_activate_type', { name: activeLabel })}{' '}
+              <code className="text-xs bg-slate-200 px-1.5 py-0.5 rounded font-mono">{typeConfig.type}</code>
             </Text>
-            <Text type="secondary" className="text-xs">{t('vat_config_type_toggle_desc')}</Text>
+            <Text type="secondary" className="text-xs">
+              {t('vat_config_type_toggle_desc')}
+            </Text>
           </div>
           <Space>
             <Tooltip title={t('vat_config_tab_left')}>
-              <Button size="small" type="text" icon={<ArrowUpOutlined />} disabled={!canEditField || typeIndex <= 0} onClick={() => handleMoveType(typeKey, -1)} />
+              <Button
+                size="small"
+                type="text"
+                icon={<ArrowUpOutlined />}
+                disabled={!canEditField || typeIndex <= 0}
+                onClick={() => handleMoveType(typeKey, -1)}
+              />
             </Tooltip>
             <Tooltip title={t('vat_config_tab_right')}>
-              <Button size="small" type="text" icon={<ArrowDownOutlined />} disabled={!canEditField || typeIndex < 0 || typeIndex >= (config.types || []).length - 1} onClick={() => handleMoveType(typeKey, 1)} />
+              <Button
+                size="small"
+                type="text"
+                icon={<ArrowDownOutlined />}
+                disabled={!canEditField || typeIndex < 0 || typeIndex >= (config.types || []).length - 1}
+                onClick={() => handleMoveType(typeKey, 1)}
+              />
             </Tooltip>
             <Switch
               checked={typeConfig.enabled}
@@ -638,7 +681,9 @@ export default function VatConfigPage() {
         {typeConfig.enabled && (
           <div className="space-y-4">
             <div className="flex flex-col gap-1">
-              <Text strong className="text-xs text-slate-500 uppercase tracking-wider">{t('vat_config_form_title')}</Text>
+              <Text strong className="text-xs text-slate-500 uppercase tracking-wider">
+                {t('vat_config_form_title')}
+              </Text>
               <Input
                 value={typeConfig.title}
                 onChange={(e) => patchType(typeKey, { title: e.target.value })}
@@ -659,12 +704,19 @@ export default function VatConfigPage() {
 
             <div>
               <div className="flex justify-between items-center mb-3">
-                <Text strong className="text-sm text-slate-800">{t('vat_config_field_list_title', { name: activeLabel })}</Text>
-                <Badge count={t('vat_config_field_count', { count: (typeConfig.fields || []).filter(f => f.enabled).length })} color="blue" />
+                <Text strong className="text-sm text-slate-800">
+                  {t('vat_config_field_list_title', { name: activeLabel })}
+                </Text>
+                <Badge
+                  count={t('vat_config_field_count', {
+                    count: (typeConfig.fields || []).filter((f) => f.enabled).length,
+                  })}
+                  color="blue"
+                />
               </div>
               <SmartTable
-              responsiveExpanded={false}
-              allowBatchExport={false}
+                responsiveExpanded={false}
+                allowBatchExport={false}
                 dataSource={typeConfig.fields}
                 columns={tableColumns(typeKey)}
                 scroll={{ x: 1900 }}
@@ -688,11 +740,18 @@ export default function VatConfigPage() {
                       className="w-14"
                       inputMode="numeric"
                       value={addCount}
-                      onChange={e => setAddCount(e.target.value.replace(/[^\d]/g, '').slice(0, 2))}
+                      onChange={(e) => setAddCount(e.target.value.replace(/[^\d]/g, '').slice(0, 2))}
                       placeholder={t('vat_config_placeholder_add_count')}
                       disabled={!canAddField}
                     />
-                    <Button size="small" type="primary" shape="circle" icon={<PlusOutlined />} onClick={() => handleAddFields(typeKey)} disabled={!canAddField} />
+                    <Button
+                      size="small"
+                      type="primary"
+                      shape="circle"
+                      icon={<PlusOutlined />}
+                      onClick={() => handleAddFields(typeKey)}
+                      disabled={!canAddField}
+                    />
                   </Space>
                 </div>
               )}
@@ -805,7 +864,9 @@ export default function VatConfigPage() {
               type="warning"
               title={t('vat_config_preview_disabled')}
               description={
-                previewLang === 'en' ? t('vat_config_preview_disabled_desc_en') : t('vat_config_preview_disabled_desc_vi')
+                previewLang === 'en'
+                  ? t('vat_config_preview_disabled_desc_en')
+                  : t('vat_config_preview_disabled_desc_vi')
               }
               className="rounded-lg text-xs"
             />
@@ -864,7 +925,7 @@ export default function VatConfigPage() {
                       const url = await vatRegistrationService.buildRegistrationUrl({
                         site: '1198',
                         receipt: '0001K7PX1230926',
-                        amount: '100000'
+                        amount: '100000',
                       });
                       // Chỉ mở link nội bộ do BE cấp (chặn javascript:/URL lạ).
                       if (typeof url !== 'string' || !url.startsWith('/')) {
@@ -886,7 +947,7 @@ export default function VatConfigPage() {
                       const url = await vatRegistrationService.buildRegistrationUrl({
                         site: '1101',
                         receipt: '0001K7PX1230926',
-                        amount: '100000'
+                        amount: '100000',
                       });
                       await copyToClipboard(window.location.origin + url);
                     } catch (err: any) {
@@ -907,13 +968,13 @@ export default function VatConfigPage() {
                               src="https://flagcdn.com/w20/vn.png"
                               alt="VN"
                               style={{
-                                width: 18
+                                width: 18,
                               }}
                             />{' '}
                             {t('vat_config_lang_vi')}
                           </Space>
                         ),
-                        onClick: () => setPreviewLang('vi')
+                        onClick: () => setPreviewLang('vi'),
                       },
                       {
                         key: 'en',
@@ -923,15 +984,15 @@ export default function VatConfigPage() {
                               src="https://flagcdn.com/w20/us.png"
                               alt="US"
                               style={{
-                                width: 18
+                                width: 18,
                               }}
                             />{' '}
                             {t('vat_config_lang_en')}
                           </Space>
                         ),
-                        onClick: () => setPreviewLang('en')
-                      }
-                    ]
+                        onClick: () => setPreviewLang('en'),
+                      },
+                    ],
                   }}
                   placement="bottomRight"
                   trigger={['click']}
@@ -941,7 +1002,7 @@ export default function VatConfigPage() {
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 6
+                      gap: 6,
                     }}
                   >
                     <img
@@ -950,7 +1011,7 @@ export default function VatConfigPage() {
                       style={{
                         width: 18,
                         height: 'auto',
-                        borderRadius: 2
+                        borderRadius: 2,
                       }}
                     />
                     {previewLang === 'vi' ? 'VI' : 'EN'}
@@ -976,7 +1037,12 @@ export default function VatConfigPage() {
             {previewMode === 'json' ? renderVatJsonPreview() : renderVatFormPreview()}
           </Card>
         ) : (
-          <Alert type="info" showIcon title={t('vat_config_no_permission_preview')} className="sticky top-6 rounded-xl" />
+          <Alert
+            type="info"
+            showIcon
+            title={t('vat_config_no_permission_preview')}
+            className="sticky top-6 rounded-xl"
+          />
         )}
       </div>
     </Col>
@@ -1001,7 +1067,14 @@ export default function VatConfigPage() {
                 <Button icon={<ReloadOutlined />} onClick={loadConfig} loading={loading} disabled={!canView}>
                   {t('vat_config_refresh')}
                 </Button>
-                <Button type="primary" icon={<SaveOutlined />} onClick={saveConfig} loading={saving} className="bg-blue-600" disabled={!canSave}>
+                <Button
+                  type="primary"
+                  icon={<SaveOutlined />}
+                  onClick={saveConfig}
+                  loading={saving}
+                  className="bg-blue-600"
+                  disabled={!canSave}
+                >
                   {t('vat_config_save')}
                 </Button>
               </Space>
@@ -1020,7 +1093,7 @@ export default function VatConfigPage() {
                   confirmDeleteType(targetKey);
                 }
               }}
-              items={viewableTypes.map(typeItem => ({
+              items={viewableTypes.map((typeItem) => ({
                 key: typeItem.type,
                 label: (
                   <div className="flex items-center gap-2 px-1">
@@ -1036,7 +1109,12 @@ export default function VatConfigPage() {
               }))}
             />
             {viewableTypes.length === 0 && (
-              <Alert type="info" showIcon title={t('vat_config_no_viewable_types')} className="rounded-lg text-xs mt-2" />
+              <Alert
+                type="info"
+                showIcon
+                title={t('vat_config_no_viewable_types')}
+                className="rounded-lg text-xs mt-2"
+              />
             )}
           </Card>
         </Col>
@@ -1101,7 +1179,7 @@ export default function VatConfigPage() {
               allowClear
               placeholder={t('vat_config_add_type_clone_placeholder')}
               className="w-full h-9"
-              options={(config.types || []).map(t => ({ value: t.type, label: `${typeDisplayName(t)} (${t.type})` }))}
+              options={(config.types || []).map((t) => ({ value: t.type, label: `${typeDisplayName(t)} (${t.type})` }))}
             />
           </Form.Item>
           <Form.Item name="enabled" valuePropName="checked" initialValue={true}>
@@ -1117,7 +1195,6 @@ export default function VatConfigPage() {
           </div>
         </Form>
       </Modal>
-
     </PageContainer>
   );
 }

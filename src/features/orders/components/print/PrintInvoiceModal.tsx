@@ -8,12 +8,7 @@ interface PrintInvoiceModalProps {
   detail?: any;
 }
 
-export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
-  open,
-  onClose,
-  order,
-  detail,
-}) => {
+export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({ open, onClose, order, detail }) => {
   if (!open || !order) return null;
 
   const siteCode = order.storeId || order.siteCode || '1134';

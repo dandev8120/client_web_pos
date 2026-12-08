@@ -18,6 +18,7 @@ export const STORAGE_KEYS = {
   TENANT_BRANCHES: 'tenantBranches',
   STOCK_MAHH_BC: 'stockMaHhBc',
   STOCK_MAKHO: 'stockMaKho',
+  REPORT_RECIPIENTS: 'reportRecipients',
   REPORT_SCHEDULES: 'reportSchedules',
   VALUES_VUVIEC: 'valuesVuViec',
   VALUES_LHKD: 'valuesLhkd',
@@ -59,7 +60,7 @@ export function migrateStorageKeys(): void {
       moveStorageKey(oldKey, newKey);
     }
     // Quyền vẫn cách ly theo sub; không chuyển quyền không có sub sang account hiện tại.
-    const scopedKeys = Object.keys(localStorage).filter(key => key.startsWith('USER_PERMISSION_LIST:'));
+    const scopedKeys = Object.keys(localStorage).filter((key) => key.startsWith('USER_PERMISSION_LIST:'));
     for (const oldKey of scopedKeys) {
       moveStorageKey(oldKey, `${STORAGE_KEYS.USER_PERMISSION_LIST}${oldKey.slice('USER_PERMISSION_LIST'.length)}`);
     }
@@ -82,7 +83,8 @@ export function migrateStorageKeys(): void {
       'i18nextLng',
       'appPreferences',
       'workspaceTabs',
-    ]) localStorage.removeItem(dead);
+    ])
+      localStorage.removeItem(dead);
   } catch {
     // private mode / storage bị chặn -> bỏ qua, app chạy với login mới.
   }
@@ -103,38 +105,37 @@ export const STORAGE_KEY_PREFIXES = {
   OIDC_USER: 'oidc.user:',
 } as const;
 
-export type StorageKey = typeof STORAGE_KEYS[keyof typeof STORAGE_KEYS];
+export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
 
 function migrateLegacyPermissionSession(): void {
-    // 1. Blob session cũ -> chỉ giữ lại codes hiệu lực.
-    if (localStorage.getItem(STORAGE_KEYS.USER_PERMISSION_LIST) === null) {
-      const raw =
-        localStorage.getItem('@@AUTH_SESSION') || localStorage.getItem('@@WEB_POS_PORTAL');
-      if (raw !== null) {
-        try {
-          const parsed = JSON.parse(raw);
-          let codes: any;
-          if (Array.isArray(parsed)) {
-            codes = parsed;
-          } else if (Array.isArray(parsed?.functionCodes)) {
-            codes = parsed.functionCodes;
-          } else {
-            codes = null;
-          }
-          if (codes) {
-            localStorage.setItem(
-              STORAGE_KEYS.USER_PERMISSION_LIST,
-              JSON.stringify(codes.map(String))
-            );
-          }
-        } catch { /* blob hỏng -> bỏ, fetchMe dựng lại */ }
+  // 1. Blob session cũ -> chỉ giữ lại codes hiệu lực.
+  if (localStorage.getItem(STORAGE_KEYS.USER_PERMISSION_LIST) === null) {
+    const raw = localStorage.getItem('@@AUTH_SESSION') || localStorage.getItem('@@WEB_POS_PORTAL');
+    if (raw !== null) {
+      try {
+        const parsed = JSON.parse(raw);
+        let codes: any;
+        if (Array.isArray(parsed)) {
+          codes = parsed;
+        } else if (Array.isArray(parsed?.functionCodes)) {
+          codes = parsed.functionCodes;
+        } else {
+          codes = null;
+        }
+        if (codes) {
+          localStorage.setItem(STORAGE_KEYS.USER_PERMISSION_LIST, JSON.stringify(codes.map(String)));
+        }
+      } catch {
+        /* blob hỏng -> bỏ, fetchMe dựng lại */
       }
     }
+  }
 }
 
 /** Cache cây/quyền phải nạp lại từ BE sau đợt chuẩn hóa mã; không tự suy diễn grant mới. */
 function invalidateLegacyFunctionCodes(): void {
-  const legacyCode = /"(?:SYSTEM_ACCESS_CONTROL_(?:CREATE_ROLE|EDIT_TREE)|SYSTEM_VAT_CONFIG_TAB_(?:ENTERPRISE|PERSONAL)|SALES_ORDERS_TABLE_COL\d+)"/;
+  const legacyCode =
+    /"(?:SYSTEM_ACCESS_CONTROL_(?:CREATE_ROLE|EDIT_TREE)|SYSTEM_VAT_CONFIG_TAB_(?:ENTERPRISE|PERSONAL)|SALES_ORDERS_TABLE_COL\d+|DASHBOARD(?:_(?:VIEW|FILTER|EXPORT))?|(?:SYSTEM_)?NOTIFICATIONS(?:_(?:VIEW|CREATE|EDIT|DELETE))?|NOTIFICATION_CENTER(?:_(?:VIEW|CREATE|EDIT|DELETE|RESEND|RESET_VIEWER))?|LAYOUT_(?:MESSAGE|NOTIFICATION))"/;
   const tree = localStorage.getItem(STORAGE_KEYS.FUNCTION) ?? '';
   const grants = localStorage.getItem(STORAGE_KEYS.USER_PERMISSION_LIST) ?? '';
   if (!legacyCode.test(tree) && !legacyCode.test(grants)) return;

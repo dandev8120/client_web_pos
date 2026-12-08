@@ -1,9 +1,14 @@
-import { cloneJson } from "@/utils/aclJson";
-import seedVatJson from "@/seed/seedVat.json";
-import { VatFormConfigDto, VatInvoiceMapper, VatInvoiceResponseDto, VatInvoiceSubmitRequestDto } from "@/types/vatContracts";
-import { vatConfigEndpoints } from "@/api/endpoints";
-import { accessControlService } from "./accessControlService";
-import { SYSTEM_VAT_CONFIG_VIEW, SYSTEM_VAT_CONFIG_SAVE } from "@/constants/functionCodes";
+import { cloneJson } from '@/utils/aclJson';
+import seedVatJson from '@/seed/seedVat.json';
+import {
+  VatFormConfigDto,
+  VatInvoiceMapper,
+  VatInvoiceResponseDto,
+  VatInvoiceSubmitRequestDto,
+} from '@/types/vatContracts';
+import { vatConfigEndpoints } from '@/api/endpoints';
+import { accessControlService } from './accessControlService';
+import { SYSTEM_VAT_CONFIG_VIEW, SYSTEM_VAT_CONFIG_SAVE } from '@/constants/functionCodes';
 
 /**
  * VAT service — gọi BE 100% (dữ liệu thật), không cache local.
@@ -22,7 +27,7 @@ export class VatService {
         this.issuedInvoices.set(key, {
           formData: inv.formData,
           issuedAt: inv.issuedAt,
-          amount: inv.amount
+          amount: inv.amount,
         });
       });
     }
@@ -45,7 +50,7 @@ export class VatService {
     if (!result.success || !json || json.success === false) {
       throw new Error(json?.message || result.message || 'Không tải được cấu hình VAT từ máy chủ.');
     }
-    const payload = (json.data ?? json);
+    const payload = json.data ?? json;
     return VatInvoiceMapper.toFormConfigDto(payload);
   }
 
@@ -60,7 +65,7 @@ export class VatService {
     if (!result.success || !json || json.success === false) {
       throw new Error(json?.message || result.message || 'Không lưu được cấu hình VAT lên máy chủ.');
     }
-    const payload = (json.data ?? json);
+    const payload = json.data ?? json;
     return VatInvoiceMapper.toFormConfigDto(payload);
   }
 
@@ -70,7 +75,7 @@ export class VatService {
    */
   public verifyInvoice(oid: string, sid: string, rid: string, sig: string, a?: string): VatInvoiceResponseDto {
     const key = `${oid}_${sid}_${rid}`;
-    const amountStr = a?.length ? a : "0";
+    const amountStr = a?.length ? a : '0';
 
     if (this.issuedInvoices.has(key)) {
       const data = this.issuedInvoices.get(key);
@@ -79,10 +84,10 @@ export class VatService {
 
     return {
       valid: true,
-      status: "pending",
+      status: 'pending',
       amount: amountStr,
       orderId: oid,
-      formConfig: undefined
+      formConfig: undefined,
     };
   }
 
@@ -95,20 +100,13 @@ export class VatService {
     const issuedRecord = {
       formData: dto.formData,
       issuedAt: new Date().toISOString(),
-      amount: dto.a || "0",
-      ct: dto.ct
+      amount: dto.a || '0',
+      ct: dto.ct,
     };
 
     this.issuedInvoices.set(key, issuedRecord);
 
-    return VatInvoiceMapper.toIssuedResponseDto(
-      dto.oid,
-      dto.sid,
-      dto.rid,
-      dto.sig,
-      dto.a || "0",
-      issuedRecord
-    );
+    return VatInvoiceMapper.toIssuedResponseDto(dto.oid, dto.sid, dto.rid, dto.sig, dto.a || '0', issuedRecord);
   }
 
   /**

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { hasFunctionPermission } from "@/utils/accessControlSelectors";
-import { logAction } from "@/services/auditLogger";
-import { message } from "@/components/feedback/toastMessage";
+import { hasFunctionPermission } from '@/utils/accessControlSelectors';
+import { logAction } from '@/services/auditLogger';
+import { message } from '@/components/feedback/toastMessage';
 
 /**
  * Deep-UI permission gate keyed by FUNCTION CODE.
@@ -32,7 +32,7 @@ export const useFunctionAccess = (functionCode: string): boolean => {
   const [aclRevision, setAclRevision] = useState(0);
 
   useEffect(() => {
-    const sync = () => setAclRevision(prev => prev + 1);
+    const sync = () => setAclRevision((prev) => prev + 1);
     window.addEventListener('access-control-update', sync);
     window.addEventListener('storage', sync);
     return () => {
@@ -43,6 +43,7 @@ export const useFunctionAccess = (functionCode: string): boolean => {
 
   return useMemo(() => {
     return hasFunctionPermission(functionCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- aclRevision dùng để tính lại quyền khi ACL thay đổi
   }, [functionCode, aclRevision]);
 };
 
@@ -50,7 +51,7 @@ export const useFunctionAccessSet = (functionCodes: string[]): Record<string, bo
   const [aclRevision, setAclRevision] = useState(0);
 
   useEffect(() => {
-    const sync = () => setAclRevision(prev => prev + 1);
+    const sync = () => setAclRevision((prev) => prev + 1);
     window.addEventListener('access-control-update', sync);
     window.addEventListener('storage', sync);
     return () => {
@@ -67,6 +68,7 @@ export const useFunctionAccessSet = (functionCodes: string[]): Record<string, bo
       result[code] = hasFunctionPermission(code);
     }
     return result;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- codesKey/aclRevision: tính lại quyền khi ACL hoặc danh sách mã đổi
   }, [codesKey, aclRevision]);
 };
 
@@ -86,7 +88,10 @@ export const FunctionGate: React.FC<FunctionGateProps> = ({
           e.preventDefault();
           e.stopPropagation();
           message.error('Bạn không có quyền thực hiện thao tác này!');
-          logAction('SECURITY_VIOLATION', { element: functionCode, text: `Cố gắng kích hoạt chức năng bị khóa qua DevTools: ${functionCode}` });
+          logAction('SECURITY_VIOLATION', {
+            element: functionCode,
+            text: `Cố gắng kích hoạt chức năng bị khóa qua DevTools: ${functionCode}`,
+          });
         },
       });
     }
@@ -104,7 +109,10 @@ export const FunctionGate: React.FC<FunctionGateProps> = ({
           e.preventDefault();
           e.stopPropagation();
           message.error('Thao tác đã bị ngăn chặn. Bạn không có quyền thực hiện!');
-          logAction('SECURITY_VIOLATION', { element: functionCode, text: `Phát hiện can thiệp DOM / JS synthetic click cho [${functionCode}]` });
+          logAction('SECURITY_VIOLATION', {
+            element: functionCode,
+            text: `Phát hiện can thiệp DOM / JS synthetic click cho [${functionCode}]`,
+          });
           return;
         }
         if (originalOnClick) {

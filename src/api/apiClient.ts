@@ -1,10 +1,10 @@
-import { serializeQueryParams } from "@/api/queryParams";
-import { trimTrailingSlashes } from "@/utils/text";
+import { serializeQueryParams } from '@/api/queryParams';
+import { trimTrailingSlashes } from '@/utils/text';
 /** Shared HTTP transport. Feature adapters own routes and wire contracts; see docs/architecture.md. */
 
-import { API_CONFIG, envConfig } from "@/api/config";
-import { ApiResponse } from "@/api/apiResponse";
-import { createHttpClient, getAxiosErrorMessage } from "@/api/httpClient";
+import { API_CONFIG, envConfig } from '@/api/config';
+import { ApiResponse } from '@/api/apiResponse';
+import { createHttpClient, getAxiosErrorMessage } from '@/api/httpClient';
 import type { AxiosRequestConfig } from 'axios';
 
 export class ApiClient {
@@ -26,13 +26,17 @@ export class ApiClient {
         false,
         (json.data ?? null) as T,
         String(json.message || json.error || json.code || 'API returned unsuccessful response'),
-        Number.isFinite(rawCode) ? rawCode : 200
+        Number.isFinite(rawCode) ? rawCode : 200,
       );
     }
     return ApiResponse.success<T>(json);
   }
 
-  public async get<T>(endpoint: string, params?: Record<string, any>, config?: AxiosRequestConfig): Promise<ApiResponse<T>> {
+  public async get<T>(
+    endpoint: string,
+    params?: Record<string, any>,
+    config?: AxiosRequestConfig,
+  ): Promise<ApiResponse<T>> {
     try {
       const response = await this.http.get(endpoint, {
         params,

@@ -1,5 +1,4 @@
-import { extractOidcUser } from "./oidcConfig";
-
+import { extractOidcUser } from './oidcConfig';
 
 export const REDIRECT_LOCK_KEY = '@@WEB_POS_OIDC_REDIRECTING';
 
@@ -39,10 +38,10 @@ export function normalizeReturnPath(value: string | null | undefined) {
 
   const lowerValue = value.toLowerCase();
   if (
-    lowerValue.startsWith('/login')
-    || lowerValue.startsWith('/signin-oidc')
-    || lowerValue.startsWith('/signin-silent')
-    || lowerValue.startsWith('/signout-callback-oidc')
+    lowerValue.startsWith('/login') ||
+    lowerValue.startsWith('/signin-oidc') ||
+    lowerValue.startsWith('/signin-silent') ||
+    lowerValue.startsWith('/signout-callback-oidc')
   ) {
     return '/';
   }

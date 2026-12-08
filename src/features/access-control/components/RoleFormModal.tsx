@@ -2,8 +2,8 @@ import React from 'react';
 import { Modal, Form, Input, Select, Radio, Alert } from 'antd';
 import { TeamOutlined, CopyOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { RoleResponseDto } from "@/types/accessControlContracts";
-import { RoleFormData } from "@/utils/accessControlModels";
+import { RoleResponseDto } from '@/types/accessControlContracts';
+import { RoleFormData } from '@/utils/accessControlModels';
 
 interface RoleFormModalProps {
   open: boolean;
@@ -49,15 +49,13 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
   };
 
   const handleOk = () => {
-    form.validateFields().then(values => {
+    form.validateFields().then((values) => {
       onSubmit(values);
     });
   };
 
   // Build a unique key to force Form re-mount when switching between roles
-  const formKey = editingRole
-    ? `edit-${editingRole.code}`
-    : `new-${cloneFromRoleCode || 'fresh'}`;
+  const formKey = editingRole ? `edit-${editingRole.code}` : `new-${cloneFromRoleCode || 'fresh'}`;
 
   return (
     <Modal
@@ -68,7 +66,9 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
           </div>
           <div>
             <div className="font-bold text-slate-800 text-sm sm:text-base">
-              {isEditing ? t('access_control_role_edit_modal_title', { code: editingRole?.code }) : t('access_control_role_add_modal_title')}
+              {isEditing
+                ? t('access_control_role_edit_modal_title', { code: editingRole?.code })
+                : t('access_control_role_add_modal_title')}
             </div>
             <div className="text-xs text-slate-500 font-normal">
               {isEditing ? t('access_control_role_edit_modal_subtitle') : t('access_control_role_add_modal_subtitle')}
@@ -87,12 +87,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
     >
       <div className="py-2">
         {editingRole?.isSystemRole && (
-          <Alert
-            type="warning"
-            showIcon
-            title={t('access_control_role_system_warning')}
-            className="mb-4 text-xs"
-          />
+          <Alert type="warning" showIcon title={t('access_control_role_system_warning')} className="mb-4 text-xs" />
         )}
 
         <Form
@@ -100,15 +95,19 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
           form={form}
           layout="vertical"
           preserve={false}
-          initialValues={editingRole ? {
-            code: editingRole.code,
-            name: editingRole.name,
-            description: editingRole.description,
-            status: editingRole.status || 'active',
-          } : {
-            status: 'active',
-            cloneFromRoleCode: cloneFromRoleCode,
-          }}
+          initialValues={
+            editingRole
+              ? {
+                  code: editingRole.code,
+                  name: editingRole.name,
+                  description: editingRole.description,
+                  status: editingRole.status || 'active',
+                }
+              : {
+                  status: 'active',
+                  cloneFromRoleCode: cloneFromRoleCode,
+                }
+          }
         >
           <Form.Item
             name="code"
@@ -124,7 +123,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
             <Input
               placeholder={t('access_control_role_code_placeholder')}
               disabled={isEditing}
-              onChange={e => form.setFieldsValue({ code: e.target.value.toUpperCase() })}
+              onChange={(e) => form.setFieldsValue({ code: e.target.value.toUpperCase() })}
               className="font-mono uppercase"
             />
           </Form.Item>
@@ -139,12 +138,11 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
 
           <Form.Item
             name="description"
-            label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_role_description_label')}</span>}
+            label={
+              <span className="font-semibold text-slate-700 text-xs">{t('access_control_role_description_label')}</span>
+            }
           >
-            <Input.TextArea
-              rows={3}
-              placeholder={t('access_control_role_description_placeholder')}
-            />
+            <Input.TextArea rows={3} placeholder={t('access_control_role_description_placeholder')} />
           </Form.Item>
 
           {!isEditing && (
@@ -160,7 +158,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
               <Select
                 placeholder={t('access_control_role_clone_placeholder')}
                 allowClear
-                options={roles.map(r => ({
+                options={roles.map((r) => ({
                   value: r.code,
                   label: `${r.name || r.code} (${r.code})`,
                 }))}
@@ -170,7 +168,9 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
 
           <Form.Item
             name="status"
-            label={<span className="font-semibold text-slate-700 text-xs">{t('access_control_role_status_label')}</span>}
+            label={
+              <span className="font-semibold text-slate-700 text-xs">{t('access_control_role_status_label')}</span>
+            }
             rules={[{ required: true }]}
           >
             <Radio.Group>

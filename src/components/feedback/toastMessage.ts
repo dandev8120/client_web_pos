@@ -107,12 +107,12 @@ function isMessageArgs(value: ToastInput): value is AntdMessageArgs {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
 
   return (
-    'content' in value
-    || 'description' in value
-    || 'title' in value
-    || 'duration' in value
-    || 'action' in value
-    || 'onClose' in value
+    'content' in value ||
+    'description' in value ||
+    'title' in value ||
+    'duration' in value ||
+    'action' in value ||
+    'onClose' in value
   );
 }
 
@@ -134,15 +134,16 @@ function buildToastOptions(
   kind: ToastKind,
   input: ToastInput,
   actionOrDuration?: ToastActionInput,
-  options?: GooeyToastOptions
+  options?: GooeyToastOptions,
 ) {
   const args = isMessageArgs(input) ? input : undefined;
   const content = args
     ? normalizeOptionalNode(args.description ?? args.content)
     : normalizeOptionalNode(input as ReactNode);
-  const action = typeof actionOrDuration === 'number'
-    ? normalizeAction(args?.action ?? null)
-    : normalizeAction((actionOrDuration ?? args?.action) as GooeyToastAction | null | undefined);
+  const action =
+    typeof actionOrDuration === 'number'
+      ? normalizeAction(args?.action ?? null)
+      : normalizeAction((actionOrDuration ?? args?.action) as GooeyToastAction | null | undefined);
   const duration = secondsToMs(args?.duration ?? (typeof actionOrDuration === 'number' ? actionOrDuration : undefined));
   const title = args?.title?.trim() || toastTitles[kind];
   const id = args?.key ?? options?.id;
@@ -165,7 +166,7 @@ function showToast(
   kind: ToastKind,
   input?: ToastInput,
   actionOrDuration?: ToastActionInput,
-  options?: GooeyToastOptions
+  options?: GooeyToastOptions,
 ) {
   const toast = buildToastOptions(kind, input, actionOrDuration, options);
 

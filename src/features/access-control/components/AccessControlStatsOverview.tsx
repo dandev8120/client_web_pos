@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Row, Col, Card, Tag } from 'antd';
 import { motion } from 'motion/react';
 import { CheckCircleOutlined, ApiOutlined } from '@ant-design/icons';
-import { AccessControlStats } from "@/utils/accessControlModels";
-import { User3D, ShieldLock3D, SyncServer3D } from "@/components/common/Interactive3DIcon";
+import { AccessControlStats } from '@/utils/accessControlModels';
+import { User3D, ShieldLock3D, SyncServer3D } from '@/components/common/Interactive3DIcon';
 
 interface AccessControlStatsOverviewProps {
   stats: AccessControlStats;
@@ -28,7 +28,13 @@ const RoleCoverageRadialGauge: React.FC<{ grantedRate: number; isOwner: boolean 
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <svg aria-hidden="true" width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="transform -rotate-90">
+      <svg
+        aria-hidden="true"
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="transform -rotate-90"
+      >
         <defs>
           <linearGradient id="permRateGrad" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor={isOwner ? '#f59e0b' : '#3b82f6'} />
@@ -36,14 +42,7 @@ const RoleCoverageRadialGauge: React.FC<{ grantedRate: number; isOwner: boolean 
           </linearGradient>
         </defs>
 
-        <circle
-          cx={center}
-          cy={center}
-          r={radius}
-          fill="none"
-          stroke="#f1f5f9"
-          strokeWidth={strokeWidth}
-        />
+        <circle cx={center} cy={center} r={radius} fill="none" stroke="#f1f5f9" strokeWidth={strokeWidth} />
 
         <motion.circle
           cx={center}
@@ -96,12 +95,16 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">{t('access_control_stats_card_roles_title')}</span>
+                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">
+                  {t('access_control_stats_card_roles_title')}
+                </span>
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="text-2xl sm:text-3xl font-black text-slate-800 font-mono tracking-tight">
                     {stats.totalRoles}
                   </span>
-                  <span className="text-xs text-slate-500 font-medium">{t('access_control_stats_card_roles_unit')}</span>
+                  <span className="text-xs text-slate-500 font-medium">
+                    {t('access_control_stats_card_roles_unit')}
+                  </span>
                 </div>
               </div>
               <User3D />
@@ -139,12 +142,16 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">{t('access_control_stats_card_functions_title')}</span>
+                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">
+                  {t('access_control_stats_card_functions_title')}
+                </span>
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="text-2xl sm:text-3xl font-black text-sky-700 font-mono tracking-tight">
                     {stats.totalFunctions}
                   </span>
-                  <span className="text-xs text-slate-500 font-medium">{t('access_control_stats_card_functions_unit')}</span>
+                  <span className="text-xs text-slate-500 font-medium">
+                    {t('access_control_stats_card_functions_unit')}
+                  </span>
                 </div>
               </div>
               <ShieldLock3D externalHover={hoveredCard === 2} />
@@ -180,25 +187,30 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
           >
             <div className="flex items-start justify-between">
               <div className="flex-1 pr-2">
-                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase truncate block" title={stats.selectedRoleName}>
+                <span
+                  className="text-xs font-semibold text-slate-500 tracking-wide uppercase truncate block"
+                  title={stats.selectedRoleName}
+                >
                   {stats.selectedRoleName || t('access_control_stats_card_selected_role_default')}
                 </span>
                 <div className="mt-1 flex items-baseline gap-1.5">
                   <span className="text-2xl sm:text-3xl font-black text-purple-700 font-mono tracking-tight">
                     {stats.isOwnerRole ? stats.totalFunctions : stats.selectedRoleGrantedCount}
                   </span>
-                  <span className="text-xs text-slate-500 font-mono">{t('access_control_stats_card_selected_role_unit', { total: stats.totalFunctions })}</span>
+                  <span className="text-xs text-slate-500 font-mono">
+                    {t('access_control_stats_card_selected_role_unit', { total: stats.totalFunctions })}
+                  </span>
                 </div>
                 <div className="mt-1">
-                  <Tag color={stats.isOwnerRole ? 'gold' : 'purple'} className="m-0 text-[10px] font-mono font-semibold truncate max-w-full">
+                  <Tag
+                    color={stats.isOwnerRole ? 'gold' : 'purple'}
+                    className="m-0 text-[10px] font-mono font-semibold truncate max-w-full"
+                  >
                     {stats.selectedRoleCode}
                   </Tag>
                 </div>
               </div>
-              <RoleCoverageRadialGauge
-                grantedRate={stats.selectedRoleGrantedRate}
-                isOwner={stats.isOwnerRole}
-              />
+              <RoleCoverageRadialGauge grantedRate={stats.selectedRoleGrantedRate} isOwner={stats.isOwnerRole} />
             </div>
 
             <div className="mt-2 pt-2 border-t border-slate-100/90 flex items-center justify-end text-xs text-slate-600">
@@ -225,10 +237,14 @@ export const AccessControlStatsOverview: React.FC<AccessControlStatsOverviewProp
           >
             <div className="flex items-start justify-between">
               <div>
-                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">{t('access_control_stats_card_security_title')}</span>
+                <span className="text-xs font-semibold text-slate-500 tracking-wide uppercase">
+                  {t('access_control_stats_card_security_title')}
+                </span>
                 <div className="mt-1 flex items-center gap-2">
                   <span className="text-lg sm:text-xl font-bold text-slate-800 tracking-tight">
-                    {stats.isOwnerRole ? t('access_control_stats_owner_security') : t('access_control_stats_least_privilege')}
+                    {stats.isOwnerRole
+                      ? t('access_control_stats_owner_security')
+                      : t('access_control_stats_least_privilege')}
                   </span>
                 </div>
                 <div className="mt-1 flex items-center gap-1 text-xs text-emerald-600 font-medium">

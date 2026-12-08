@@ -1,6 +1,6 @@
-import type { OrderSearchPayloadDto } from "@/types/orderContracts";
-import type { OrderSummaryRow } from "@/types/orderModels";
-import { cleanSiteCode } from "@/utils/orderMapping";
+import type { OrderSearchPayloadDto } from '@/types/orderContracts';
+import type { OrderSummaryRow } from '@/types/orderModels';
+import { cleanSiteCode } from '@/utils/orderMapping';
 
 export interface ReceiptRefreshGateway {
   refreshDetail: (site: string, receipt: string) => Promise<void>;
@@ -26,7 +26,7 @@ export async function refreshReceiptRow(
     forceRefresh: true,
   });
   if (!rows.length) return null;
-  const row = rows.find(item => cleanSiteCode(String(item.storeId)) === site && String(item.id) === receipt);
+  const row = rows.find((item) => cleanSiteCode(String(item.storeId)) === site && String(item.id) === receipt);
   if (!row) throw new Error('The refreshed receipt does not match the requested row.');
   return { ...row, key: record.key };
 }

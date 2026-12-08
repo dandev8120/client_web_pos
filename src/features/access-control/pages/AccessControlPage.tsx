@@ -1,30 +1,35 @@
-import { downloadBlob, DOWNLOAD_REVOKE_DELAY_MS } from "@/utils/fileDownload";
+import { downloadBlob, DOWNLOAD_REVOKE_DELAY_MS } from '@/utils/fileDownload';
 import { createUserGrantCsv, parseUserGrantCsv, UserGrantCsvError } from '@/utils/userGrantCsv';
 import { runBatchOperations } from '@/utils/batchOperations';
-import { isOwnerRole, countFunctionsByType, getActiveTreeKeys, filterTreeForDisplay } from "@/utils/accessControlQueries";
-import { CollapsibleSection } from "@/components/common/CollapsibleSection";
+import {
+  isOwnerRole,
+  countFunctionsByType,
+  getActiveTreeKeys,
+  filterTreeForDisplay,
+} from '@/utils/accessControlQueries';
+import { CollapsibleSection } from '@/components/common/CollapsibleSection';
 import { AppstoreOutlined, SafetyCertificateOutlined, SearchOutlined } from '@ant-design/icons';
 import { App, Col, Form, Row, Segmented, Tabs } from 'antd';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { AccessControlFilterBar } from "../components/AccessControlFilterBar";
-import { AccessControlStatsOverview } from "../components/AccessControlStatsOverview";
-import { AccessControlStats, FunctionNodeFormData, RoleFormData } from "@/utils/accessControlModels";
-import { getFunctionTitleByCode } from "@/utils/accessControlSelectors";
-import { FunctionNodeModal } from "../components/FunctionNodeModal";
-import { FunctionTreePanel } from "../components/FunctionTreePanel";
-import { RoleFormModal } from "../components/RoleFormModal";
-import { DataScopePanel } from "../components/DataScopePanel";
-import { RoleTablePanel } from "../components/RoleTablePanel";
-import { UserSubjectPanel } from "../components/UserSubjectPanel";
-import PageContainer from "@/components/common/PageContainer";
-import { FunctionNodeDto, RoleResponseDto, UserGrantRowDto } from "@/types/accessControlContracts";
-import { accessControlService } from "@/services/accessControlService";
-import { message } from "@/components/feedback/toastMessage";
-import { errorPath } from "@/utils/errorRoutes";
+import { AccessControlFilterBar } from '../components/AccessControlFilterBar';
+import { AccessControlStatsOverview } from '../components/AccessControlStatsOverview';
+import { AccessControlStats, FunctionNodeFormData, RoleFormData } from '@/utils/accessControlModels';
+import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
+import { FunctionNodeModal } from '../components/FunctionNodeModal';
+import { FunctionTreePanel } from '../components/FunctionTreePanel';
+import { RoleFormModal } from '../components/RoleFormModal';
+import { DataScopePanel } from '../components/DataScopePanel';
+import { RoleTablePanel } from '../components/RoleTablePanel';
+import { UserSubjectPanel } from '../components/UserSubjectPanel';
+import PageContainer from '@/components/common/PageContainer';
+import { FunctionNodeDto, RoleResponseDto, UserGrantRowDto } from '@/types/accessControlContracts';
+import { accessControlService } from '@/services/accessControlService';
+import { message } from '@/components/feedback/toastMessage';
+import { errorPath } from '@/utils/errorRoutes';
 
-import { useFunctionAccessSet } from "../components/FunctionGate";
+import { useFunctionAccessSet } from '../components/FunctionGate';
 import {
   WILDCARD_GRANT,
   SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE_MANY,
@@ -56,28 +61,21 @@ import {
   SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_SAVE,
   SYSTEM_ACCESS_CONTROL_SCOPE_USER_VIEW,
   SYSTEM_ACCESS_CONTROL_SCOPE_USER_SAVE,
-} from "@/constants/functionCodes";
+} from '@/constants/functionCodes';
 
 type FunctionTreeNode = FunctionNodeDto;
 type StoredRole = RoleResponseDto;
 const MAX_BATCH_ERROR_DETAILS = 3;
 
-
-
 function getStoredFunctionTree(): FunctionTreeNode[] {
   return accessControlService.getFunctionTree();
 }
-
-
-
-
 
 /**
  * Lọc cây hiển thị theo type/status, giữ lại chuỗi cha (ancestors) của node
  * khớp để cây không gãy cấu trúc. Không đụng tới dữ liệu quyền (staging dùng
  * cây đầy đủ).
  */
-
 
 export const AccessControlPage: React.FC = () => {
   const [isTransferBusy, setIsTransferBusy] = useState(false);
@@ -93,12 +91,20 @@ export const AccessControlPage: React.FC = () => {
   const urlTypeFilter = searchParams.get('type') || '';
   const urlStatusFilter = searchParams.get('status') || 'all';
   const urlRoleFilter = useMemo(
-    () => (searchParams.get('role') || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
-    [searchParams]
+    () =>
+      (searchParams.get('role') || '')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean),
+    [searchParams],
   );
   const urlUserFilter = useMemo(
-    () => (searchParams.get('user') || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
-    [searchParams]
+    () =>
+      (searchParams.get('user') || '')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean),
+    [searchParams],
   );
   const urlRolePage = Number.parseInt(searchParams.get('page') || '1', 10);
   const urlRolePageSize = Number.parseInt(searchParams.get('pageSize') || '6', 10);
@@ -123,12 +129,12 @@ export const AccessControlPage: React.FC = () => {
   const [selectedRoleCode, setSelectedRoleCode] = useState<string>('');
   const [selectedSubject, setSelectedSubject] = useState<string>('');
   const [subjectKind, setSubjectKind] = useState<'role' | 'user'>(() =>
-    (searchParams.get('tab') === '2' ? 'user' : 'role')
+    searchParams.get('tab') === '2' ? 'user' : 'role',
   );
 
   const selectedRole = useMemo(
-    () => roles.find(r => r.code === selectedRoleCode) ?? undefined,
-    [roles, selectedRoleCode]
+    () => roles.find((r) => r.code === selectedRoleCode) ?? undefined,
+    [roles, selectedRoleCode],
   );
 
   // Staged checked keys for the active role (local unsaved state before clicking "Lưu")
@@ -148,7 +154,6 @@ export const AccessControlPage: React.FC = () => {
   const [isFuncModalOpen, setIsFuncModalOpen] = useState(false);
   const [editingNode, setEditingNode] = useState<FunctionNodeDto | null>(null);
   const [parentNode, setParentNode] = useState<FunctionNodeDto | null>(null);
-
 
   const language = i18n.language || 'vi';
 
@@ -190,7 +195,9 @@ export const AccessControlPage: React.FC = () => {
   const canReadFunctions = Boolean(acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_VIEW]);
   const canReadRoles = Boolean(acAccess[SYSTEM_ACCESS_CONTROL_ROLE_VIEW]);
   const canReadUsers = Boolean(acAccess[SYSTEM_ACCESS_CONTROL_USER_VIEW]);
-  const canReadScope = Boolean(acAccess[subjectKind === 'role' ? SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_VIEW : SYSTEM_ACCESS_CONTROL_SCOPE_USER_VIEW]);
+  const canReadScope = Boolean(
+    acAccess[subjectKind === 'role' ? SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_VIEW : SYSTEM_ACCESS_CONTROL_SCOPE_USER_VIEW],
+  );
 
   // Các nút toolbar trên AccessControlFilterBar bị khóa khi thiếu FN tương ứng.
   const acHiddenActions = useMemo(() => {
@@ -214,44 +221,61 @@ export const AccessControlPage: React.FC = () => {
   // Count grants từng user trong trang hiện tại (dòng search gọn) —
   // dùng cho cột count + export CSV. Codes chi tiết chỉ fetch khi click dòng.
   const userGrantsCountMap = useMemo<Record<string, number>>(
-    () => Object.fromEntries(userRows.map(r => [r.username, r.grantsCount ?? 0])),
-    [userRows]
+    () => Object.fromEntries(userRows.map((r) => [r.username, r.grantsCount ?? 0])),
+    [userRows],
   );
-  const userSubjects = useMemo(() => userRows.map(r => r.username), [userRows]);
+  const userSubjects = useMemo(() => userRows.map((r) => r.username), [userRows]);
 
   // Mọi mutation BE lỗi đều throw — bọc để báo toast thay vì rớt promise câm.
-  const runGuarded = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
-    try {
-      return await fn();
-    } catch (error) {
-      if (error instanceof UserGrantCsvError) {
-        message.error(t(`access_control_user_csv_${error.code}`, { value: error.value }));
-      } else {
-        message.error(error instanceof Error ? error.message : t('access_control_operation_failed'));
+  const runGuarded = useCallback(
+    async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+      try {
+        return await fn();
+      } catch (error) {
+        if (error instanceof UserGrantCsvError) {
+          message.error(t(`access_control_user_csv_${error.code}`, { value: error.value }));
+        } else {
+          message.error(error instanceof Error ? error.message : t('access_control_operation_failed'));
+        }
       }
-    }
-  }, [t]);
+    },
+    [t],
+  );
 
-  const runGrantTransfer = useCallback(async (operation: () => Promise<void>) => {
-    if (transferInFlightRef.current) return;
-    transferInFlightRef.current = true;
-    setIsTransferBusy(true);
-    try { await runGuarded(operation); }
-    finally {
-      transferInFlightRef.current = false;
-      setIsTransferBusy(false);
-    }
-  }, [runGuarded]);
+  const runGrantTransfer = useCallback(
+    async (operation: () => Promise<void>) => {
+      if (transferInFlightRef.current) return;
+      transferInFlightRef.current = true;
+      setIsTransferBusy(true);
+      try {
+        await runGuarded(operation);
+      } finally {
+        transferInFlightRef.current = false;
+        setIsTransferBusy(false);
+      }
+    },
+    [runGuarded],
+  );
 
-  const reportBatchResult = useCallback((succeeded: number, failed: readonly { label: string; error: unknown }[], successKey: string) => {
-    if (!failed.length) {
-      message.success(t(successKey, { count: succeeded }));
-      return;
-    }
-    const details = failed.slice(0, MAX_BATCH_ERROR_DETAILS).map(({ label, error }) =>
-      `${label}: ${error instanceof Error ? error.message : t('access_control_operation_failed')}`).join('; ');
-    message[succeeded ? 'warning' : 'error'](t('access_control_batch_result', { succeeded, failed: failed.length, details }));
-  }, [t]);
+  const reportBatchResult = useCallback(
+    (succeeded: number, failed: readonly { label: string; error: unknown }[], successKey: string) => {
+      if (!failed.length) {
+        message.success(t(successKey, { count: succeeded }));
+        return;
+      }
+      const details = failed
+        .slice(0, MAX_BATCH_ERROR_DETAILS)
+        .map(
+          ({ label, error }) =>
+            `${label}: ${error instanceof Error ? error.message : t('access_control_operation_failed')}`,
+        )
+        .join('; ');
+      message[succeeded ? 'warning' : 'error'](
+        t('access_control_batch_result', { succeeded, failed: failed.length, details }),
+      );
+    },
+    [t],
+  );
 
   // Nạp cây đầy đủ 1 lần (panel check cần cấu trúc; search/lọc cây ở client).
   const loadTree = useCallback(async () => {
@@ -260,7 +284,12 @@ export const AccessControlPage: React.FC = () => {
 
   // Nạp trang roles hiện tại từ search BE (keyword/status/mã/grant + page).
   const loadRolesPage = useCallback(async () => {
-    if (!canReadRoles) { setRoles([]); setRolesTotal(0); setIsLoading(false); return []; }
+    if (!canReadRoles) {
+      setRoles([]);
+      setRolesTotal(0);
+      setIsLoading(false);
+      return [];
+    }
     const requestId = ++roleSearchRequestRef.current;
     setIsLoading(true);
     try {
@@ -277,7 +306,7 @@ export const AccessControlPage: React.FC = () => {
       // KHÔNG tự chọn dòng đầu: chưa click thì không fetch detail
       // (GET roles/{code}). Giữ dòng đang chọn nếu còn trong trang, else xóa
       // chọn (effect staging sẽ xóa Permissions theo).
-      setSelectedRoleCode(prev => (prev && page.items.some(r => r.code === prev) ? prev : ''));
+      setSelectedRoleCode((prev) => (prev && page.items.some((r) => r.code === prev) ? prev : ''));
       return page.items;
     } finally {
       if (requestId === roleSearchRequestRef.current) setIsLoading(false);
@@ -286,7 +315,12 @@ export const AccessControlPage: React.FC = () => {
 
   // Nạp trang users hiện tại từ search BE (dòng đã kèm codes, không N+1).
   const loadUsersPage = useCallback(async () => {
-    if (!canReadUsers) { setUserRows([]); setUsersTotal(0); setIsLoading(false); return []; }
+    if (!canReadUsers) {
+      setUserRows([]);
+      setUsersTotal(0);
+      setIsLoading(false);
+      return [];
+    }
     setIsLoading(true);
     try {
       const page = await accessControlService.searchUsers({
@@ -314,15 +348,19 @@ export const AccessControlPage: React.FC = () => {
   // Map chéo role → Permissions: click dòng role fetch codes CHI TIẾT từ BE
   // (GET roles/{code} — search gọn không kèm), lọc theo cây đang hoạt động
   // rồi stage lên cây. Request id chống race khi click nhanh nhiều dòng.
-  const stageRoleFromBe = useCallback(async (roleCode: string) => {
-    const detail = await accessControlService.fetchRoleByCode(roleCode);
-    const savedCodes = detail?.functionCodes || [];
-    const baseline = (isOwnerRole(detail ?? undefined) || savedCodes.includes(WILDCARD_GRANT))
-      ? allTreeKeys
-      : savedCodes.filter(code => allTreeKeysSet.has(code) || code === WILDCARD_GRANT);
-    setStagedCheckedKeys(baseline.filter(code => code !== WILDCARD_GRANT));
-    setIsDirty(false);
-  }, [allTreeKeys, allTreeKeysSet]);
+  const stageRoleFromBe = useCallback(
+    async (roleCode: string) => {
+      const detail = await accessControlService.fetchRoleByCode(roleCode);
+      const savedCodes = detail?.functionCodes || [];
+      const baseline =
+        isOwnerRole(detail ?? undefined) || savedCodes.includes(WILDCARD_GRANT)
+          ? allTreeKeys
+          : savedCodes.filter((code) => allTreeKeysSet.has(code) || code === WILDCARD_GRANT);
+      setStagedCheckedKeys(baseline.filter((code) => code !== WILDCARD_GRANT));
+      setIsDirty(false);
+    },
+    [allTreeKeys, allTreeKeysSet],
+  );
 
   const stageRoleReqRef = useRef(0);
   useEffect(() => {
@@ -345,15 +383,20 @@ export const AccessControlPage: React.FC = () => {
   useEffect(() => {
     if (subjectKind !== 'user' || !selectedSubject) return;
     let cancelled = false;
-    accessControlService.fetchUserGrants(selectedSubject).then(codes => {
-      if (cancelled) return;
-      setStagedCheckedKeys(codes);
-      setIsDirty(false);
-    }).catch(error => {
-      if (!cancelled) message.error(error instanceof Error ? error.message : t("access_control_grants_load_failed"));
-    });
-    return () => { cancelled = true; };
-  }, [subjectKind, selectedSubject]);
+    accessControlService
+      .fetchUserGrants(selectedSubject)
+      .then((codes) => {
+        if (cancelled) return;
+        setStagedCheckedKeys(codes);
+        setIsDirty(false);
+      })
+      .catch((error) => {
+        if (!cancelled) message.error(error instanceof Error ? error.message : t('access_control_grants_load_failed'));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [subjectKind, selectedSubject, t]);
 
   useEffect(() => {
     filterForm.setFieldsValue({
@@ -368,13 +411,18 @@ export const AccessControlPage: React.FC = () => {
   // từ đó mọi hiển thị đều lái theo URL, không mặc định ngầm.
   useEffect(() => {
     if (!searchParams.has('tab')) {
-      setSearchParams(prev => {
-        const next = new URLSearchParams(prev);
-        const ordered = new URLSearchParams();
-        ordered.set('tab', '1');
-        next.forEach((v, k) => { if (k !== 'tab') ordered.append(k, v); });
-        return ordered;
-      }, { replace: true });
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          const ordered = new URLSearchParams();
+          ordered.set('tab', '1');
+          next.forEach((v, k) => {
+            if (k !== 'tab') ordered.append(k, v);
+          });
+          return ordered;
+        },
+        { replace: true },
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -415,7 +463,6 @@ export const AccessControlPage: React.FC = () => {
       window.removeEventListener('access-control-update', syncFromLocal);
       window.removeEventListener('storage', syncFromLocal);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Function tree counts
@@ -424,9 +471,9 @@ export const AccessControlPage: React.FC = () => {
   const stats = useMemo((): AccessControlStats | null => {
     if (!isStatsOpen) return null;
     const funcCounts = countFunctionsByType(functionTree);
-    const activeRoles = roles.filter(r => r.status === 'active').length;
+    const activeRoles = roles.filter((r) => r.status === 'active').length;
     const ownerRoles = roles.filter(isOwnerRole).length;
-    const customRoles = roles.filter(r => !isOwnerRole(r)).length;
+    const customRoles = roles.filter((r) => !isOwnerRole(r)).length;
 
     const isOwner = isOwnerRole(selectedRole);
     const grantedCount = isOwner ? allTreeKeys.length : stagedCheckedKeys.length;
@@ -456,7 +503,7 @@ export const AccessControlPage: React.FC = () => {
   // Handlers
   const updateSearchParams = useCallback(
     (updates: Record<string, string | undefined>) => {
-      setSearchParams(prev => {
+      setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
         Object.entries(updates).forEach(([k, v]) => {
           if (v === undefined || v === '') {
@@ -474,7 +521,7 @@ export const AccessControlPage: React.FC = () => {
         return ordered;
       });
     },
-    [setSearchParams]
+    [setSearchParams],
   );
 
   const handleRoleChange = useCallback(
@@ -508,7 +555,7 @@ export const AccessControlPage: React.FC = () => {
       setSubjectKind('role');
       updateSearchParams({ tab: '1' });
     },
-    [isDirty, selectedRoleCode, modal, updateSearchParams]
+    [selectedRoleCode, isDirty, updateSearchParams, modal, t],
   );
 
   const handleSubjectSelect = useCallback(
@@ -546,98 +593,117 @@ export const AccessControlPage: React.FC = () => {
       setSubjectKind('user');
       updateSearchParams({ tab: '2' });
     },
-    [isDirty, selectedSubject, modal, updateSearchParams]
+    [selectedSubject, isDirty, updateSearchParams, modal, t],
   );
 
-  const handleAddSubject = useCallback(async (subject: string) => {
-    const next = (subject || '').trim();
-    if (!next) return;
-    if (!canCreateUser) {
-      message.error(t('access_control_user_no_permission'));
-      return;
-    }
-    await runGuarded(async () => {
-      await accessControlService.setUserGrants(next, [], SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE);
-      await loadUsersPage();
-      setSelectedSubject(next);
-      setSubjectKind('user');
-      setStagedCheckedKeys([]);
-      setIsDirty(false);
-      message.success(t('access_control_user_add_success', { user: next }));
-    });
-  }, [canCreateUser, loadUsersPage, runGuarded]);
-
-  const handleDeleteSubject = useCallback(async (subject: string) => {
-    if (!canDeleteUser) {
-      message.error(t('access_control_user_no_permission'));
-      return;
-    }
-    await runGuarded(async () => {
-      await accessControlService.setUserGrants(subject, [], SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE);
-      if (selectedSubject === subject) {
+  const handleAddSubject = useCallback(
+    async (subject: string) => {
+      const next = (subject || '').trim();
+      if (!next) return;
+      if (!canCreateUser) {
+        message.error(t('access_control_user_no_permission'));
+        return;
+      }
+      await runGuarded(async () => {
+        await accessControlService.setUserGrants(next, [], SYSTEM_ACCESS_CONTROL_USER_GRANTS_CREATE);
+        await loadUsersPage();
+        setSelectedSubject(next);
+        setSubjectKind('user');
         setStagedCheckedKeys([]);
         setIsDirty(false);
-      }
-      await loadUsersPage();
-      message.success(t('access_control_delete_user_grant_success', { user: subject }));
-    });
-  }, [canDeleteUser, selectedSubject, loadUsersPage, runGuarded]);
-
-  const handleBulkDeleteSubjects = useCallback(async (subjects: string[]) => {
-    if (!canDeleteUser) {
-      message.error(t('access_control_user_no_permission'));
-      return [];
-    }
-    return await runGuarded(async () => {
-      const result = await runBatchOperations(subjects, subject =>
-        accessControlService.setUserGrants(subject, [], SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE));
-      const deleted = result.succeeded.map(item => item.item);
-      if (deleted.includes(selectedSubject)) {
-        setStagedCheckedKeys([]);
-        setIsDirty(false);
-      }
-      await loadUsersPage();
-      reportBatchResult(deleted.length, result.failed.map(item => ({ label: item.item, error: item.error })), 'access_control_user_bulk_delete_success');
-      return deleted;
-    }) ?? [];
-  }, [canDeleteUser, selectedSubject, loadUsersPage, runGuarded, reportBatchResult]);
-
-  const handleTabSwitch = useCallback(async (tab: '1' | '2') => {
-    const nextKind = tab === '2' ? 'user' : 'role';
-    if (nextKind === subjectKind) {
-      updateSearchParams({ tab });
-      return;
-    }
-    if (isDirty) {
-      if (isRoleChangeConfirmOpenRef.current) return;
-      isRoleChangeConfirmOpenRef.current = true;
-      modal.confirm({
-        title: t('access_control_dirty_change_title'),
-        content: t('access_control_dirty_change_content', { type: 'tab' }),
-        okText: t('access_control_dirty_change_ok'),
-        okButtonProps: { danger: true },
-        cancelText: t('access_control_dirty_change_cancel'),
-        onOk: () => {
-          setIsDirty(false);
-          isRoleChangeConfirmOpenRef.current = false;
-          void handleTabSwitch(tab);
-        },
-        onCancel: () => {
-          isRoleChangeConfirmOpenRef.current = false;
-        },
+        message.success(t('access_control_user_add_success', { user: next }));
       });
-      return;
-    }
-    setIsDirty(false);
-    setSubjectKind(nextKind);
-    updateSearchParams({ tab });
-    // KHÔNG tự chọn dòng đầu: sang tab chỉ tải đúng table, click mới fetch.
-    if (nextKind === 'user') {
-      await loadUsersPage();
-    } else {
-      await loadRolesPage();
-    }
-  }, [subjectKind, isDirty, modal, loadRolesPage, loadUsersPage, updateSearchParams]);
+    },
+    [canCreateUser, loadUsersPage, runGuarded, t],
+  );
+
+  const handleDeleteSubject = useCallback(
+    async (subject: string) => {
+      if (!canDeleteUser) {
+        message.error(t('access_control_user_no_permission'));
+        return;
+      }
+      await runGuarded(async () => {
+        await accessControlService.setUserGrants(subject, [], SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE);
+        if (selectedSubject === subject) {
+          setStagedCheckedKeys([]);
+          setIsDirty(false);
+        }
+        await loadUsersPage();
+        message.success(t('access_control_delete_user_grant_success', { user: subject }));
+      });
+    },
+    [canDeleteUser, runGuarded, t, selectedSubject, loadUsersPage],
+  );
+
+  const handleBulkDeleteSubjects = useCallback(
+    async (subjects: string[]) => {
+      if (!canDeleteUser) {
+        message.error(t('access_control_user_no_permission'));
+        return [];
+      }
+      return (
+        (await runGuarded(async () => {
+          const result = await runBatchOperations(subjects, (subject) =>
+            accessControlService.setUserGrants(subject, [], SYSTEM_ACCESS_CONTROL_USER_GRANTS_DELETE),
+          );
+          const deleted = result.succeeded.map((item) => item.item);
+          if (deleted.includes(selectedSubject)) {
+            setStagedCheckedKeys([]);
+            setIsDirty(false);
+          }
+          await loadUsersPage();
+          reportBatchResult(
+            deleted.length,
+            result.failed.map((item) => ({ label: item.item, error: item.error })),
+            'access_control_user_bulk_delete_success',
+          );
+          return deleted;
+        })) ?? []
+      );
+    },
+    [canDeleteUser, runGuarded, t, selectedSubject, loadUsersPage, reportBatchResult],
+  );
+
+  const handleTabSwitch = useCallback(
+    async (tab: '1' | '2') => {
+      const nextKind = tab === '2' ? 'user' : 'role';
+      if (nextKind === subjectKind) {
+        updateSearchParams({ tab });
+        return;
+      }
+      if (isDirty) {
+        if (isRoleChangeConfirmOpenRef.current) return;
+        isRoleChangeConfirmOpenRef.current = true;
+        modal.confirm({
+          title: t('access_control_dirty_change_title'),
+          content: t('access_control_dirty_change_content', { type: 'tab' }),
+          okText: t('access_control_dirty_change_ok'),
+          okButtonProps: { danger: true },
+          cancelText: t('access_control_dirty_change_cancel'),
+          onOk: () => {
+            setIsDirty(false);
+            isRoleChangeConfirmOpenRef.current = false;
+            void handleTabSwitch(tab);
+          },
+          onCancel: () => {
+            isRoleChangeConfirmOpenRef.current = false;
+          },
+        });
+        return;
+      }
+      setIsDirty(false);
+      setSubjectKind(nextKind);
+      updateSearchParams({ tab });
+      // KHÔNG tự chọn dòng đầu: sang tab chỉ tải đúng table, click mới fetch.
+      if (nextKind === 'user') {
+        await loadUsersPage();
+      } else {
+        await loadRolesPage();
+      }
+    },
+    [subjectKind, isDirty, updateSearchParams, modal, t, loadUsersPage, loadRolesPage],
+  );
 
   const handleSearch = useCallback(
     (values?: any) => {
@@ -664,18 +730,21 @@ export const AccessControlPage: React.FC = () => {
       updates.tab = subjectKind === 'user' ? '2' : '1';
       updateSearchParams(updates);
     },
-    [filterForm, updateSearchParams, subjectKind, urlRolePageSize, urlUserPageSize]
+    [filterForm, updateSearchParams, subjectKind, urlRolePageSize, urlUserPageSize],
   );
 
   // Panel gõ tìm kiếm (debounce trong panel) -> đẩy lên URL q + về trang 1.
   // Effect theo searchParams tự gọi search BE tương ứng.
-  const handlePanelKeywordSearch = useCallback((keyword: string) => {
-    updateSearchParams({
-      q: keyword.trim() || undefined,
-      page: '1',
-      upage: '1',
-    });
-  }, [updateSearchParams]);
+  const handlePanelKeywordSearch = useCallback(
+    (keyword: string) => {
+      updateSearchParams({
+        q: keyword.trim() || undefined,
+        page: '1',
+        upage: '1',
+      });
+    },
+    [updateSearchParams],
+  );
 
   const handleReset = useCallback(() => {
     filterForm.resetFields();
@@ -689,7 +758,7 @@ export const AccessControlPage: React.FC = () => {
       await loadRolesPage();
     }
     message.success(t('access_control_refresh_success'));
-  }, [loadRolesPage, loadUsersPage, subjectKind]);
+  }, [loadRolesPage, loadUsersPage, subjectKind, t]);
 
   // Nút Làm mới ở Permissions: CHỈ gọi functions/tree lấy cấu trúc MỚI từ BE,
   // rồi map ngược lại: giữ staging hiện tại, lọc theo cây mới (bỏ tick của
@@ -701,20 +770,21 @@ export const AccessControlPage: React.FC = () => {
         const tree = await accessControlService.fetchFunctionTree();
         setFunctionTree(tree);
         const activeSet = new Set<string>();
-        const walk = (nodes: FunctionNodeDto[]) => nodes.forEach(n => {
-          if (n.status === 1) {
-            activeSet.add(n.functionCode);
-            if (n.children) walk(n.children);
-          }
-        });
+        const walk = (nodes: FunctionNodeDto[]) =>
+          nodes.forEach((n) => {
+            if (n.status === 1) {
+              activeSet.add(n.functionCode);
+              if (n.children) walk(n.children);
+            }
+          });
         walk(tree);
-        setStagedCheckedKeys(prev => prev.filter(c => activeSet.has(c)));
+        setStagedCheckedKeys((prev) => prev.filter((c) => activeSet.has(c)));
         message.success(t('access_control_refresh_success'));
       } finally {
         setIsTreeLoading(false);
       }
     });
-  }, [runGuarded]);
+  }, [runGuarded, t]);
 
   // Save Staged Permissions cho đối tượng đang chọn (vai trò hoặc user).
   const handleSavePermissions = useCallback(() => {
@@ -779,39 +849,60 @@ export const AccessControlPage: React.FC = () => {
       okText: t('access_control_save_ok'),
       okButtonProps: { className: 'bg-emerald-600 hover:bg-emerald-700' },
       cancelText: t('access_control_save_cancel'),
-        onOk: async () => {
-          await runGuarded(async () => {
-            // Expand the staged set so that any checked parent (menu/module/page)
-            // also persists its ACTIVE descendants (ACTIONs, sections, fields...).
-            // Without this, only the parent is saved and every ACTION silently
-            // disappears from the role's granted list, breaking the user-facing
-            // "permission changes don't take effect" symptom on actions.
-            await accessControlService.updateRoleFunctionCodes(selectedRole.code, stagedCheckedKeys);
-            await loadRolesPage();
-            setIsDirty(false);
-            message.success(t('access_control_save_success', { code: selectedRole.code, count: stagedCheckedKeys.length }));
-          });
-        },
+      onOk: async () => {
+        await runGuarded(async () => {
+          // Expand the staged set so that any checked parent (menu/module/page)
+          // also persists its ACTIVE descendants (ACTIONs, sections, fields...).
+          // Without this, only the parent is saved and every ACTION silently
+          // disappears from the role's granted list, breaking the user-facing
+          // "permission changes don't take effect" symptom on actions.
+          await accessControlService.updateRoleFunctionCodes(selectedRole.code, stagedCheckedKeys);
+          await loadRolesPage();
+          setIsDirty(false);
+          message.success(
+            t('access_control_save_success', { code: selectedRole.code, count: stagedCheckedKeys.length }),
+          );
+        });
+      },
     });
-  }, [subjectKind, selectedSubject, selectedRole, stagedCheckedKeys, modal, acAccess, canSaveUser, runGuarded, loadUsersPage, loadRolesPage]);
+  }, [
+    subjectKind,
+    selectedRole,
+    acAccess,
+    modal,
+    t,
+    stagedCheckedKeys,
+    canSaveUser,
+    selectedSubject,
+    runGuarded,
+    loadUsersPage,
+    loadRolesPage,
+  ]);
 
   // Undo changes back to saved state (role hoặc user tùy đối tượng đang chọn)
   const handleUndoPermissions = useCallback(() => {
     if (subjectKind === 'user') {
       if (!selectedSubject) return;
-      accessControlService.fetchUserGrants(selectedSubject).then(codes => {
-        setStagedCheckedKeys(codes);
-        setIsDirty(false);
-      }).catch(error => message.error(error instanceof Error ? error.message : t("access_control_grants_load_failed")));
+      accessControlService
+        .fetchUserGrants(selectedSubject)
+        .then((codes) => {
+          setStagedCheckedKeys(codes);
+          setIsDirty(false);
+        })
+        .catch((error) =>
+          message.error(error instanceof Error ? error.message : t('access_control_grants_load_failed')),
+        );
       message.info(t('access_control_undo_user_info'));
       return;
     }
     if (!selectedRole) return;
     // Hoàn tác = tải lại codes đã lưu trên BE rồi map chéo qua cây.
-    void stageRoleFromBe(selectedRole.code).then(() => {
-      message.info(t('access_control_undo_info'));
-    }).catch(error => message.error(error instanceof Error ? error.message : t('access_control_grants_load_failed')));
-  }, [subjectKind, selectedSubject, selectedRole, stageRoleFromBe]);
+    void stageRoleFromBe(selectedRole.code)
+      .then(() => {
+        message.info(t('access_control_undo_info'));
+      })
+      .catch((error) => message.error(error instanceof Error ? error.message : t('access_control_grants_load_failed')));
+  }, [subjectKind, selectedRole, stageRoleFromBe, selectedSubject, t]);
 
   // Tree Checkbox Change handler (role và user dùng chung staging)
   const handleTreeCheckChange = useCallback(
@@ -829,7 +920,7 @@ export const AccessControlPage: React.FC = () => {
       setStagedCheckedKeys(newCheckedKeys);
       setIsDirty(true);
     },
-    [subjectKind, selectedRole]
+    [subjectKind, selectedRole, t],
   );
 
   // Role CRUD Handlers
@@ -859,7 +950,7 @@ export const AccessControlPage: React.FC = () => {
         updateSearchParams({ role: newRole.code });
       });
     },
-    [updateSearchParams, acAccess, runGuarded, loadRolesPage]
+    [acAccess, runGuarded, t, loadRolesPage, updateSearchParams],
   );
 
   const handleUpdateRole = useCallback(
@@ -881,12 +972,12 @@ export const AccessControlPage: React.FC = () => {
         message.success(t('access_control_update_role_success', { code: editingRole.code }));
       });
     },
-    [editingRole, acAccess, runGuarded, loadRolesPage]
+    [editingRole, acAccess, runGuarded, t, loadRolesPage],
   );
 
   const handleDeleteRole = useCallback(
     async (roleCode: string) => {
-      const role = roles.find(item => item.code === roleCode);
+      const role = roles.find((item) => item.code === roleCode);
       if (role?.isSystemRole || isOwnerRole(role)) {
         message.error(t('access_control_delete_owner_role_warning'));
         return;
@@ -902,7 +993,7 @@ export const AccessControlPage: React.FC = () => {
         message.success(t('access_control_delete_role_success', { code: roleCode }));
       });
     },
-    [roles, selectedRoleCode, acAccess, runGuarded, loadRolesPage]
+    [roles, acAccess, runGuarded, t, selectedRoleCode, loadRolesPage],
   );
 
   const handleBulkDeleteRoles = useCallback(
@@ -911,16 +1002,22 @@ export const AccessControlPage: React.FC = () => {
         message.error(t('access_control_delete_role_no_permission'));
         return [];
       }
-      return await runGuarded(async () => {
-        const result = await runBatchOperations(roleCodes, code => accessControlService.deleteRole(code));
-        const deleted = result.succeeded.map(item => item.item);
-        if (deleted.includes(selectedRoleCode)) setSelectedRoleCode('');
-        await loadRolesPage();
-        reportBatchResult(deleted.length, result.failed.map(item => ({ label: item.item, error: item.error })), 'access_control_bulk_delete_roles_success');
-        return deleted;
-      }) ?? [];
+      return (
+        (await runGuarded(async () => {
+          const result = await runBatchOperations(roleCodes, (code) => accessControlService.deleteRole(code));
+          const deleted = result.succeeded.map((item) => item.item);
+          if (deleted.includes(selectedRoleCode)) setSelectedRoleCode('');
+          await loadRolesPage();
+          reportBatchResult(
+            deleted.length,
+            result.failed.map((item) => ({ label: item.item, error: item.error })),
+            'access_control_bulk_delete_roles_success',
+          );
+          return deleted;
+        })) ?? []
+      );
     },
-    [acAccess, runGuarded, loadRolesPage, selectedRoleCode, reportBatchResult]
+    [acAccess, runGuarded, t, selectedRoleCode, loadRolesPage, reportBatchResult],
   );
 
   const handleChangeRolesOwner = useCallback(
@@ -932,18 +1029,26 @@ export const AccessControlPage: React.FC = () => {
       await runGuarded(async () => {
         const result = await accessControlService.changeRolesOwner(promoteRoleCodes, demoteRoleCodes);
         await loadRolesPage();
-        const changedCodes = [...(result.promoted?.upgradedRoleCodes ?? []), ...(result.demoted?.downgradedRoleCodes ?? [])];
+        const changedCodes = [
+          ...(result.promoted?.upgradedRoleCodes ?? []),
+          ...(result.demoted?.downgradedRoleCodes ?? []),
+        ];
         if (selectedRoleCode && changedCodes.includes(selectedRoleCode)) {
           await stageRoleFromBe(selectedRoleCode);
         }
         if (changedCodes.length > 0) {
-          message.success(t('access_control_roles_owner_change_success', { promoted: result.promoted?.upgradedRoleCodes.length ?? 0, demoted: result.demoted?.downgradedRoleCodes.length ?? 0 }));
+          message.success(
+            t('access_control_roles_owner_change_success', {
+              promoted: result.promoted?.upgradedRoleCodes.length ?? 0,
+              demoted: result.demoted?.downgradedRoleCodes.length ?? 0,
+            }),
+          );
         } else {
           message.info(t('access_control_roles_owner_change_noop'));
         }
       });
     },
-    [acAccess, t, runGuarded, loadRolesPage, selectedRoleCode, stageRoleFromBe]
+    [acAccess, t, runGuarded, loadRolesPage, selectedRoleCode, stageRoleFromBe],
   );
 
   // Function Node CRUD Handlers
@@ -970,13 +1075,13 @@ export const AccessControlPage: React.FC = () => {
         setEditingNode(null);
         setParentNode(null);
         if (selectedRole && !stagedCheckedKeys.includes(newNode.functionCode)) {
-          setStagedCheckedKeys(prev => [...prev, newNode.functionCode]);
+          setStagedCheckedKeys((prev) => [...prev, newNode.functionCode]);
           setIsDirty(true);
         }
         message.success(t('access_control_create_function_success', { code: newNode.functionCode }));
       });
     },
-    [selectedRole, stagedCheckedKeys, acAccess, runGuarded]
+    [acAccess, runGuarded, t, selectedRole, stagedCheckedKeys],
   );
 
   const handleUpdateFunctionNode = useCallback(
@@ -1003,30 +1108,36 @@ export const AccessControlPage: React.FC = () => {
         message.success(t('access_control_update_function_success', { code: editingNode.functionCode }));
       });
     },
-    [editingNode, acAccess, runGuarded]
+    [editingNode, acAccess, runGuarded, t],
   );
 
-  const handleDeleteFunctionNode = useCallback(async (functionCode: string) => {
-    if (!acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE]) {
-      message.error(t('access_control_delete_tree_no_permission'));
-      return;
-    }
-    await runGuarded(async () => {
-      await accessControlService.deleteFunctionNode(functionCode);
-      setFunctionTree(await accessControlService.fetchFunctionTree());
-      setStagedCheckedKeys(prev => prev.filter(k => k !== functionCode));
-      message.success(t('access_control_delete_function_success', { code: functionCode }));
-    });
-  }, [acAccess, runGuarded]);
+  const handleDeleteFunctionNode = useCallback(
+    async (functionCode: string) => {
+      if (!acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_DELETE]) {
+        message.error(t('access_control_delete_tree_no_permission'));
+        return;
+      }
+      await runGuarded(async () => {
+        await accessControlService.deleteFunctionNode(functionCode);
+        setFunctionTree(await accessControlService.fetchFunctionTree());
+        setStagedCheckedKeys((prev) => prev.filter((k) => k !== functionCode));
+        message.success(t('access_control_delete_function_success', { code: functionCode }));
+      });
+    },
+    [acAccess, runGuarded, t],
+  );
 
-  const handleDeleteFunctionNodes = useCallback(async (functionCodes: string[]) => {
-    await runGuarded(async () => {
-      await accessControlService.deleteFunctionNodes(functionCodes);
-      setFunctionTree(await accessControlService.fetchFunctionTree());
-      setStagedCheckedKeys(prev => prev.filter(k => !functionCodes.includes(k)));
-      message.success(t('access_control_delete_functions_success', { count: functionCodes.length }));
-    });
-  }, [acAccess, runGuarded]);
+  const handleDeleteFunctionNodes = useCallback(
+    async (functionCodes: string[]) => {
+      await runGuarded(async () => {
+        await accessControlService.deleteFunctionNodes(functionCodes);
+        setFunctionTree(await accessControlService.fetchFunctionTree());
+        setStagedCheckedKeys((prev) => prev.filter((k) => !functionCodes.includes(k)));
+        message.success(t('access_control_delete_functions_success', { count: functionCodes.length }));
+      });
+    },
+    [runGuarded, t],
+  );
 
   const handleExportFunctionTree = useCallback(async () => {
     await runGuarded(async () => {
@@ -1034,67 +1145,78 @@ export const AccessControlPage: React.FC = () => {
       downloadBlob(blob, fileName);
       message.success(t('access_control_export_function_tree_success'));
     });
-  }, [acAccess, runGuarded]);
+  }, [runGuarded, t]);
 
-  const handleImportFunctionTree = useCallback(async (file: File) => {
-    await runGuarded(async () => {
-      const result = await accessControlService.importFunctionTree(file);
-      setFunctionTree(await accessControlService.fetchFunctionTree());
-      message.success(t('access_control_import_function_tree_success', { count: result?.imported ?? 0 }));
-    });
-  }, [acAccess, runGuarded]);
+  const handleImportFunctionTree = useCallback(
+    async (file: File) => {
+      await runGuarded(async () => {
+        const result = await accessControlService.importFunctionTree(file);
+        setFunctionTree(await accessControlService.fetchFunctionTree());
+        message.success(t('access_control_import_function_tree_success', { count: result?.imported ?? 0 }));
+      });
+    },
+    [runGuarded, t],
+  );
 
-  const handleToggleNodeStatus = useCallback(async (node: FunctionNodeDto) => {
-    const willBeActive = node.status !== 1;
-    if (!acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE]) {
-      message.error(t('access_control_edit_tree_no_permission'));
-      return;
-    }
-    await runGuarded(async () => {
-      await accessControlService.toggleFunctionNodeStatus(node.functionCode, willBeActive ? 1 : 0);
-      const refreshed = accessControlService.getFunctionTree();
-      setFunctionTree(refreshed);
-      const activeCodes = new Set<string>();
-      const collectActive = (nodes: FunctionNodeDto[]) => {
-        nodes.forEach(n => {
-          if (n.status === 1) {
-            activeCodes.add(n.functionCode);
-            if (n.children) collectActive(n.children);
-          }
-        });
-      };
-      collectActive(refreshed);
-      setStagedCheckedKeys(prev => prev.filter(k => activeCodes.has(k)));
-      message.success(t('access_control_toggle_function_success', {
-        action: willBeActive ? t('access_control_function_enable') : t('access_control_function_disable'),
-        code: node.functionCode,
-      }));
-    });
-  }, [acAccess, runGuarded]);
-
-  const handleReorderFunctionNodes = useCallback(async (sourceCode: string, targetCode: string) => {
-    if (!acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER]) {
-      message.error(t('access_control_edit_tree_no_permission'));
-      return;
-    }
-    await runGuarded(async () => {
-      try {
-        await accessControlService.reorderFunctionNodes(sourceCode, targetCode);
-        setFunctionTree(accessControlService.getFunctionTree());
-        message.success(t('access_control_tree_reorder_success'));
-      } catch (error) {
-        // If the server returns an empty/failed tree during recovery, keep the
-        // currently rendered tree instead of replacing it with a blank panel.
-        try {
-          const refreshed = await accessControlService.fetchFunctionTree();
-          if (refreshed.length > 0) setFunctionTree(refreshed);
-        } catch {
-          // Preserve the current tree; runGuarded reports the original error.
-        }
-        throw error;
+  const handleToggleNodeStatus = useCallback(
+    async (node: FunctionNodeDto) => {
+      const willBeActive = node.status !== 1;
+      if (!acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_TOGGLE]) {
+        message.error(t('access_control_edit_tree_no_permission'));
+        return;
       }
-    });
-  }, [acAccess, runGuarded, t]);
+      await runGuarded(async () => {
+        await accessControlService.toggleFunctionNodeStatus(node.functionCode, willBeActive ? 1 : 0);
+        const refreshed = accessControlService.getFunctionTree();
+        setFunctionTree(refreshed);
+        const activeCodes = new Set<string>();
+        const collectActive = (nodes: FunctionNodeDto[]) => {
+          nodes.forEach((n) => {
+            if (n.status === 1) {
+              activeCodes.add(n.functionCode);
+              if (n.children) collectActive(n.children);
+            }
+          });
+        };
+        collectActive(refreshed);
+        setStagedCheckedKeys((prev) => prev.filter((k) => activeCodes.has(k)));
+        message.success(
+          t('access_control_toggle_function_success', {
+            action: willBeActive ? t('access_control_function_enable') : t('access_control_function_disable'),
+            code: node.functionCode,
+          }),
+        );
+      });
+    },
+    [acAccess, runGuarded, t],
+  );
+
+  const handleReorderFunctionNodes = useCallback(
+    async (sourceCode: string, targetCode: string) => {
+      if (!acAccess[SYSTEM_ACCESS_CONTROL_FUNCTION_REORDER]) {
+        message.error(t('access_control_edit_tree_no_permission'));
+        return;
+      }
+      await runGuarded(async () => {
+        try {
+          await accessControlService.reorderFunctionNodes(sourceCode, targetCode);
+          setFunctionTree(accessControlService.getFunctionTree());
+          message.success(t('access_control_tree_reorder_success'));
+        } catch (error) {
+          // If the server returns an empty/failed tree during recovery, keep the
+          // currently rendered tree instead of replacing it with a blank panel.
+          try {
+            const refreshed = await accessControlService.fetchFunctionTree();
+            if (refreshed.length > 0) setFunctionTree(refreshed);
+          } catch {
+            // Preserve the current tree; runGuarded reports the original error.
+          }
+          throw error;
+        }
+      });
+    },
+    [acAccess, runGuarded, t],
+  );
 
   // Kẹp trang hiện tại trong tổng số trang server trả để không rơi trang trống.
   const safeRolePage = useMemo(() => {
@@ -1110,12 +1232,12 @@ export const AccessControlPage: React.FC = () => {
   // Cây hiển thị sau lọc type/status (giữ chuỗi cha). Quyền/staging dùng cây đầy đủ.
   const displayFunctionTree = useMemo(
     () => filterTreeForDisplay(functionTree, urlTypeFilter, urlStatusFilter),
-    [functionTree, urlTypeFilter, urlStatusFilter]
+    [functionTree, urlTypeFilter, urlStatusFilter],
   );
 
   const rolesAsDto: RoleResponseDto[] = useMemo(
     () =>
-      roles.map(r => ({
+      roles.map((r) => ({
         id: r.id,
         code: r.code,
         name: r.name,
@@ -1127,7 +1249,7 @@ export const AccessControlPage: React.FC = () => {
         grantsAll: r.grantsAll,
         grantsCount: r.grantsCount,
       })),
-    [roles]
+    [roles],
   );
 
   // Export roles to Excel via Backend API
@@ -1154,9 +1276,14 @@ export const AccessControlPage: React.FC = () => {
         usernames: urlUserFilter.length > 0 ? urlUserFilter : undefined,
         hasGrants: urlGrantStatus === 'all' ? undefined : urlGrantStatus === 'granted',
       });
-      if (!rows.length) { message.warning(t('access_control_user_no_data_to_export')); return; }
+      if (!rows.length) {
+        message.warning(t('access_control_user_no_data_to_export'));
+        return;
+      }
       const blob = new Blob([createUserGrantCsv(rows)], { type: 'text/csv;charset=utf-8;' });
-      downloadBlob(blob, `users-${new Date().toISOString().slice(0, 10)}.csv`, { revokeDelayMs: DOWNLOAD_REVOKE_DELAY_MS.TEXT });
+      downloadBlob(blob, `users-${new Date().toISOString().slice(0, 10)}.csv`, {
+        revokeDelayMs: DOWNLOAD_REVOKE_DELAY_MS.TEXT,
+      });
       message.success(t('access_control_export_users_success', { count: rows.length }));
     });
   }, [acAccess, urlKeyword, urlUserFilter, urlGrantStatus, runGrantTransfer, t]);
@@ -1181,11 +1308,15 @@ export const AccessControlPage: React.FC = () => {
           setStagedCheckedKeys(await accessControlService.fetchUserGrants(selectedSubject));
           setIsDirty(false);
         }
-        reportBatchResult(result.succeeded.length, result.failed.map(item => ({ label: item.item.username, error: item.error })), 'access_control_import_users_success');
+        reportBatchResult(
+          result.succeeded.length,
+          result.failed.map((item) => ({ label: item.item.username, error: item.error })),
+          'access_control_import_users_success',
+        );
       });
     };
     input.click();
-  }, [acAccess, loadUsersPage, runGrantTransfer, selectedSubject, reportBatchResult]);
+  }, [acAccess, t, runGrantTransfer, loadUsersPage, reportBatchResult, selectedSubject]);
 
   // Không có quyền VIEW trang → điều hướng 403 (đổi URL, giữ returnUrl).
   if (!acAccess[SYSTEM_ACCESS_CONTROL_VIEW]) {
@@ -1238,7 +1369,9 @@ export const AccessControlPage: React.FC = () => {
                 <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-slate-100 flex-wrap">
                   <div className="flex items-center gap-2">
                     <AppstoreOutlined className="text-blue-600 text-base" />
-                    <span className="font-bold text-slate-800 text-sm sm:text-base">{t('access_control_subject_title')}</span>
+                    <span className="font-bold text-slate-800 text-sm sm:text-base">
+                      {t('access_control_subject_title')}
+                    </span>
                   </div>
                 </div>
 
@@ -1247,10 +1380,26 @@ export const AccessControlPage: React.FC = () => {
                   <Segmented
                     block
                     value={subjectKind === 'user' ? '2' : '1'}
-                    onChange={value => handleTabSwitch(value as '1' | '2')}
+                    onChange={(value) => handleTabSwitch(value as '1' | '2')}
                     options={[
-                      { value: '1', label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_ROLE_VIEW, t('access_control_tab_role'), language), disabled: !canReadRoles },
-                      { value: '2', label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_USER_VIEW, t('access_control_tab_user'), language), disabled: !canReadUsers },
+                      {
+                        value: '1',
+                        label: getFunctionTitleByCode(
+                          SYSTEM_ACCESS_CONTROL_ROLE_VIEW,
+                          t('access_control_tab_role'),
+                          language,
+                        ),
+                        disabled: !canReadRoles,
+                      },
+                      {
+                        value: '2',
+                        label: getFunctionTitleByCode(
+                          SYSTEM_ACCESS_CONTROL_USER_VIEW,
+                          t('access_control_tab_user'),
+                          language,
+                        ),
+                        disabled: !canReadUsers,
+                      },
                     ]}
                   />
                 </div>
@@ -1264,7 +1413,8 @@ export const AccessControlPage: React.FC = () => {
                     onSearchKeyword={handlePanelKeywordSearch}
                     selectedSubject={selectedSubject}
                     mySubject={mySubject}
-                    canCreate={canCreateUser} canDelete={canDeleteUser}
+                    canCreate={canCreateUser}
+                    canDelete={canDeleteUser}
                     loading={isLoading}
                     grantsCountMap={userGrantsCountMap}
                     currentPage={safeUserPage}
@@ -1298,12 +1448,12 @@ export const AccessControlPage: React.FC = () => {
                       setCloneFromRoleCode(undefined);
                       setIsRoleModalOpen(true);
                     }}
-                    onEditRole={role => {
+                    onEditRole={(role) => {
                       setEditingRole(role);
                       setCloneFromRoleCode(undefined);
                       setIsRoleModalOpen(true);
                     }}
-                    onCloneRole={role => {
+                    onCloneRole={(role) => {
                       setEditingRole(null);
                       setCloneFromRoleCode(role.code);
                       setIsRoleModalOpen(true);
@@ -1337,54 +1487,83 @@ export const AccessControlPage: React.FC = () => {
                 )}
                 {/* Permissions LUÔN load (cây FUNCTIONS chung), click dòng table
                     mới map functionCodes vào checks. */}
-                <Tabs activeKey={searchParams.get('permissionTab') === '2' ? '2' : '1'}
-                  onChange={key => updateSearchParams({ permissionTab: key })}
+                <Tabs
+                  activeKey={searchParams.get('permissionTab') === '2' ? '2' : '1'}
+                  onChange={(key) => updateSearchParams({ permissionTab: key })}
                   items={[
-                    { key: '1', label: getFunctionTitleByCode(SYSTEM_ACCESS_CONTROL_FUNCTION_VIEW, t('scope_functions_tab'), language), disabled: !canReadFunctions, children: canReadFunctions && (<FunctionTreePanel
-                    selectedRole={subjectKind === 'role' ? selectedRole : undefined}
-                    selectedSubject={subjectKind === 'user' ? selectedSubject : undefined}
-                    subjectKind={subjectKind}
-                    functionTree={displayFunctionTree as unknown as FunctionNodeDto[]}
-                    stagedCheckedKeys={stagedCheckedKeys}
-                    isDirty={isDirty}
-                    isOwner={subjectKind === 'role' && isOwnerRole(selectedRole)}
-                    language={language}
-                    acAccess={acAccess}
-                    savePermissionCode={subjectKind === 'user' ? SYSTEM_ACCESS_CONTROL_USER_GRANTS_SAVE : SYSTEM_ACCESS_CONTROL_ROLE_GRANTS_SAVE}
-                    onCheckChange={handleTreeCheckChange}
-                    onSave={handleSavePermissions}
-                    onUndo={handleUndoPermissions}
-                    onAddRootNode={() => {
-                      setParentNode(null);
-                      setEditingNode(null);
-                      setIsFuncModalOpen(true);
-                    }}
-                    onAddChildNode={parent => {
-                      setParentNode(parent);
-                      setEditingNode(null);
-                      setIsFuncModalOpen(true);
-                    }}
-                    onEditNode={node => {
-                      setEditingNode(node);
-                      setParentNode(null);
-                      setIsFuncModalOpen(true);
-                    }}
-                    onDeleteNode={handleDeleteFunctionNode}
-                    onToggleNodeStatus={handleToggleNodeStatus}
-                    onReorderNodes={handleReorderFunctionNodes}
-                    onRefreshPermissions={() => void handleRefreshPermissions()}
-                    onDeleteNodes={handleDeleteFunctionNodes}
-                    onExportTree={handleExportFunctionTree}
-                    onImportFile={handleImportFunctionTree}
-                    isLoading={isTreeLoading}
-                  />) },
-                    { key: '2', label: t('scope_title'), disabled: !canReadScope, children: canReadScope && ((subjectKind === 'role' ? selectedRoleCode : selectedSubject) && <DataScopePanel
-                  key={`${subjectKind}:${subjectKind === 'role' ? selectedRoleCode : selectedSubject}`}
-                  kind={subjectKind}
-                  subject={subjectKind === 'role' ? selectedRoleCode : selectedSubject}
-                  isOwner={subjectKind === 'role' && isOwnerRole(selectedRole)}
-                  canSave={Boolean(acAccess[subjectKind === 'role' ? SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_SAVE : SYSTEM_ACCESS_CONTROL_SCOPE_USER_SAVE])}
-                />) },
+                    {
+                      key: '1',
+                      label: getFunctionTitleByCode(
+                        SYSTEM_ACCESS_CONTROL_FUNCTION_VIEW,
+                        t('scope_functions_tab'),
+                        language,
+                      ),
+                      disabled: !canReadFunctions,
+                      children: canReadFunctions && (
+                        <FunctionTreePanel
+                          selectedRole={subjectKind === 'role' ? selectedRole : undefined}
+                          selectedSubject={subjectKind === 'user' ? selectedSubject : undefined}
+                          subjectKind={subjectKind}
+                          functionTree={displayFunctionTree as unknown as FunctionNodeDto[]}
+                          stagedCheckedKeys={stagedCheckedKeys}
+                          isDirty={isDirty}
+                          isOwner={subjectKind === 'role' && isOwnerRole(selectedRole)}
+                          language={language}
+                          acAccess={acAccess}
+                          savePermissionCode={
+                            subjectKind === 'user'
+                              ? SYSTEM_ACCESS_CONTROL_USER_GRANTS_SAVE
+                              : SYSTEM_ACCESS_CONTROL_ROLE_GRANTS_SAVE
+                          }
+                          onCheckChange={handleTreeCheckChange}
+                          onSave={handleSavePermissions}
+                          onUndo={handleUndoPermissions}
+                          onAddRootNode={() => {
+                            setParentNode(null);
+                            setEditingNode(null);
+                            setIsFuncModalOpen(true);
+                          }}
+                          onAddChildNode={(parent) => {
+                            setParentNode(parent);
+                            setEditingNode(null);
+                            setIsFuncModalOpen(true);
+                          }}
+                          onEditNode={(node) => {
+                            setEditingNode(node);
+                            setParentNode(null);
+                            setIsFuncModalOpen(true);
+                          }}
+                          onDeleteNode={handleDeleteFunctionNode}
+                          onToggleNodeStatus={handleToggleNodeStatus}
+                          onReorderNodes={handleReorderFunctionNodes}
+                          onRefreshPermissions={() => void handleRefreshPermissions()}
+                          onDeleteNodes={handleDeleteFunctionNodes}
+                          onExportTree={handleExportFunctionTree}
+                          onImportFile={handleImportFunctionTree}
+                          isLoading={isTreeLoading}
+                        />
+                      ),
+                    },
+                    {
+                      key: '2',
+                      label: t('scope_title'),
+                      disabled: !canReadScope,
+                      children: canReadScope && (subjectKind === 'role' ? selectedRoleCode : selectedSubject) && (
+                        <DataScopePanel
+                          key={`${subjectKind}:${subjectKind === 'role' ? selectedRoleCode : selectedSubject}`}
+                          kind={subjectKind}
+                          subject={subjectKind === 'role' ? selectedRoleCode : selectedSubject}
+                          isOwner={subjectKind === 'role' && isOwnerRole(selectedRole)}
+                          canSave={Boolean(
+                            acAccess[
+                              subjectKind === 'role'
+                                ? SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_SAVE
+                                : SYSTEM_ACCESS_CONTROL_SCOPE_USER_SAVE
+                            ],
+                          )}
+                        />
+                      ),
+                    },
                   ]}
                 />
               </div>
@@ -1404,7 +1583,7 @@ export const AccessControlPage: React.FC = () => {
           setEditingRole(null);
           setCloneFromRoleCode(undefined);
         }}
-        onSubmit={async data => {
+        onSubmit={async (data) => {
           if (editingRole) {
             await handleUpdateRole(data);
           } else {
@@ -1426,7 +1605,7 @@ export const AccessControlPage: React.FC = () => {
           setEditingNode(null);
           setParentNode(null);
         }}
-        onSubmit={async data => {
+        onSubmit={async (data) => {
           if (editingNode) {
             await handleUpdateFunctionNode(data);
           } else {
@@ -1434,7 +1613,6 @@ export const AccessControlPage: React.FC = () => {
           }
         }}
       />
-
     </PageContainer>
   );
 };

@@ -1,5 +1,6 @@
-import type { SearchPage } from "@/types/pagination";
-import { getAccessTokenSid, getSessionCacheEpoch, TOKEN_STORAGE_KEY } from "@/utils/authStorage";
+import { COMMUNICATION_NOTIFICATION, COMMUNICATION_NOTIFICATION_INBOX, COMMUNICATION_NOTIFICATION_VIEW } from '@/constants/functionCodes';
+import type { SearchPage } from '@/types/pagination';
+import { getAccessTokenSid, getSessionCacheEpoch, TOKEN_STORAGE_KEY } from '@/utils/authStorage';
 import {
   AccessControlMapper,
   FunctionNodeDto,
@@ -13,14 +14,16 @@ import {
   UserGrantTransferRow,
   RoleOwnerUpgradeResponseDto,
   RoleOwnerDowngradeResponseDto,
-} from "@/types/accessControlContracts";
+} from '@/types/accessControlContracts';
 import type { BatchResult } from '@/types/batchOperations';
 import { runBatchOperations } from '@/utils/batchOperations';
 import { UserGrantCsvError } from '@/utils/userGrantCsv';
-import { STORAGE_KEYS, STORAGE_KEY_PREFIXES } from "@/constants/storageKeys";
+import { STORAGE_KEYS, STORAGE_KEY_PREFIXES } from '@/constants/storageKeys';
 import {
   FUNCTION_STATUS,
-  OVERVIEW, OVERVIEW_PATH, LEGACY_OVERVIEW_PATH,
+  OVERVIEW,
+  OVERVIEW_PATH,
+  LEGACY_OVERVIEW_PATH,
   SYSTEM_ACCESS_CONTROL_ROLE_VIEW,
   SYSTEM_ACCESS_CONTROL_USER_VIEW,
   SYSTEM_ACCESS_CONTROL_ROLE_CREATE,
@@ -39,14 +42,14 @@ import {
   SYSTEM_ACCESS_CONTROL_FUNCTION_IMPORT,
   SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT,
   SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT,
-} from "@/constants/functionCodes";
+} from '@/constants/functionCodes';
 
-import { accessControlEndpoints } from "@/api/endpoints";
-import { ApiResponse, toApiResponseError } from "@/api/apiResponse";
-import { cleanPayload } from "@/utils/cleanPayload";
-import * as TreeUtils from "@/utils/aclTreeUtils";
-import * as Grants from "@/utils/aclGrants";
-import { FunctionNodeEntity, RoleEntity } from "@/utils/accessControlModels";
+import { accessControlEndpoints } from '@/api/endpoints';
+import { ApiResponse, toApiResponseError } from '@/api/apiResponse';
+import { cleanPayload } from '@/utils/cleanPayload';
+import * as TreeUtils from '@/utils/aclTreeUtils';
+import * as Grants from '@/utils/aclGrants';
+import { FunctionNodeEntity, RoleEntity } from '@/utils/accessControlModels';
 
 const USER_GRANT_EXPORT_PAGE_SIZE = 1000;
 const USER_GRANT_READ_CONCURRENCY = 4;
@@ -70,7 +73,7 @@ export class AccessControlService {
   /** Identity SSO hiện tại (null khi chưa login). */
   public getMyIdentity(): OidcIdentity | null {
     try {
-      const key = Object.keys(localStorage).find(k => k.startsWith(STORAGE_KEY_PREFIXES.OIDC_USER));
+      const key = Object.keys(localStorage).find((k) => k.startsWith(STORAGE_KEY_PREFIXES.OIDC_USER));
       if (!key) return null;
       const stored = JSON.parse(localStorage.getItem(key) || 'null');
       const profile = stored?.profile || {};
@@ -103,13 +106,17 @@ export class AccessControlService {
       if (!subject || !token) return null;
       // Silent renew cùng sid không làm mất quyền; đăng nhập mới phải nạp lại.
       return JSON.stringify([getSessionCacheEpoch(), subject, getAccessTokenSid(token) || token]);
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   }
 
   private writePermissionList(codes: string[]): void {
     try {
       localStorage.setItem(STORAGE_KEYS.USER_PERMISSION_LIST, JSON.stringify(codes));
-    } catch { /* Bản sao lưu trữ không quyết định quyền trong phiên. */ }
+    } catch {
+      /* Bản sao lưu trữ không quyết định quyền trong phiên. */
+    }
   }
 
   /** Xóa list hiệu lực (logout / đổi tài khoản) — fetchMe dựng lại sau. */
@@ -118,10 +125,16 @@ export class AccessControlService {
     this.verifiedPermissions = null;
     try {
       for (const key of Object.keys(localStorage)) {
-        if (key === STORAGE_KEYS.USER_PERMISSION_LIST || key.startsWith(`${STORAGE_KEYS.USER_PERMISSION_LIST}:`)
-          || key.startsWith('USER_PERMISSION_LIST')) localStorage.removeItem(key);
+        if (
+          key === STORAGE_KEYS.USER_PERMISSION_LIST ||
+          key.startsWith(`${STORAGE_KEYS.USER_PERMISSION_LIST}:`) ||
+          key.startsWith('USER_PERMISSION_LIST')
+        )
+          localStorage.removeItem(key);
       }
-    } catch { /* private mode */ }
+    } catch {
+      /* private mode */
+    }
   }
 
   /**
@@ -161,8 +174,8 @@ export class AccessControlService {
    */
   public getFunctionTree(): FunctionNodeDto[] {
     if (!this.cachedFunctionTree) return [];
-    const entities = this.cachedFunctionTree.map(n => FunctionNodeEntity.fromDto(n));
-    const result = entities.map(e => e.toDto());
+    const entities = this.cachedFunctionTree.map((n) => FunctionNodeEntity.fromDto(n));
+    const result = entities.map((e) => e.toDto());
     this.buildLookupMaps(result);
     return result;
   }
@@ -172,26 +185,29 @@ export class AccessControlService {
    */
   public saveFunctionTree(tree: FunctionNodeDto[]): void {
     const cloned = TreeUtils.cloneTree(tree);
-    const normalizeOverview = (nodes: FunctionNodeDto[]) => nodes.forEach(node => {
-      if (node.functionCode === OVERVIEW) {
-        if (node.url === LEGACY_OVERVIEW_PATH) node.url = OVERVIEW_PATH;
-        if (node.titleKey === 'dashboard') node.titleKey = 'overview';
-        if (node.titleName?.en === 'Dashboard') node.titleName.en = 'Overview';
-      }
-      if (node.children) normalizeOverview(node.children);
-    });
+    const normalizeOverview = (nodes: FunctionNodeDto[]) =>
+      nodes.forEach((node) => {
+        if (node.functionCode === OVERVIEW) {
+          if (node.url === LEGACY_OVERVIEW_PATH) node.url = OVERVIEW_PATH;
+          if (node.titleKey === 'dashboard') node.titleKey = 'overview';
+          if (node.titleName?.en === 'Dashboard') node.titleName.en = 'Overview';
+        }
+        if (node.children) normalizeOverview(node.children);
+      });
     normalizeOverview(cloned);
     const errors = TreeUtils.validateFunctionTree(cloned);
     if (errors.length > 0) {
       console.warn('[accessControl] Tree validation issues:', errors);
     }
-    const entities = cloned.map(n => FunctionNodeEntity.fromDto(n));
-    const persisted = entities.map(e => e.toDto());
+    const entities = cloned.map((n) => FunctionNodeEntity.fromDto(n));
+    const persisted = entities.map((e) => e.toDto());
     this.cachedFunctionTree = persisted;
     this.buildLookupMaps(persisted);
     try {
       localStorage.setItem(STORAGE_KEYS.FUNCTION, JSON.stringify(persisted));
-    } catch { /* private mode */ }
+    } catch {
+      /* private mode */
+    }
     this.notifyUpdate();
   }
 
@@ -200,7 +216,7 @@ export class AccessControlService {
    */
   public getRoleFunctionCodesMap(): Record<string, string[]> {
     const map: Record<string, string[]> = {};
-    (this.cachedRoles || []).forEach(r => {
+    (this.cachedRoles || []).forEach((r) => {
       map[r.code] = r.functionCodes || [];
     });
     return map;
@@ -229,15 +245,12 @@ export class AccessControlService {
    * Tri-state route resolution — nguồn duy nhất cho router guard
    * (xem Grants.resolveRouteAccess). Vô hiệu hóa → 404, thiếu grant → 403.
    */
-  public resolveRouteAccess(
-    targetPath: string,
-    userRoles?: string[] | string
-  ): 'allowed' | 'forbidden' | 'notFound' {
+  public resolveRouteAccess(targetPath: string, userRoles?: string[] | string): 'allowed' | 'forbidden' | 'notFound' {
     if (!this.cachedFunctionTree?.length) return 'forbidden';
-    return Grants.resolveRouteAccess(
-      this.getFunctionTree(),
-      targetPath,
-      (code) => this.hasGrantedFunctionCode(code, userRoles)
+    return Grants.resolveRouteAccess(this.getFunctionTree(), targetPath, (code) =>
+      this.hasGrantedFunctionCode(code, userRoles) ||
+      (code === COMMUNICATION_NOTIFICATION && (this.hasGrantedFunctionCode(COMMUNICATION_NOTIFICATION_INBOX, userRoles) ||
+        this.hasGrantedFunctionCode(COMMUNICATION_NOTIFICATION_VIEW, userRoles))),
     );
   }
 
@@ -291,26 +304,34 @@ export class AccessControlService {
     throw toApiResponseError(ApiResponse.error('Invalid user grants response.', 500));
   }
 
-  public async exportUserGrants(filters: Omit<UserGrantSearchPayload, 'pageIndex' | 'pageSize'>): Promise<UserGrantTransferRow[]> {
+  public async exportUserGrants(
+    filters: Omit<UserGrantSearchPayload, 'pageIndex' | 'pageSize'>,
+  ): Promise<UserGrantTransferRow[]> {
     this.requireAccess(SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT);
     const rows: UserGrantTransferRow[] = [];
     let pageIndex = 1;
     let totalPages: number;
     do {
       const page = await this.searchUsers({ ...filters, pageIndex, pageSize: USER_GRANT_EXPORT_PAGE_SIZE });
-      const batch = await runBatchOperations(page.items, async user => ({
-        username: user.username,
-        functionCodes: await this.fetchUserGrants(user.username),
-      }), USER_GRANT_READ_CONCURRENCY);
+      const batch = await runBatchOperations(
+        page.items,
+        async (user) => ({
+          username: user.username,
+          functionCodes: await this.fetchUserGrants(user.username),
+        }),
+        USER_GRANT_READ_CONCURRENCY,
+      );
       if (batch.failed.length) throw batch.failed[0].error;
-      rows.push(...batch.succeeded.map(item => item.value));
+      rows.push(...batch.succeeded.map((item) => item.value));
       totalPages = page.totalPages;
       pageIndex++;
     } while (pageIndex <= totalPages);
     return rows;
   }
 
-  public async importUserGrants(rows: readonly UserGrantTransferRow[]): Promise<BatchResult<UserGrantTransferRow, void>> {
+  public async importUserGrants(
+    rows: readonly UserGrantTransferRow[],
+  ): Promise<BatchResult<UserGrantTransferRow, void>> {
     this.requireAccess(SYSTEM_ACCESS_CONTROL_CONFIG_IMPORT);
     const tree = await this.fetchFunctionTree();
     for (const row of rows) {
@@ -318,14 +339,18 @@ export class AccessControlService {
         if (!TreeUtils.findNodeByCode(tree, code)) throw new UserGrantCsvError('function', code);
       }
     }
-    return runBatchOperations(rows, row => this.setUserGrants(row.username, row.functionCodes));
+    return runBatchOperations(rows, (row) => this.setUserGrants(row.username, row.functionCodes));
   }
 
   /**
    * Gán grants riêng cho user qua BE + tính lại list hiệu lực + bắn event.
    * BE lỗi thì throw để UI báo — không còn fallback local.
    */
-  public async setUserGrants(subject: string, codes: string[], requiredPermission = SYSTEM_ACCESS_CONTROL_USER_GRANTS_SAVE): Promise<void> {
+  public async setUserGrants(
+    subject: string,
+    codes: string[],
+    requiredPermission = SYSTEM_ACCESS_CONTROL_USER_GRANTS_SAVE,
+  ): Promise<void> {
     this.requireAccess(requiredPermission);
     const key = String(subject || '').trim();
     if (!key) throw new Error('Thiếu định danh user (sub/username).');
@@ -364,9 +389,9 @@ export class AccessControlService {
    */
   public requireAccess(...codes: string[]): void {
     if (String(import.meta.env.VITE_ACCESS_CONTROL_BYPASS || '').toLowerCase() === 'true') return;
-    const clean = codes.map(c => String(c || '').trim()).filter(Boolean);
+    const clean = codes.map((c) => String(c || '').trim()).filter(Boolean);
     if (clean.length === 0) return;
-    if (clean.some(c => this.hasGrantedFunctionCode(c))) return;
+    if (clean.some((c) => this.hasGrantedFunctionCode(c))) return;
     throw new Error('Bạn không có quyền thực hiện thao tác này!');
   }
 
@@ -404,13 +429,21 @@ export class AccessControlService {
     try {
       codes = await this.fetchMyPermissionCodes();
     } catch (error) {
-      if (generation !== this.authorizationGeneration || request !== this.permissionRequest || sessionKey !== this.permissionSessionKey())
+      if (
+        generation !== this.authorizationGeneration ||
+        request !== this.permissionRequest ||
+        sessionKey !== this.permissionSessionKey()
+      )
         return { functionCodes: [], functionTree: [], source: 'cache' };
       this.verifiedPermissions = null;
       this.writePermissionList([]);
       throw error;
     }
-    if (generation !== this.authorizationGeneration || request !== this.permissionRequest || sessionKey !== this.permissionSessionKey())
+    if (
+      generation !== this.authorizationGeneration ||
+      request !== this.permissionRequest ||
+      sessionKey !== this.permissionSessionKey()
+    )
       return { functionCodes: [], functionTree: [], source: 'cache' };
     this.verifiedPermissions = { sessionKey, codes: Object.freeze([...codes]) };
     this.writePermissionList(codes);
@@ -470,7 +503,7 @@ export class AccessControlService {
    * Ghi đè cache vai trò (sau khi BE trả về).
    */
   public saveRoles(roles: RoleResponseDto[]): void {
-    this.cachedRoles = roles.map(r => RoleEntity.fromDto(AccessControlMapper.toRoleResponseDto(r)).toDto());
+    this.cachedRoles = roles.map((r) => RoleEntity.fromDto(AccessControlMapper.toRoleResponseDto(r)).toDto());
     this.notifyUpdate();
   }
 
@@ -485,7 +518,7 @@ export class AccessControlService {
   public getRoleByCode(roleCode: string): RoleResponseDto | null {
     const normalizedCode = String(roleCode || '').trim();
     if (!normalizedCode) return null;
-    const role = this.getRoles().find(r => r.code.toLowerCase() === normalizedCode.toLowerCase());
+    const role = this.getRoles().find((r) => r.code.toLowerCase() === normalizedCode.toLowerCase());
     return role ? AccessControlMapper.toRoleResponseDto(role) : null;
   }
 
@@ -501,8 +534,11 @@ export class AccessControlService {
       this.saveRoles(roles);
       return roles;
     }
-    console.warn('[accessControl] getRoles failed, using cache.',
-      { success: response.success, code: (response as any)?.code, message: response.message });
+    console.warn('[accessControl] getRoles failed, using cache.', {
+      success: response.success,
+      code: (response as any)?.code,
+      message: response.message,
+    });
     return this.getRoles();
   }
 
@@ -573,10 +609,12 @@ export class AccessControlService {
       throw new Error(response.message || 'Tìm kiếm user thất bại.');
     }
     const rawItems: any[] = Array.isArray(envelope.data) ? envelope.data : [];
-    const items: UserGrantRowDto[] = rawItems.map((r: any) => ({
-      username: String(r?.username ?? ''),
-      grantsCount: Number(r?.grantsCount ?? 0),
-    })).filter(r => r.username);
+    const items: UserGrantRowDto[] = rawItems
+      .map((r: any) => ({
+        username: String(r?.username ?? ''),
+        grantsCount: Number(r?.grantsCount ?? 0),
+      }))
+      .filter((r) => r.username);
     return {
       items,
       total: Number(envelope.totalItems ?? items.length),
@@ -630,7 +668,7 @@ export class AccessControlService {
    */
   public getNextChildSortOrder(parentId: string | null | undefined): number {
     const parent = this.getFunctionNodeById(parentId);
-    const siblings = parent ? (parent.children || []) : this.getFunctionTree();
+    const siblings = parent ? parent.children || [] : this.getFunctionTree();
     const maxSortOrder = siblings.reduce((max, node) => Math.max(max, Number(node.sortOrder || 0)), 0);
     return maxSortOrder + 1;
   }
@@ -643,9 +681,7 @@ export class AccessControlService {
   public getFunctionNodeByCode(functionCode: string): FunctionNodeDto | null {
     const normalizedCode = String(functionCode || '').trim();
     if (!normalizedCode) return null;
-    return TreeUtils.cloneFunctionNode(
-      TreeUtils.findNodeByCode(this.getFunctionTree(), normalizedCode)
-    );
+    return TreeUtils.cloneFunctionNode(TreeUtils.findNodeByCode(this.getFunctionTree(), normalizedCode));
   }
 
   /**
@@ -695,7 +731,7 @@ export class AccessControlService {
     if (response.success && data) {
       const updated = RoleEntity.fromDto(AccessControlMapper.toRoleResponseDto(data)).toDto();
       const roles = this.getRoles();
-      const idx = roles.findIndex(r => r.code === roleCode);
+      const idx = roles.findIndex((r) => r.code === roleCode);
       if (idx >= 0) {
         roles[idx] = updated;
         this.saveRoles(roles);
@@ -745,7 +781,7 @@ export class AccessControlService {
     this.requireAccess(SYSTEM_ACCESS_CONTROL_ROLE_DELETE);
     const response = await accessControlEndpoints.deleteRole(roleCode);
     if (response.success) {
-      this.saveRoles(this.getRoles().filter(r => r.code !== roleCode));
+      this.saveRoles(this.getRoles().filter((r) => r.code !== roleCode));
       return true;
     }
     throw new Error(response.message || 'Không xóa được vai trò.');
@@ -753,7 +789,7 @@ export class AccessControlService {
 
   public async upgradeRolesToOwner(roleCodes: string[]): Promise<RoleOwnerUpgradeResponseDto> {
     this.requireAccess(SYSTEM_ACCESS_CONTROL_ROLE_OWNER_UPDATE);
-    const normalized = [...new Set(roleCodes.map(code => String(code).trim()).filter(Boolean))];
+    const normalized = [...new Set(roleCodes.map((code) => String(code).trim()).filter(Boolean))];
     if (normalized.length === 0) throw new Error('Vui lòng chọn ít nhất một vai trò.');
 
     const response = await accessControlEndpoints.upgradeRolesToOwner({ roleCodes: normalized });
@@ -767,7 +803,7 @@ export class AccessControlService {
 
   public async downgradeRolesFromOwner(roleCodes: string[]): Promise<RoleOwnerDowngradeResponseDto> {
     this.requireAccess(SYSTEM_ACCESS_CONTROL_ROLE_OWNER_UPDATE);
-    const normalized = [...new Set(roleCodes.map(code => String(code).trim()).filter(Boolean))];
+    const normalized = [...new Set(roleCodes.map((code) => String(code).trim()).filter(Boolean))];
     if (normalized.length === 0) throw new Error('Select at least one Owner role.');
 
     const response = await accessControlEndpoints.downgradeRolesFromOwner({ roleCodes: normalized });
@@ -779,21 +815,27 @@ export class AccessControlService {
     return data as RoleOwnerDowngradeResponseDto;
   }
 
-  public async changeRolesOwner(promoteRoleCodes: string[], demoteRoleCodes: string[]): Promise<{
+  public async changeRolesOwner(
+    promoteRoleCodes: string[],
+    demoteRoleCodes: string[],
+  ): Promise<{
     promoted: RoleOwnerUpgradeResponseDto | null;
     demoted: RoleOwnerDowngradeResponseDto | null;
   }> {
     this.requireAccess(SYSTEM_ACCESS_CONTROL_ROLE_OWNER_UPDATE);
-    const normalize = (codes: string[]) => [...new Set(codes.map(code => String(code).trim()).filter(Boolean))];
+    const normalize = (codes: string[]) => [...new Set(codes.map((code) => String(code).trim()).filter(Boolean))];
     const promote = normalize(promoteRoleCodes);
     const demote = normalize(demoteRoleCodes);
     const [promoteResponse, demoteResponse] = await Promise.all([
       promote.length ? accessControlEndpoints.upgradeRolesToOwner({ roleCodes: promote }) : null,
       demote.length ? accessControlEndpoints.downgradeRolesFromOwner({ roleCodes: demote }) : null,
     ]);
-    const promoted = promoteResponse ? unwrapData(promoteResponse) as RoleOwnerUpgradeResponseDto | null : null;
-    const demoted = demoteResponse ? unwrapData(demoteResponse) as RoleOwnerDowngradeResponseDto | null : null;
-    if ((promoteResponse && (!promoteResponse.success || !promoted)) || (demoteResponse && (!demoteResponse.success || !demoted))) {
+    const promoted = promoteResponse ? (unwrapData(promoteResponse) as RoleOwnerUpgradeResponseDto | null) : null;
+    const demoted = demoteResponse ? (unwrapData(demoteResponse) as RoleOwnerDowngradeResponseDto | null) : null;
+    if (
+      (promoteResponse && (!promoteResponse.success || !promoted)) ||
+      (demoteResponse && (!demoteResponse.success || !demoted))
+    ) {
       throw new Error(promoteResponse?.message || demoteResponse?.message || 'Failed to update role ownership.');
     }
     await this.refreshActiveSessionAfterRoleUpdate();
@@ -803,7 +845,9 @@ export class AccessControlService {
   /**
    * Tạo function node mới qua BE (parentId là guid string của node cha).
    */
-  public async createFunctionNode(nodeData: Partial<FunctionNodeDto> & { parentId?: string | null }): Promise<FunctionNodeDto> {
+  public async createFunctionNode(
+    nodeData: Partial<FunctionNodeDto> & { parentId?: string | null },
+  ): Promise<FunctionNodeDto> {
     this.requireAccess(SYSTEM_ACCESS_CONTROL_FUNCTION_CREATE);
     const parent = nodeData.parentId ? this.getFunctionNodeById(nodeData.parentId) : null;
     const suggestedType = nodeData.type || TreeUtils.getSuggestedChildType(parent?.type || 'MODULE');
@@ -846,7 +890,7 @@ export class AccessControlService {
   public async updateFunctionNode(
     functionCode: string,
     patch: Partial<FunctionNodeDto>,
-    requiredPermission = SYSTEM_ACCESS_CONTROL_FUNCTION_EDIT
+    requiredPermission = SYSTEM_ACCESS_CONTROL_FUNCTION_EDIT,
   ): Promise<FunctionNodeDto> {
     this.requireAccess(requiredPermission);
     const response = await accessControlEndpoints.updateFunctionNode(functionCode, patch);
@@ -896,7 +940,7 @@ export class AccessControlService {
     if (response.success) {
       const tree = this.getFunctionTree();
       const removeFromTree = (nodes: FunctionNodeDto[]): FunctionNodeDto[] => {
-        return nodes.filter(node => {
+        return nodes.filter((node) => {
           if (node.functionCode === functionCode) return false;
           if (node.children) node.children = removeFromTree(node.children);
           return true;
@@ -948,7 +992,9 @@ export class AccessControlService {
     this.urlToFunctionCodeMap.clear();
     try {
       localStorage.removeItem(STORAGE_KEYS.FUNCTION);
-    } catch { /* private mode */ }
+    } catch {
+      /* private mode */
+    }
   }
 
   /** Cache thay đổi chỉ là tín hiệu; tải đúng nguồn từ BE, gộp các lần báo dồn. */
@@ -995,7 +1041,6 @@ export class AccessControlService {
       window.dispatchEvent(new CustomEvent('access-control-update'));
     }
   }
-
 }
 
 export const accessControlService = new AccessControlService();
@@ -1012,9 +1057,13 @@ function isSuccessfulResponse(response: { success: boolean; data?: unknown }): b
  */
 function unwrapData<T>(response: { data?: T | null }): any {
   const raw: any = (response as any)?.data ?? null;
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)
-    && (raw as any).data !== undefined
-    && ((raw as any).success !== undefined || (raw as any).code !== undefined)) {
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    !Array.isArray(raw) &&
+    (raw as any).data !== undefined &&
+    ((raw as any).success !== undefined || (raw as any).code !== undefined)
+  ) {
     return (raw as any).data;
   }
   return raw;
@@ -1031,7 +1080,7 @@ export interface ExportedFile {
 function base64ToBlob(base64: string): Blob {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = (binary.codePointAt(i) ?? 0);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.codePointAt(i) ?? 0;
   return new Blob([bytes], { type: XLSX_MIME });
 }
 
@@ -1059,7 +1108,9 @@ function normalizeGrantCodes(codes: unknown): string[] {
   const arr = Array.isArray(codes) ? codes : [];
   const out = new Set<string>();
   for (const c of arr) {
-    const code = String(c || '').trim().toUpperCase();
+    const code = String(c || '')
+      .trim()
+      .toUpperCase();
     if (code) out.add(code);
   }
   return Array.from(out);

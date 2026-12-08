@@ -5,9 +5,9 @@
  * Các tab dùng chung một khóa khi đọc/gửi/ack; log còn pending được gửi sau reload.
  */
 import { openDB, unwrap, IDBPDatabase } from 'idb';
-import { STORAGE_KEYS } from "@/constants/storageKeys";
-import { AuditLog } from "@/types/auditLogContracts";
-import { auditEndpoints } from "@/api/endpoints";
+import { STORAGE_KEYS } from '@/constants/storageKeys';
+import { AuditLog } from '@/types/auditLogContracts';
+import { auditEndpoints } from '@/api/endpoints';
 
 const DB_NAME = 'pos-audit';
 const STORE = 'logs';
@@ -39,38 +39,41 @@ export class AuditService {
 
   private open(): Promise<IDBPDatabase> {
     this.db ??= openDB(DB_NAME, 2, {
-        upgrade(db, _oldVersion, _newVersion, transaction) {
-          const store = db.objectStoreNames.contains(STORE)
-            ? transaction.objectStore(STORE)
-            : db.createObjectStore(STORE, { keyPath: 'id' });
-          if (!store.indexNames.contains('by_ts')) store.createIndex('by_ts', 'ts');
-          if (!store.indexNames.contains('by_pending')) {
-            store.createIndex('by_pending', 'pending');
-            const request = unwrap(store).openCursor();
-            request.onsuccess = () => {
-              const cursor = request.result;
-              if (!cursor) return;
-              const record = cursor.value as StoredRecord;
-              cursor.update({ ...record, pending: record.pushed ? 0 : 1 });
-              cursor.continue();
-            };
-          }
-        },
-      }).then(async db => {
+      upgrade(db, _oldVersion, _newVersion, transaction) {
+        const store = db.objectStoreNames.contains(STORE)
+          ? transaction.objectStore(STORE)
+          : db.createObjectStore(STORE, { keyPath: 'id' });
+        if (!store.indexNames.contains('by_ts')) store.createIndex('by_ts', 'ts');
+        if (!store.indexNames.contains('by_pending')) {
+          store.createIndex('by_pending', 'pending');
+          const request = unwrap(store).openCursor();
+          request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) return;
+            const record = cursor.value as StoredRecord;
+            cursor.update({ ...record, pending: record.pushed ? 0 : 1 });
+            cursor.continue();
+          };
+        }
+      },
+    })
+      .then(async (db) => {
         // Khôi phục record v2 cũ thiếu pending do migration trước đọc Promise như IDBRequest.
-        if (await db.count(STORE) !== await db.countFromIndex(STORE, 'by_pending')) {
+        if ((await db.count(STORE)) !== (await db.countFromIndex(STORE, 'by_pending'))) {
           const tx = db.transaction(STORE, 'readwrite');
-          let cursor = await tx.store.openCursor();
-          while (cursor) {
+          for await (const cursor of tx.store.iterate()) {
             const record = cursor.value as StoredRecord;
             if (record.pending !== 0 && record.pending !== 1)
               await cursor.update({ ...record, pending: record.pushed ? 0 : 1 });
-            cursor = await cursor.continue();
           }
           await tx.done;
         }
         return db;
-      }).catch(error => { this.db = null; throw error; });
+      })
+      .catch((error) => {
+        this.db = null;
+        throw error;
+      });
 
     return this.db;
   }
@@ -83,7 +86,13 @@ export class AuditService {
     }
     try {
       const db = await this.open();
-      await db.put(STORE, { id: log.id, ts: Date.now(), pushed: false, pending: 1, log: log.toJSON() } satisfies StoredRecord);
+      await db.put(STORE, {
+        id: log.id,
+        ts: Date.now(),
+        pushed: false,
+        pending: 1,
+        log: log.toJSON(),
+      } satisfies StoredRecord);
       this.inflightLogs.delete(log.id);
       if (++this.writesSincePrune >= 100) {
         this.writesSincePrune = 0;
@@ -91,10 +100,12 @@ export class AuditService {
         if (total <= MAX_IDB_RECORDS) return;
         const tx = db.transaction(STORE, 'readwrite');
         let excess = total - MAX_IDB_RECORDS;
-        let cursor = await tx.store.index('by_ts').openCursor();
-        while (cursor && excess > 0) {
-          if (cursor.value.pushed) { await cursor.delete(); excess--; }
-          cursor = await cursor.continue();
+        for await (const cursor of tx.store.index('by_ts').iterate()) {
+          if (excess <= 0) break;
+          if (cursor.value.pushed) {
+            await cursor.delete();
+            excess--;
+          }
         }
         await tx.done;
       }
@@ -110,13 +121,12 @@ export class AuditService {
       const tx = db.transaction(STORE, 'readonly');
       const records: StoredRecord[] = [];
       const max = Math.max(0, limit);
-      let cursor = await tx.store.index('by_ts').openCursor(null, 'prev');
-      while (cursor && records.length < max) {
+      for await (const cursor of tx.store.index('by_ts').iterate(null, 'prev')) {
+        if (records.length >= max) break;
         records.push(cursor.value as StoredRecord);
-        cursor = await cursor.continue();
       }
       await tx.done;
-      return records.map(r => AuditLog.fromJSON(r.log));
+      return records.map((r) => AuditLog.fromJSON(r.log));
     } catch (e) {
       console.warn('[audit] readLocal fail', e);
       return [];
@@ -143,11 +153,11 @@ export class AuditService {
     const db = await this.open();
     const tx = db.transaction(STORE, 'readwrite');
     for (const id of ids) {
-      const record = await tx.store.get(id) as StoredRecord | undefined;
+      const record = (await tx.store.get(id)) as StoredRecord | undefined;
       if (record) await tx.store.put({ ...record, pushed: true, pending: 0 });
     }
     await tx.done;
-    ids.forEach(id => this.inflightLogs.delete(id));
+    ids.forEach((id) => this.inflightLogs.delete(id));
   }
 
   /**
@@ -158,14 +168,24 @@ export class AuditService {
     if (this.syncing) return this.syncing;
     this.syncing = (async (): Promise<AuditSyncResult> => {
       if (typeof navigator === 'undefined' || !navigator.locks)
-        return { sent: 0, failed: (await this.stats()).pending, error: 'This browser does not support coordinated audit synchronization.' };
+        return {
+          sent: 0,
+          failed: (await this.stats()).pending,
+          error: 'This browser does not support coordinated audit synchronization.',
+        };
       try {
         return await navigator.locks.request(SYNC_LOCK, () => this.drainPending());
       } catch (error) {
         console.warn('pushAll: Không lấy được khóa đồng bộ hàng đợi audit giữa các tab.', error);
-        return { sent: 0, failed: (await this.stats()).pending, error: 'Unable to acquire the audit outbox synchronization lock.' };
+        return {
+          sent: 0,
+          failed: (await this.stats()).pending,
+          error: 'Unable to acquire the audit outbox synchronization lock.',
+        };
       }
-    })().finally(() => { this.syncing = null; });
+    })().finally(() => {
+      this.syncing = null;
+    });
     return this.syncing;
   }
 
@@ -175,14 +195,25 @@ export class AuditService {
       const db = await this.open();
       // Lần ghi IDB trước lỗi: giữ bản RAM và khôi phục khi storage hoạt động lại.
       for (const log of this.inflightLogs.values()) {
-        if (!await db.getKey(STORE, log.id))
-          await db.put(STORE, { id: log.id, ts: Date.now(), pushed: false, pending: 1, log: log.toJSON() } satisfies StoredRecord);
+        if (!(await db.getKey(STORE, log.id)))
+          await db.put(STORE, {
+            id: log.id,
+            ts: Date.now(),
+            pushed: false,
+            pending: 1,
+            log: log.toJSON(),
+          } satisfies StoredRecord);
         this.inflightLogs.delete(log.id);
       }
       const range = IDBKeyRange.only(1);
       let remaining = await db.countFromIndex(STORE, 'by_pending', range);
       while (remaining > 0) {
-        const records = await db.getAllFromIndex(STORE, 'by_pending', range, Math.min(100, remaining)) as StoredRecord[];
+        const records = (await db.getAllFromIndex(
+          STORE,
+          'by_pending',
+          range,
+          Math.min(100, remaining),
+        )) as StoredRecord[];
         if (!records.length) break;
         const chunk: AuditLog[] = [];
         let bytes = 2;
@@ -193,7 +224,7 @@ export class AuditService {
           chunk.push(log);
           bytes += size;
         }
-        if (!await this.push(chunk)) {
+        if (!(await this.push(chunk))) {
           return { sent, failed: await db.countFromIndex(STORE, 'by_pending', range), error: this.lastPushError };
         }
         sent += chunk.length;
@@ -225,13 +256,15 @@ export class AuditService {
   /** Gọi API push + mark pushed. true = BE ack. ApiClient không throw -> check success. */
   private async push(logs: AuditLog[]): Promise<boolean> {
     try {
-      const result = await auditEndpoints.pushAuditLogs(logs.map(l => l.toJSON()));
+      const result = await auditEndpoints.pushAuditLogs(logs.map((l) => l.toJSON()));
       this.lastPushError = undefined;
       if (!result.success || result.data !== logs.length) {
-        this.lastPushError = result.success ? `Only ${result.data} of ${logs.length} events were accepted.` : result.message;
+        this.lastPushError = result.success
+          ? `Only ${result.data} of ${logs.length} events were accepted.`
+          : result.message;
         return false;
       }
-      await this.markPushed(logs.map(l => l.id));
+      await this.markPushed(logs.map((l) => l.id));
       return true;
     } catch {
       return false;

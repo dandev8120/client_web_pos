@@ -6,7 +6,7 @@ export const OverviewSkeleton: React.FC = () => {
     <div className="p-6">
       <Skeleton active paragraph={{ rows: 1 }} title={{ width: 200 }} className="mb-6" />
       <Row gutter={[16, 16]}>
-        {[1, 2, 3, 4].map(i => (
+        {[1, 2, 3, 4].map((i) => (
           <Col xs={24} sm={12} lg={6} key={i}>
             <Card>
               <Skeleton active avatar={{ shape: 'square' }} paragraph={{ rows: 2 }} />

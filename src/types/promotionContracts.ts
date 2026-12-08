@@ -63,7 +63,7 @@ export class PromotionMapper {
       status: raw.status || 'active',
       startDate: String(raw.startDate || '2026-01-01'),
       endDate: String(raw.endDate || '2026-12-31'),
-      description: String(raw.description || '')
+      description: String(raw.description || ''),
     };
   }
 
@@ -79,7 +79,7 @@ export class PromotionMapper {
       status: 'active',
       startDate: dto.startDate,
       endDate: dto.endDate,
-      description: dto.description || ''
+      description: dto.description || '',
     };
   }
 }

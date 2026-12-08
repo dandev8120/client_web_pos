@@ -35,7 +35,7 @@ export class CustomerMapper {
       plan: String(raw.plan || 'Basic'),
       status: String(raw.status || 'active'),
       lastLogin: String(raw.lastLogin || 'Vừa xong'),
-      color: raw.color || colors[(index || 0) % colors.length]
+      color: raw.color || colors[(index || 0) % colors.length],
     };
   }
 
@@ -50,7 +50,7 @@ export class CustomerMapper {
       plan: dto.plan || 'Basic',
       status: dto.status || 'active',
       lastLogin: 'Mới tạo',
-      color: '#1677ff'
+      color: '#1677ff',
     };
   }
 }

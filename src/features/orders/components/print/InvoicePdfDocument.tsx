@@ -64,11 +64,11 @@ const wrapCode = (s: string) => {
 
 // Mã càng dài chữ càng nhỏ để luôn nằm gọn trong ô (không tràn, không méo cột).
 const skuFontSize = (len: number) => {
-                      if (len <= 12) return 8;
-                      if (len <= 15) return 7;
-                      if (len <= 20) return 6;
-                      return 5.5;
-                    };
+  if (len <= 12) return 8;
+  if (len <= 15) return 7;
+  if (len <= 20) return 6;
+  return 5.5;
+};
 
 // 1mm ≈ 2.8346pt. Vùng in nhiệt 203dpi: K80=72mm, K57=48mm.
 const THERMAL_W: Record<string, number> = { k80: 72 * 2.8346, k57: 48 * 2.8346 };
@@ -76,7 +76,15 @@ const THERMAL_W: Record<string, number> = { k80: 72 * 2.8346, k57: 48 * 2.8346 }
 // lineHeight trong react-pdf là HỆ SỐ nhân với fontSize (không phải pt).
 // Để 1.4–1.5: thoáng như preview mà dòng không bao giờ đè nhau.
 const thermalStyles = StyleSheet.create({
-  page: { fontFamily: 'TimesNewRoman', fontSize: 8, lineHeight: 1.5, color: '#000', backgroundColor: '#fff', paddingVertical: 10, paddingHorizontal: 9 },
+  page: {
+    fontFamily: 'TimesNewRoman',
+    fontSize: 8,
+    lineHeight: 1.5,
+    color: '#000',
+    backgroundColor: '#fff',
+    paddingVertical: 10,
+    paddingHorizontal: 9,
+  },
   center: { textAlign: 'center' },
   bold: { fontWeight: 700 },
   company: { textAlign: 'center', marginBottom: 2 },
@@ -93,7 +101,15 @@ const thermalStyles = StyleSheet.create({
   total: { fontSize: 10.5, fontWeight: 700 },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 2 },
   footer: { textAlign: 'center', fontSize: 7, lineHeight: 1.4, marginTop: 4 },
-  uuid: { textAlign: 'center', fontSize: 7, lineHeight: 1.4, borderWidth: 1, borderColor: '#999', padding: 4, marginTop: 7 },
+  uuid: {
+    textAlign: 'center',
+    fontSize: 7,
+    lineHeight: 1.4,
+    borderWidth: 1,
+    borderColor: '#999',
+    padding: 4,
+    marginTop: 7,
+  },
 });
 
 const ThermalReceipt: React.FC<{ data: InvoicePdfData }> = ({ data }) => {
@@ -112,13 +128,34 @@ const ThermalReceipt: React.FC<{ data: InvoicePdfData }> = ({ data }) => {
       <Text style={thermalStyles.title}>PHIẾU THANH TOÁN</Text>
       <View style={thermalStyles.sep} />
       <View style={thermalStyles.section} wrap={false}>
-        <View style={thermalStyles.row}><Text>Số chứng từ</Text><Text style={thermalStyles.bold}>{v(data.receipt.number)}</Text></View>
-        <View style={thermalStyles.row}><Text>Khách hàng</Text><Text style={thermalStyles.bold}>{v(data.customer.name)}</Text></View>
-        <View style={thermalStyles.row}><Text>Điện thoại</Text><Text>{v(data.customer.phone)}</Text></View>
-        <View style={thermalStyles.row}><Text>Hạng thẻ</Text><Text>{v(data.customer.tier)}</Text></View>
-        <View style={thermalStyles.row}><Text>Thu ngân</Text><Text>{v(data.employee.name)}</Text></View>
-        <View style={thermalStyles.row}><Text>Ca</Text><Text>{v(data.employee.shift)}</Text></View>
-        <View style={thermalStyles.row}><Text>Ngày in</Text><Text>{v(data.receipt.time)}</Text></View>
+        <View style={thermalStyles.row}>
+          <Text>Số chứng từ</Text>
+          <Text style={thermalStyles.bold}>{v(data.receipt.number)}</Text>
+        </View>
+        <View style={thermalStyles.row}>
+          <Text>Khách hàng</Text>
+          <Text style={thermalStyles.bold}>{v(data.customer.name)}</Text>
+        </View>
+        <View style={thermalStyles.row}>
+          <Text>Điện thoại</Text>
+          <Text>{v(data.customer.phone)}</Text>
+        </View>
+        <View style={thermalStyles.row}>
+          <Text>Hạng thẻ</Text>
+          <Text>{v(data.customer.tier)}</Text>
+        </View>
+        <View style={thermalStyles.row}>
+          <Text>Thu ngân</Text>
+          <Text>{v(data.employee.name)}</Text>
+        </View>
+        <View style={thermalStyles.row}>
+          <Text>Ca</Text>
+          <Text>{v(data.employee.shift)}</Text>
+        </View>
+        <View style={thermalStyles.row}>
+          <Text>Ngày in</Text>
+          <Text>{v(data.receipt.time)}</Text>
+        </View>
       </View>
       <View style={thermalStyles.sep} />
       <View style={thermalStyles.tableHead}>
@@ -128,8 +165,15 @@ const ThermalReceipt: React.FC<{ data: InvoicePdfData }> = ({ data }) => {
       </View>
       {data.items.map((item, i) => (
         <View key={`${item.sku}-${i}`} style={thermalStyles.itemWrap} wrap={false}>
-          <Text style={thermalStyles.itemName}>{i + 1}. {v(item.productName) || 'Sản phẩm'}</Text>
-          {(v(item.sku) || v(item.barcode)) && <Text style={thermalStyles.itemMeta}>SKU: {wrapCode(v(item.sku))}{v(item.barcode) ? ` · ${wrapCode(v(item.barcode))}` : ''}</Text>}
+          <Text style={thermalStyles.itemName}>
+            {i + 1}. {v(item.productName) || 'Sản phẩm'}
+          </Text>
+          {(v(item.sku) || v(item.barcode)) && (
+            <Text style={thermalStyles.itemMeta}>
+              SKU: {wrapCode(v(item.sku))}
+              {v(item.barcode) ? ` · ${wrapCode(v(item.barcode))}` : ''}
+            </Text>
+          )}
           <View style={thermalStyles.itemPriceRow}>
             <Text style={{ flex: 7 }}>{money(item.price)}</Text>
             <Text style={{ flex: 2, textAlign: 'center' }}>{num(item.quantity)}</Text>
@@ -139,20 +183,51 @@ const ThermalReceipt: React.FC<{ data: InvoicePdfData }> = ({ data }) => {
       ))}
       <View style={thermalStyles.sep} />
       <View style={thermalStyles.section} wrap={false}>
-        <View style={thermalStyles.totalRow}><Text>Tổng lượng hàng</Text><Text style={thermalStyles.bold}>{num(data.totalQuantity)}</Text></View>
-        <View style={thermalStyles.totalRow}><Text>Cộng tiền hàng</Text><Text style={thermalStyles.bold}>{money(data.subtotal)}</Text></View>
-        {data.discountTotal > 0 && <View style={thermalStyles.totalRow}><Text>Tổng tiền chiết khấu</Text><Text style={thermalStyles.bold}>{money(data.discountTotal)}</Text></View>}
-        <View style={thermalStyles.totalRow}><Text>Tổng thuế GTGT (VAT)</Text><Text style={thermalStyles.bold}>{money(data.vatTotal)}</Text></View>
-        <View style={thermalStyles.totalRow}><Text style={thermalStyles.total}>Tổng cộng</Text><Text style={thermalStyles.total}>{money(data.totalAmount)}</Text></View>
-        <View style={thermalStyles.totalRow}><Text>Thanh toán</Text><Text style={thermalStyles.bold}>{v(data.paymentName)}</Text></View>
-        <View style={thermalStyles.totalRow}><Text>Khách đưa</Text><Text style={thermalStyles.bold}>{money(data.paidAmount)}</Text></View>
-        <View style={thermalStyles.totalRow}><Text>Phiếu quà tặng</Text><Text style={thermalStyles.bold}>{money(data.voucherAmount)}</Text></View>
-        <View style={thermalStyles.totalRow}><Text>Trả lại</Text><Text style={thermalStyles.bold}>{money(data.changeAmount)}</Text></View>
+        <View style={thermalStyles.totalRow}>
+          <Text>Tổng lượng hàng</Text>
+          <Text style={thermalStyles.bold}>{num(data.totalQuantity)}</Text>
+        </View>
+        <View style={thermalStyles.totalRow}>
+          <Text>Cộng tiền hàng</Text>
+          <Text style={thermalStyles.bold}>{money(data.subtotal)}</Text>
+        </View>
+        {data.discountTotal > 0 && (
+          <View style={thermalStyles.totalRow}>
+            <Text>Tổng tiền chiết khấu</Text>
+            <Text style={thermalStyles.bold}>{money(data.discountTotal)}</Text>
+          </View>
+        )}
+        <View style={thermalStyles.totalRow}>
+          <Text>Tổng thuế GTGT (VAT)</Text>
+          <Text style={thermalStyles.bold}>{money(data.vatTotal)}</Text>
+        </View>
+        <View style={thermalStyles.totalRow}>
+          <Text style={thermalStyles.total}>Tổng cộng</Text>
+          <Text style={thermalStyles.total}>{money(data.totalAmount)}</Text>
+        </View>
+        <View style={thermalStyles.totalRow}>
+          <Text>Thanh toán</Text>
+          <Text style={thermalStyles.bold}>{v(data.paymentName)}</Text>
+        </View>
+        <View style={thermalStyles.totalRow}>
+          <Text>Khách đưa</Text>
+          <Text style={thermalStyles.bold}>{money(data.paidAmount)}</Text>
+        </View>
+        <View style={thermalStyles.totalRow}>
+          <Text>Phiếu quà tặng</Text>
+          <Text style={thermalStyles.bold}>{money(data.voucherAmount)}</Text>
+        </View>
+        <View style={thermalStyles.totalRow}>
+          <Text>Trả lại</Text>
+          <Text style={thermalStyles.bold}>{money(data.changeAmount)}</Text>
+        </View>
       </View>
       <View wrap={false}>
         <Text style={thermalStyles.uuid}>UUID: {v(data.receipt.uuid)}</Text>
         <Text style={thermalStyles.footer}>Khách hàng vui lòng giữ hóa đơn tính tiền để bảo hành sản phẩm.</Text>
-        <Text style={thermalStyles.footer}>Sản phẩm được đổi trong vòng 7 ngày khi còn nguyên tem nhãn chưa qua sử dụng.</Text>
+        <Text style={thermalStyles.footer}>
+          Sản phẩm được đổi trong vòng 7 ngày khi còn nguyên tem nhãn chưa qua sử dụng.
+        </Text>
         <Text style={thermalStyles.footer}>* HÀNG GIẢM GIÁ VUI LÒNG KHÔNG ĐỔI TRẢ.</Text>
         <Text style={thermalStyles.footer}>* SẢN PHẨM CỦA QUÝ KHÁCH SẼ ĐƯỢC MIỄN PHÍ KHI KHÔNG CÓ TRÊN HÓA ĐƠN.</Text>
         <Text style={thermalStyles.footer}>* Bill có giá trị xuất hóa đơn tại thời điểm thanh toán.</Text>
@@ -163,7 +238,14 @@ const ThermalReceipt: React.FC<{ data: InvoicePdfData }> = ({ data }) => {
 };
 
 const vatStyles = StyleSheet.create({
-  page: { fontFamily: 'TimesNewRoman', fontSize: 9, lineHeight: 1.5, color: '#000', backgroundColor: '#fff', padding: 30 },
+  page: {
+    fontFamily: 'TimesNewRoman',
+    fontSize: 9,
+    lineHeight: 1.5,
+    color: '#000',
+    backgroundColor: '#fff',
+    padding: 30,
+  },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   logo: { width: 90, height: 60, objectFit: 'contain' },
   headCenter: { flex: 1, textAlign: 'center' },
@@ -179,19 +261,74 @@ const vatStyles = StyleSheet.create({
   table: { borderWidth: 1, borderColor: '#000', marginTop: 9 },
   tr: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#000' },
   trLast: { flexDirection: 'row' },
-  th: { fontWeight: 700, textAlign: 'center', paddingVertical: 5, paddingHorizontal: 3, borderRightWidth: 1, borderRightColor: '#000', fontSize: 8, lineHeight: 1.4 },
-  thCell: { alignItems: 'center', justifyContent: 'center', paddingVertical: 4, paddingHorizontal: 3, borderRightWidth: 1, borderRightColor: '#000' },
+  th: {
+    fontWeight: 700,
+    textAlign: 'center',
+    paddingVertical: 5,
+    paddingHorizontal: 3,
+    borderRightWidth: 1,
+    borderRightColor: '#000',
+    fontSize: 8,
+    lineHeight: 1.4,
+  },
+  thCell: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 3,
+    borderRightWidth: 1,
+    borderRightColor: '#000',
+  },
   thMain: { fontWeight: 700, textAlign: 'center', fontSize: 8, lineHeight: 1.4 },
   thSub: { textAlign: 'center', fontSize: 7, lineHeight: 1.4, fontStyle: 'italic', fontWeight: 400 },
-  skuCell: { paddingVertical: 5, paddingHorizontal: 3, borderRightWidth: 1, borderRightColor: '#000', textAlign: 'center', fontSize: 7.5, lineHeight: 1.4 },
+  skuCell: {
+    paddingVertical: 5,
+    paddingHorizontal: 3,
+    borderRightWidth: 1,
+    borderRightColor: '#000',
+    textAlign: 'center',
+    fontSize: 7.5,
+    lineHeight: 1.4,
+  },
   td: { paddingVertical: 5, paddingHorizontal: 3, borderRightWidth: 1, borderRightColor: '#000' },
-  tdCenter: { paddingVertical: 5, paddingHorizontal: 3, borderRightWidth: 1, borderRightColor: '#000', textAlign: 'center' },
-  tdRight: { paddingVertical: 5, paddingHorizontal: 3, borderRightWidth: 1, borderRightColor: '#000', textAlign: 'right' },
+  tdCenter: {
+    paddingVertical: 5,
+    paddingHorizontal: 3,
+    borderRightWidth: 1,
+    borderRightColor: '#000',
+    textAlign: 'center',
+  },
+  tdRight: {
+    paddingVertical: 5,
+    paddingHorizontal: 3,
+    borderRightWidth: 1,
+    borderRightColor: '#000',
+    textAlign: 'right',
+  },
   tdEnd: { paddingVertical: 5, paddingHorizontal: 3, textAlign: 'right' },
   tdEndCenter: { paddingVertical: 5, paddingHorizontal: 3, textAlign: 'center' },
-  tdDiv: { paddingVertical: 5, paddingHorizontal: 3, textAlign: 'right', borderRightWidth: 1, borderRightColor: '#000' },
-  tdDivCenter: { paddingVertical: 5, paddingHorizontal: 3, textAlign: 'center', borderRightWidth: 1, borderRightColor: '#000' },
-  amountWords: { borderTopWidth: 1, borderTopColor: '#000', borderBottomWidth: 1, borderBottomColor: '#000', marginTop: 9, paddingVertical: 7 },
+  tdDiv: {
+    paddingVertical: 5,
+    paddingHorizontal: 3,
+    textAlign: 'right',
+    borderRightWidth: 1,
+    borderRightColor: '#000',
+  },
+  tdDivCenter: {
+    paddingVertical: 5,
+    paddingHorizontal: 3,
+    textAlign: 'center',
+    borderRightWidth: 1,
+    borderRightColor: '#000',
+  },
+  amountWords: {
+    borderTopWidth: 1,
+    borderTopColor: '#000',
+    borderBottomWidth: 1,
+    borderBottomColor: '#000',
+    marginTop: 9,
+    paddingVertical: 7,
+  },
   signRow: { flexDirection: 'row', marginTop: 14, paddingBottom: 70 },
   signCol: { flex: 1, textAlign: 'center' },
   signName: { fontWeight: 700, marginTop: 36 },
@@ -199,7 +336,7 @@ const vatStyles = StyleSheet.create({
 
 const VatInvoice: React.FC<{ data: InvoicePdfData }> = ({ data }) => {
   // Cột Mã hàng co giãn theo SKU dài nhất (như table web tự giãn), Tên hàng co theo phần còn lại.
-  const maxSkuLen = Math.max(8, ...data.items.map(item => v(item.sku).length));
+  const maxSkuLen = Math.max(8, ...data.items.map((item) => v(item.sku).length));
   const skuW = Math.min(104, Math.max(56, Math.round(maxSkuLen * 4.8 + 10)));
   // Ô thuế suất merge đúng bằng 2 cột STT + Mã hàng -> kẻ dọc thẳng hàng từ trên xuống.
   const rateW = 28 + skuW;
@@ -216,11 +353,17 @@ const VatInvoice: React.FC<{ data: InvoicePdfData }> = ({ data }) => {
           <Text style={vatStyles.italic}>(VAT INVOICE)</Text>
           <Text style={{ fontWeight: 700, marginTop: 3 }}>Bản thể hiện của hóa đơn điện tử</Text>
           <Text style={vatStyles.italic}>(Electronic invoice display)</Text>
-          <Text style={{ marginTop: 5 }}>Ngày (date) {day} tháng (month) {month} năm (year) {year}</Text>
+          <Text style={{ marginTop: 5 }}>
+            Ngày (date) {day} tháng (month) {month} năm (year) {year}
+          </Text>
         </View>
         <View style={vatStyles.headSide}>
-          <Text>Ký hiệu (Serial): <Text style={{ fontWeight: 700 }}>{v(data.seller.invoiceSeries)}</Text></Text>
-          <Text>Số (Invoice No): <Text style={{ fontWeight: 700 }}>{v(data.receipt.invoiceNumber)}</Text></Text>
+          <Text>
+            Ký hiệu (Serial): <Text style={{ fontWeight: 700 }}>{v(data.seller.invoiceSeries)}</Text>
+          </Text>
+          <Text>
+            Số (Invoice No): <Text style={{ fontWeight: 700 }}>{v(data.receipt.invoiceNumber)}</Text>
+          </Text>
         </View>
       </View>
 
@@ -257,18 +400,41 @@ const VatInvoice: React.FC<{ data: InvoicePdfData }> = ({ data }) => {
 
       <View style={vatStyles.table}>
         <View style={vatStyles.tr} fixed>
-          <View style={[vatStyles.thCell, { width: 28 }]}><Text style={vatStyles.thMain}>STT</Text><Text style={vatStyles.thSub}>(No.)</Text></View>
-          <View style={[vatStyles.thCell, { width: skuW }]}><Text style={vatStyles.thMain}>Mã hàng</Text><Text style={vatStyles.thSub}>(Item code)</Text></View>
-          <View style={[vatStyles.thCell, { flex: 1 }]}><Text style={vatStyles.thMain}>Tên hàng hóa, dịch vụ</Text><Text style={vatStyles.thSub}>(Description)</Text></View>
-          <View style={[vatStyles.thCell, { width: 34 }]}><Text style={vatStyles.thMain}>ĐVT</Text><Text style={vatStyles.thSub}>(Unit)</Text></View>
-          <View style={[vatStyles.thCell, { width: 36 }]}><Text style={vatStyles.thMain}>SL</Text><Text style={vatStyles.thSub}>(Quantity)</Text></View>
-          <View style={[vatStyles.thCell, { width: 66 }]}><Text style={vatStyles.thMain}>Đơn giá</Text><Text style={vatStyles.thSub}>(Unit price)</Text></View>
-          <View style={[vatStyles.thCell, { width: 76, borderRightWidth: 0 }]}><Text style={vatStyles.thMain}>Thành tiền</Text><Text style={vatStyles.thSub}>(Amount)</Text></View>
+          <View style={[vatStyles.thCell, { width: 28 }]}>
+            <Text style={vatStyles.thMain}>STT</Text>
+            <Text style={vatStyles.thSub}>(No.)</Text>
+          </View>
+          <View style={[vatStyles.thCell, { width: skuW }]}>
+            <Text style={vatStyles.thMain}>Mã hàng</Text>
+            <Text style={vatStyles.thSub}>(Item code)</Text>
+          </View>
+          <View style={[vatStyles.thCell, { flex: 1 }]}>
+            <Text style={vatStyles.thMain}>Tên hàng hóa, dịch vụ</Text>
+            <Text style={vatStyles.thSub}>(Description)</Text>
+          </View>
+          <View style={[vatStyles.thCell, { width: 34 }]}>
+            <Text style={vatStyles.thMain}>ĐVT</Text>
+            <Text style={vatStyles.thSub}>(Unit)</Text>
+          </View>
+          <View style={[vatStyles.thCell, { width: 36 }]}>
+            <Text style={vatStyles.thMain}>SL</Text>
+            <Text style={vatStyles.thSub}>(Quantity)</Text>
+          </View>
+          <View style={[vatStyles.thCell, { width: 66 }]}>
+            <Text style={vatStyles.thMain}>Đơn giá</Text>
+            <Text style={vatStyles.thSub}>(Unit price)</Text>
+          </View>
+          <View style={[vatStyles.thCell, { width: 76, borderRightWidth: 0 }]}>
+            <Text style={vatStyles.thMain}>Thành tiền</Text>
+            <Text style={vatStyles.thSub}>(Amount)</Text>
+          </View>
         </View>
         {data.items.map((item, i) => (
           <View key={`${item.sku}-${i}`} style={vatStyles.tr} wrap={false}>
             <Text style={[vatStyles.tdCenter, { width: 28 }]}>{i + 1}</Text>
-            <Text style={[vatStyles.skuCell, { width: skuW, fontSize: skuFontSize(v(item.sku).length) }]}>{wrapCode(v(item.sku))}</Text>
+            <Text style={[vatStyles.skuCell, { width: skuW, fontSize: skuFontSize(v(item.sku).length) }]}>
+              {wrapCode(v(item.sku))}
+            </Text>
             <Text style={[vatStyles.td, { flex: 1 }]}>{v(item.productName)}</Text>
             <Text style={[vatStyles.tdCenter, { width: 34 }]}>{v(item.unit)}</Text>
             <Text style={[vatStyles.tdRight, { width: 36 }]}>{num(item.quantity)}</Text>
@@ -283,17 +449,23 @@ const VatInvoice: React.FC<{ data: InvoicePdfData }> = ({ data }) => {
           </View>
           {data.discountTotal > 0 && (
             <View style={vatStyles.tr}>
-              <Text style={[vatStyles.tdDiv, { flex: 1, fontWeight: 700 }]}>Tổng tiền chiết khấu (Total Discount Amount):</Text>
+              <Text style={[vatStyles.tdDiv, { flex: 1, fontWeight: 700 }]}>
+                Tổng tiền chiết khấu (Total Discount Amount):
+              </Text>
               <Text style={[vatStyles.tdEnd, { width: 76 }]}>{money(data.discountTotal)}</Text>
             </View>
           )}
           <View style={vatStyles.tr}>
-            <Text style={[vatStyles.tdDivCenter, { width: rateW, fontWeight: 700 }]}>Thuế suất GTGT (VAT rate): {v(data.vatPercentage)} %</Text>
+            <Text style={[vatStyles.tdDivCenter, { width: rateW, fontWeight: 700 }]}>
+              Thuế suất GTGT (VAT rate): {v(data.vatPercentage)} %
+            </Text>
             <Text style={[vatStyles.tdDiv, { flex: 1, fontWeight: 700 }]}>Tổng thuế GTGT (Total VAT Amount):</Text>
             <Text style={[vatStyles.tdEnd, { width: 76 }]}>{money(data.vatTotal)}</Text>
           </View>
           <View style={vatStyles.trLast}>
-            <Text style={[vatStyles.tdDiv, { flex: 1, fontWeight: 700 }]}>Tổng cộng tiền thanh toán (Total amount):</Text>
+            <Text style={[vatStyles.tdDiv, { flex: 1, fontWeight: 700 }]}>
+              Tổng cộng tiền thanh toán (Total amount):
+            </Text>
             <Text style={[vatStyles.tdEnd, { width: 76, fontWeight: 700 }]}>{money(data.totalAmount)}</Text>
           </View>
         </View>
@@ -304,9 +476,20 @@ const VatInvoice: React.FC<{ data: InvoicePdfData }> = ({ data }) => {
       </View>
 
       <View style={vatStyles.signRow} wrap={false}>
-        <View style={vatStyles.signCol}><Text style={{ fontWeight: 700 }}>Khách hàng</Text><Text style={vatStyles.italic}>(Ký, ghi rõ họ tên)</Text><Text style={vatStyles.signName}>{v(data.buyer.name)}</Text></View>
-        <View style={vatStyles.signCol}><Text style={{ fontWeight: 700 }}>Thu ngân</Text><Text style={vatStyles.italic}>(Ký, ghi rõ họ tên)</Text><Text style={vatStyles.signName}>{v(data.employee.name)}</Text></View>
-        <View style={vatStyles.signCol}><Text style={{ fontWeight: 700 }}>Quản lý ca</Text><Text style={vatStyles.italic}>(Ký, ghi rõ họ tên)</Text></View>
+        <View style={vatStyles.signCol}>
+          <Text style={{ fontWeight: 700 }}>Khách hàng</Text>
+          <Text style={vatStyles.italic}>(Ký, ghi rõ họ tên)</Text>
+          <Text style={vatStyles.signName}>{v(data.buyer.name)}</Text>
+        </View>
+        <View style={vatStyles.signCol}>
+          <Text style={{ fontWeight: 700 }}>Thu ngân</Text>
+          <Text style={vatStyles.italic}>(Ký, ghi rõ họ tên)</Text>
+          <Text style={vatStyles.signName}>{v(data.employee.name)}</Text>
+        </View>
+        <View style={vatStyles.signCol}>
+          <Text style={{ fontWeight: 700 }}>Quản lý ca</Text>
+          <Text style={vatStyles.italic}>(Ký, ghi rõ họ tên)</Text>
+        </View>
       </View>
     </Page>
   );

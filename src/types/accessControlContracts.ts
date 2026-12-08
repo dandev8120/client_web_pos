@@ -29,7 +29,8 @@ export interface OidcIdentity {
   email: string;
 }
 
-export type FunctionNodeType = 'MODULE' | 'MENU' | 'PAGE' | 'ROUTE' | 'SECTION' | 'ACTION' | 'FIELD' | 'COLUMN' | 'CARD' | 'WIDGET';
+export type FunctionNodeType =
+  'MODULE' | 'MENU' | 'PAGE' | 'ROUTE' | 'SECTION' | 'ACTION' | 'FIELD' | 'COLUMN' | 'CARD' | 'WIDGET';
 
 export interface FunctionNodeDto {
   id: string;
@@ -47,7 +48,6 @@ export interface FunctionNodeDto {
   status: 0 | 1;
   children?: FunctionNodeDto[];
 }
-
 
 export interface MeAuthorizationResponseDto {
   functionCodes: string[];
@@ -146,7 +146,7 @@ export class AccessControlMapper {
       usersCount: 0,
       functionCodes: Array.isArray(dto.functionCodes) ? dto.functionCodes : [],
       status: 'active',
-      isSystemRole: false
+      isSystemRole: false,
     };
   }
 }

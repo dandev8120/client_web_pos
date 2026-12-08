@@ -16,7 +16,10 @@ interface BubbleDefinition {
   sy: number;
 }
 
-interface Point { x: number; y: number }
+interface Point {
+  x: number;
+  y: number;
+}
 
 export function ensureBubblePosition(
   positions: Map<string, BubblePosition>,
@@ -54,7 +57,8 @@ export function advanceBubble(position: BubblePosition, dot: BubbleDefinition, f
   let ax = Math.sin(timestamp * dot.sx * 0.35 + dot.px) * 10 + gravity.x * 70 * buoyancy;
   let ay = Math.cos(timestamp * dot.sy * 0.35 + dot.py) * 10 + gravity.y * 70 * buoyancy;
   if (mouseActive) {
-    const dx = mouse.x - position.x, dy = mouse.y - position.y;
+    const dx = mouse.x - position.x,
+      dy = mouse.y - position.y;
     const distance = Math.hypot(dx, dy);
     if (distance < mouseRadius) {
       const pull = (1 - distance / mouseRadius) * 0.6;
@@ -63,7 +67,8 @@ export function advanceBubble(position: BubblePosition, dot: BubbleDefinition, f
     }
   }
   const margin = dot.size / 2 + 6;
-  const insetX = Math.min(36, width / 4), insetY = Math.min(36, height / 4);
+  const insetX = Math.min(36, width / 4),
+    insetY = Math.min(36, height / 4);
   ax += Math.max(0, insetX - position.x) * 1.2 - Math.max(0, position.x - width + insetX) * 1.2;
   ay += Math.max(0, insetY - position.y) * 1.2 - Math.max(0, position.y - height + insetY) * 1.2;
   const damping = Math.exp(-dt * 0.65);

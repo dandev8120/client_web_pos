@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { loadStockImage } from "@/services/stockImageService";
-import { getSessionCacheEpoch, SESSION_CACHE_RESET_EVENT } from "@/utils/authStorage";
+import { loadStockImage } from '@/services/stockImageService';
+import { getSessionCacheEpoch, SESSION_CACHE_RESET_EVENT } from '@/utils/authStorage';
 
 export function useStockImages(paths: string[]) {
   const [epoch, setEpoch] = useState(getSessionCacheEpoch);
@@ -22,15 +22,22 @@ export function useStockImages(paths: string[]) {
       createdUrls.push(url);
       return url;
     };
-    void Promise.allSettled(uniquePaths.map(load)).then(results => {
+    void Promise.allSettled(uniquePaths.map(load)).then((results) => {
       if (controller.signal.aborted) return;
-      setResult({ key, images: results.flatMap(value => value.status === 'fulfilled' && value.value ? [value.value] : []) });
+      setResult({
+        key,
+        images: results.flatMap((value) => (value.status === 'fulfilled' && value.value ? [value.value] : [])),
+      });
     });
     return () => {
       controller.abort();
-      createdUrls.forEach(url => URL.revokeObjectURL(url));
+      createdUrls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [key]);
+  }, [key, paths]);
   const images = result.key === key ? result.images : [];
-  return { images, loading: paths.length > 0 && result.key !== key, error: paths.length > 0 && result.key === key && images.length === 0 };
+  return {
+    images,
+    loading: paths.length > 0 && result.key !== key,
+    error: paths.length > 0 && result.key === key && images.length === 0,
+  };
 }

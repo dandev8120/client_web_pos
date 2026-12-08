@@ -5,7 +5,7 @@
  *   - ReportType Excel (1) -> IResult bọc file { content: base64, fileName } -> FE tải blob
  */
 
-import { cleanPayload } from "@/utils/cleanPayload";
+import { cleanPayload } from '@/utils/cleanPayload';
 
 export enum ReportResponseType {
   Jsonb = 0,
@@ -209,7 +209,7 @@ export interface PaymentReportRow {
 
 function pickArray(json: any): any[] {
   if (!json) return [];
-  const payload = (json.data ?? json);
+  const payload = json.data ?? json;
   if (Array.isArray(payload)) return payload;
   if (payload && Array.isArray(payload.data)) return payload.data;
   return [];

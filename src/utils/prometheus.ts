@@ -44,7 +44,7 @@ function parseMetricLabels(text: string): Record<string, string> {
     pattern.lastIndex = cursor;
     const label = pattern.exec(text);
     if (!label) break;
-    labels[label[1]] = label[2].replace(/\\([\\"n])/g, (_, char: string) => char === 'n' ? '\n' : char);
+    labels[label[1]] = label[2].replace(/\\([\\"n])/g, (_, char: string) => (char === 'n' ? '\n' : char));
     cursor = pattern.lastIndex;
   }
   return labels;

@@ -1,19 +1,19 @@
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import PageContainer from "@/components/common/PageContainer";
-import { useFunctionAccessSet } from "@/features/access-control/components/FunctionGate";
-import EmailServerPanel from "../components/EmailServerPanel";
-import EmailTemplatePanel from "../components/EmailTemplatePanel";
-import { EmailLogPanel } from "../components/EmailLogPanel";
-import { errorPath } from "@/utils/errorRoutes";
+import PageContainer from '@/components/common/PageContainer';
+import { useFunctionAccessSet } from '@/features/access-control/components/FunctionGate';
+import EmailServerPanel from '../components/EmailServerPanel';
+import EmailTemplatePanel from '../components/EmailTemplatePanel';
+import { EmailLogPanel } from '../components/EmailLogPanel';
+import { errorPath } from '@/utils/errorRoutes';
 import {
   SYSTEM_EMAIL_VIEW,
   SYSTEM_EMAIL_CREATE,
   SYSTEM_EMAIL_EDIT,
   SYSTEM_EMAIL_DELETE,
   SYSTEM_EMAIL_SEND_TEST,
-} from "@/constants/functionCodes";
+} from '@/constants/functionCodes';
 
 /**
  * Phải nạp ĐÚNG và ĐỦ mọi code mà trang + các panel con sẽ hỏi.
@@ -60,10 +60,7 @@ export default function EmailConfigPage() {
   const canView = access[SYSTEM_EMAIL_VIEW];
 
   const requested = Number(searchParams.get('tab'));
-  const index =
-    Number.isInteger(requested) && requested >= 1 && requested <= TABS.length
-      ? requested - 1
-      : 0;
+  const index = Number.isInteger(requested) && requested >= 1 && requested <= TABS.length ? requested - 1 : 0;
 
   const setTab = (key: string) => {
     const next = TABS.findIndex((x) => x.key === key) + 1;
@@ -95,11 +92,5 @@ export default function EmailConfigPage() {
     return <Navigate to={errorPath(403)} replace />;
   }
 
-  return (
-    <PageContainer
-      tabItems={tabItems}
-      activeTab={TABS[index].key}
-      onTabChange={setTab}
-    />
-  );
+  return <PageContainer tabItems={tabItems} activeTab={TABS[index].key} onTabChange={setTab} />;
 }

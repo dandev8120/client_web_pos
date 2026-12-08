@@ -178,37 +178,47 @@ export class VatInvoiceMapper {
       placeholderEn: f.placeholderEn ? String(f.placeholderEn) : undefined,
       validation: f.validation ? String(f.validation) : undefined,
       defaultValue: f.defaultValue ? String(f.defaultValue) : undefined,
-      options: Array.isArray(f.options) ? f.options.map((o: any) => ({
-        value: String(o.value || ''),
-        text: String(o.text || ''),
-        ...(o.textEn ? { textEn: String(o.textEn) } : {}),
-      })) : undefined
+      options: Array.isArray(f.options)
+        ? f.options.map((o: any) => ({
+            value: String(o.value || ''),
+            text: String(o.text || ''),
+            ...(o.textEn ? { textEn: String(o.textEn) } : {}),
+          }))
+        : undefined,
     });
-    const sanitizeType = (rawType: any, fallbackKey: string, fallbackTitle: string, fallbackOrder: number): VatTypeConfigDto => {
+    const sanitizeType = (
+      rawType: any,
+      fallbackKey: string,
+      fallbackTitle: string,
+      fallbackOrder: number,
+    ): VatTypeConfigDto => {
       return {
-        type: String(rawType?.type || fallbackKey).trim().toLowerCase() || fallbackKey,
+        type:
+          String(rawType?.type || fallbackKey)
+            .trim()
+            .toLowerCase() || fallbackKey,
         sortOrder: Number.isFinite(Number(rawType?.sortOrder)) ? Number(rawType.sortOrder) : fallbackOrder,
         enabled: rawType?.enabled ?? true,
         title: String(rawType?.title || fallbackTitle),
         titleEn: rawType?.titleEn ? String(rawType.titleEn) : undefined,
-        fields: Array.isArray(rawType?.fields) ? rawType.fields.map(sanitizeField) : []
+        fields: Array.isArray(rawType?.fields) ? rawType.fields.map(sanitizeField) : [],
       };
     };
 
     // Shape mới: { types: [...] } — chuẩn hóa + sắp xếp theo sortOrder.
     if (Array.isArray(raw?.types)) {
-      const types = raw.types.map((t: any, i: number) =>
-        sanitizeType(t, `type-${i + 1}`, 'Loại đối tượng VAT', i + 1));
-      types.sort((a: VatTypeConfigDto, b: VatTypeConfigDto) =>
-        (a.sortOrder - b.sortOrder) || a.type.localeCompare(b.type));
+      const types = raw.types.map((t: any, i: number) => sanitizeType(t, `type-${i + 1}`, 'Loại đối tượng VAT', i + 1));
+      types.sort(
+        (a: VatTypeConfigDto, b: VatTypeConfigDto) => a.sortOrder - b.sortOrder || a.type.localeCompare(b.type),
+      );
       return { types };
     }
     // Shape legacy (BE cũ): { individual, enterprise } → quy về danh sách.
     return {
       types: [
-        sanitizeType(raw?.enterprise, 'enterprise', "Doanh nghiệp", 1),
-        sanitizeType(raw?.individual, 'individual', "Cá nhân", 2),
-      ]
+        sanitizeType(raw?.enterprise, 'enterprise', 'Doanh nghiệp', 1),
+        sanitizeType(raw?.individual, 'individual', 'Cá nhân', 2),
+      ],
     };
   }
 
@@ -216,26 +226,26 @@ export class VatInvoiceMapper {
    * Formats issued VAT invoice data into a clean API response DTO
    */
   static toIssuedResponseDto(
-    orderId: string, 
-    storeId: string, 
-    registerId: string, 
-    sig: string, 
-    amount: string, 
-    issuedData: any
+    orderId: string,
+    storeId: string,
+    registerId: string,
+    sig: string,
+    amount: string,
+    issuedData: any,
   ): VatInvoiceResponseDto {
     const formData = issuedData?.formData || {};
-    const companyName = formData.companyName || formData.fullName || "Khách hàng mua lẻ";
-    const taxCode = formData.taxCode || formData.personalTaxCode || "Chưa đăng ký";
+    const companyName = formData.companyName || formData.fullName || 'Khách hàng mua lẻ';
+    const taxCode = formData.taxCode || formData.personalTaxCode || 'Chưa đăng ký';
 
     return {
       valid: true,
-      status: "issued",
+      status: 'issued',
       downloadUrl: `/api/vat/download?oid=${encodeURIComponent(orderId)}&sid=${encodeURIComponent(storeId)}&rid=${encodeURIComponent(registerId)}&sig=${encodeURIComponent(sig)}&a=${encodeURIComponent(amount)}`,
       issuedAt: issuedData?.issuedAt || new Date().toISOString(),
       companyName,
       taxCode,
-      amount: amount || "0",
-      orderId
+      amount: amount || '0',
+      orderId,
     };
   }
 }

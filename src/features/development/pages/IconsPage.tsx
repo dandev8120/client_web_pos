@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { copyToClipboard } from "@/utils/clipboard";
+import { copyToClipboard } from '@/utils/clipboard';
 import React, { useMemo, useState } from 'react';
 import { Button, Input, Segmented, Slider, Space, Tag, Tooltip } from 'antd';
 import {
@@ -74,15 +74,14 @@ import {
   Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import PageContainer from "@/components/common/PageContainer";
-import { errorPath } from "@/utils/errorRoutes";
+import PageContainer from '@/components/common/PageContainer';
+import { errorPath } from '@/utils/errorRoutes';
 import { Navigate } from 'react-router-dom';
 
 const ICON_PREVIEW_COLORS = new Map<unknown, 'blue' | 'slate'>([
   [0, 'blue'],
-  [1, 'slate']
+  [1, 'slate'],
 ]);
-
 
 type Tone = 'blue' | 'emerald' | 'amber' | 'rose' | 'violet' | 'cyan' | 'slate' | 'indigo';
 type GroupKey = 'all' | 'retail' | 'fashion' | 'pos' | 'system' | 'animated';
@@ -191,7 +190,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'sync-ring',
     title: 'Sync',
     tone: 'blue',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .spin { transform-origin: 32px 32px; animation: spin 1.4s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -204,7 +206,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'payment-pulse',
     title: 'Pay',
     tone: 'emerald',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .pulse { animation: pulse 1.2s ease-in-out infinite; transform-origin: 32px 32px; }
     @keyframes pulse { 50% { transform: scale(.92); opacity: .55; } }
@@ -218,7 +223,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'stock-scan',
     title: 'Scan',
     tone: 'cyan',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .line { animation: scan 1.35s ease-in-out infinite alternate; }
     @keyframes scan { from { transform: translateY(-13px); } to { transform: translateY(13px); } }
@@ -231,7 +239,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'sale-spark',
     title: 'Sale',
     tone: 'rose',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .spark { animation: spark 1s ease-in-out infinite alternate; transform-origin: center; }
     @keyframes spark { to { transform: scale(1.2) rotate(8deg); opacity: .65; } }
@@ -246,7 +257,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'secure-check',
     title: 'Auth',
     tone: 'indigo',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .draw { stroke-dasharray: 36; stroke-dashoffset: 36; animation: draw 1.4s ease-in-out infinite; }
     @keyframes draw { 55%,100% { stroke-dashoffset: 0; } }
@@ -259,7 +273,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'delivery-move',
     title: 'Ship',
     tone: 'amber',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .move { animation: move 1.1s ease-in-out infinite alternate; }
     @keyframes move { to { transform: translateX(5px); } }
@@ -275,7 +292,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'cart-bounce',
     title: 'Cart',
     tone: 'emerald',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .cart { animation: cart 1.1s ease-in-out infinite alternate; transform-origin: 32px 40px; }
     @keyframes cart { to { transform: translateY(-4px); } }
@@ -291,7 +311,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'tag-wiggle',
     title: 'Tag',
     tone: 'rose',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .tag { animation: wiggle 1.25s ease-in-out infinite alternate; transform-origin: 18px 18px; }
     @keyframes wiggle { to { transform: rotate(-8deg); } }
@@ -304,7 +327,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'bell-ring',
     title: 'Notify',
     tone: 'amber',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .bell { animation: ring .9s ease-in-out infinite alternate; transform-origin: 32px 14px; }
     @keyframes ring { to { transform: rotate(8deg); } }
@@ -319,7 +345,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'upload-cloud',
     title: 'Upload',
     tone: 'cyan',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .arrow { animation: upload 1.2s ease-in-out infinite; }
     @keyframes upload { 50% { transform: translateY(-7px); opacity: .65; } }
@@ -332,7 +361,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'heart-pop',
     title: 'Like',
     tone: 'rose',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .heart { animation: pop 1s ease-in-out infinite alternate; transform-origin: 32px 34px; }
     @keyframes pop { to { transform: scale(1.12); } }
@@ -344,7 +376,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'check-draw',
     title: 'Done',
     tone: 'emerald',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .mark { stroke-dasharray: 44; stroke-dashoffset: 44; animation: mark 1.15s ease-in-out infinite; }
     @keyframes mark { 60%,100% { stroke-dashoffset: 0; } }
@@ -357,7 +392,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'package-lift',
     title: 'Stock',
     tone: 'violet',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .lid { animation: lid 1.25s ease-in-out infinite alternate; transform-origin: 32px 22px; }
     @keyframes lid { to { transform: translateY(-7px); } }
@@ -370,7 +408,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'user-ping',
     title: 'User',
     tone: 'indigo',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .ping { animation: ping 1.35s ease-out infinite; transform-origin: 48px 18px; }
     @keyframes ping { to { transform: scale(1.8); opacity: 0; } }
@@ -385,7 +426,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'receipt-feed',
     title: 'Bill',
     tone: 'slate',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .paper { animation: feed 1.2s ease-in-out infinite alternate; }
     @keyframes feed { to { transform: translateY(5px); } }
@@ -400,7 +444,10 @@ const animatedSvgSpecs: AnimatedSvgSpec[] = [
     key: 'search-orbit',
     title: 'Find',
     tone: 'blue',
-    code: (color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+    code: (
+      color,
+      size,
+    ) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <style>
     .dot { animation: orbit 1.5s linear infinite; transform-origin: 28px 28px; }
     @keyframes orbit { to { transform: rotate(360deg); } }
@@ -457,7 +504,11 @@ const IconButton: React.FC<{
   </Tooltip>
 );
 
-const SamplePanel: React.FC<{ title: string; icon: LucideIcon; children: React.ReactNode }> = ({ title, icon: Icon, children }) => (
+const SamplePanel: React.FC<{ title: string; icon: LucideIcon; children: React.ReactNode }> = ({
+  title,
+  icon: Icon,
+  children,
+}) => (
   <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
     <div className="mb-3 flex items-center justify-between gap-2">
       <Space size={8}>
@@ -484,7 +535,7 @@ const IconsPage: React.FC = () => {
 
   const uniqueIconSpecs = useMemo(() => {
     const seen = new Set<string>();
-    return iconSpecs.filter(item => {
+    return iconSpecs.filter((item) => {
       if (seen.has(item.name)) return false;
       seen.add(item.name);
       return true;
@@ -493,7 +544,7 @@ const IconsPage: React.FC = () => {
 
   const filteredIcons = useMemo(() => {
     const keyword = searchText.trim().toLowerCase();
-    return uniqueIconSpecs.filter(item => {
+    return uniqueIconSpecs.filter((item) => {
       const matchGroup = group === 'all' || group === 'animated' || item.group === group;
       const matchSearch = !keyword || [item.name, item.label, item.group].join(' ').toLowerCase().includes(keyword);
       return matchGroup && matchSearch;
@@ -527,266 +578,331 @@ const IconsPage: React.FC = () => {
       {!canView ? (
         <Navigate to={errorPath(404)} replace />
       ) : (
-      <div className="space-y-4 sm:space-y-5">
-        <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            <Space size={10}>
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
-                <Palette size={20} />
-              </div>
-              <div>
-                <div className="text-base font-bold text-slate-900">Icon UI Kit</div>
-                <div className="text-xs text-slate-500">Retail · Fashion · POS · Animated SVG</div>
-              </div>
-            </Space>
-            <Space wrap>
-              <Input
-                allowClear
-                prefix={<Search size={15} className="text-slate-400" />}
-                placeholder="Search icon"
-                value={searchText}
-                onChange={event => setSearchText(event.target.value)}
-                className="w-56"
-              />
-              <Segmented value={group} onChange={value => setGroup(value as GroupKey)} options={groupOptions} />
-            </Space>
+        <div className="space-y-4 sm:space-y-5">
+          <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+              <Space size={10}>
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
+                  <Palette size={20} />
+                </div>
+                <div>
+                  <div className="text-base font-bold text-slate-900">Icon UI Kit</div>
+                  <div className="text-xs text-slate-500">Retail · Fashion · POS · Animated SVG</div>
+                </div>
+              </Space>
+              <Space wrap>
+                <Input
+                  allowClear
+                  prefix={<Search size={15} className="text-slate-400" />}
+                  placeholder="Search icon"
+                  value={searchText}
+                  onChange={(event) => setSearchText(event.target.value)}
+                  className="w-56"
+                />
+                <Segmented value={group} onChange={(value) => setGroup(value as GroupKey)} options={groupOptions} />
+              </Space>
+            </div>
           </div>
-        </div>
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="space-y-4">
-            <SamplePanel title="[Mẫu 1] Icon Library" icon={Layers}>
-              <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
-                {filteredIcons.map(spec => {
-                  const Icon = spec.icon;
-                  const active = selectedIcon.name === spec.name;
-                  return (
-                    <Tooltip title={spec.name} key={spec.name}>
-                      <div
-                        className={`group relative flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-xl border bg-white px-2 py-3 shadow-sm transition hover:border-blue-200 hover:shadow-md ${
-                          active ? 'border-blue-300 ring-2 ring-blue-100' : 'border-slate-100'
-                        }`}
-                      >
-                        <button type="button" className="native-action flex w-full flex-col items-center justify-center gap-2"
-                          aria-pressed={active} onClick={() => setSelectedIcon(spec)}>
-                        <div className={`flex h-11 w-11 items-center justify-center rounded-xl border ${toneClasses[spec.tone]}`}>
-                          <Icon size={active ? size : 22} color={active ? color : 'currentColor'} strokeWidth={active ? strokeWidth : 2} />
-                        </div>
-                          <span className="flex h-6 w-full min-w-0 items-center justify-center pr-6">
-                            <span className="truncate text-xs font-semibold text-slate-600">{spec.label}</span>
-                          </span>
-                        </button>
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="space-y-4">
+              <SamplePanel title="[Mẫu 1] Icon Library" icon={Layers}>
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
+                  {filteredIcons.map((spec) => {
+                    const Icon = spec.icon;
+                    const active = selectedIcon.name === spec.name;
+                    return (
+                      <Tooltip title={spec.name} key={spec.name}>
+                        <div
+                          className={`group relative flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-xl border bg-white px-2 py-3 shadow-sm transition hover:border-blue-200 hover:shadow-md ${
+                            active ? 'border-blue-300 ring-2 ring-blue-100' : 'border-slate-100'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            className="native-action flex w-full flex-col items-center justify-center gap-2"
+                            aria-pressed={active}
+                            onClick={() => setSelectedIcon(spec)}
+                          >
+                            <div
+                              className={`flex h-11 w-11 items-center justify-center rounded-xl border ${toneClasses[spec.tone]}`}
+                            >
+                              <Icon
+                                size={active ? size : 22}
+                                color={active ? color : 'currentColor'}
+                                strokeWidth={active ? strokeWidth : 2}
+                              />
+                            </div>
+                            <span className="flex h-6 w-full min-w-0 items-center justify-center pr-6">
+                              <span className="truncate text-xs font-semibold text-slate-600">{spec.label}</span>
+                            </span>
+                          </button>
                           <Button
                             type="text"
                             size="small"
                             icon={<Copy size={12} />}
                             className="absolute bottom-3 right-2 h-6 w-6 shrink-0 opacity-70 hover:opacity-100"
-                            onClick={event => {
+                            onClick={(event) => {
                               event.stopPropagation();
-                              void copyToClipboard(createIconCode(spec.name, active ? color : '#2563eb', active ? size : 22, active ? strokeWidth : 2));
+                              void copyToClipboard(
+                                createIconCode(
+                                  spec.name,
+                                  active ? color : '#2563eb',
+                                  active ? size : 22,
+                                  active ? strokeWidth : 2,
+                                ),
+                              );
                             }}
                           />
+                        </div>
+                      </Tooltip>
+                    );
+                  })}
+                </div>
+              </SamplePanel>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <SamplePanel title="[Mẫu 2] Module Dock" icon={Menu}>
+                  <div className="flex flex-wrap gap-2">
+                    {moduleIcons.map(([Icon, label, tone]) => (
+                      <IconButton key={label} icon={Icon} label={label} tone={tone} />
+                    ))}
+                  </div>
+                </SamplePanel>
+
+                <SamplePanel title="[Mẫu 3] Action Strip" icon={Zap}>
+                  <div className="flex flex-wrap gap-2">
+                    {actionIcons.map(([Icon, label, tone]) => (
+                      <IconButton key={label} icon={Icon} label={label} tone={tone} />
+                    ))}
+                  </div>
+                </SamplePanel>
+
+                <SamplePanel title="[Mẫu 4] POS Checkout Toolbar" icon={ShoppingCart}>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[
+                      [SearchCheck, 'Scan', 'blue'],
+                      [Tags, 'Tag', 'amber'],
+                      [BadgePercent, 'Sale', 'rose'],
+                      [Wallet, 'Pay', 'emerald'],
+                      [QrCode, 'QR', 'slate'],
+                      [CreditCard, 'Card', 'indigo'],
+                      [Printer, 'Bill', 'slate'],
+                      [CheckCircle2, 'Done', 'emerald'],
+                    ].map(([Icon, label, tone]) => (
+                      <IconButton
+                        key={label as string}
+                        icon={Icon as LucideIcon}
+                        label={label as string}
+                        tone={tone as Tone}
+                      />
+                    ))}
+                  </div>
+                </SamplePanel>
+
+                <SamplePanel title="[Mẫu 5] Order Flow Timeline" icon={Workflow}>
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {[
+                      [Receipt, 'blue'],
+                      [CircleDollarSign, 'emerald'],
+                      [DatabaseZap, 'amber'],
+                      [Truck, 'indigo'],
+                      [BadgeCheck, 'emerald'],
+                    ].map(([Icon, tone], index) => (
+                      <React.Fragment key={(Icon as LucideIcon).displayName}>
+                        <IconButton
+                          icon={Icon as LucideIcon}
+                          label={`Step ${index + 1}`}
+                          tone={tone as Tone}
+                          active={index < 2}
+                        />
+                        {index < 4 && <div className="h-px w-8 shrink-0 bg-slate-200" />}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </SamplePanel>
+              </div>
+
+              <SamplePanel title="[Mẫu 6] Animated SVG Icons" icon={Sparkles}>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {animatedSvgSpecs.map((item) => (
+                    <div key={item.key} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                      <div className="flex items-center justify-between">
+                        <div
+                          className={`flex h-16 w-16 items-center justify-center rounded-xl border bg-white ${toneClasses[item.tone]}`}
+                          dangerouslySetInnerHTML={{ __html: item.code('#2563eb', 56) }}
+                        />
+                        <Button
+                          size="small"
+                          icon={<Copy size={14} />}
+                          onClick={() => void copyToClipboard(item.code('#2563eb', 56))}
+                        >
+                          Copy
+                        </Button>
                       </div>
-                    </Tooltip>
+                      <div className="mt-2 text-xs font-bold text-slate-700">{item.title}</div>
+                    </div>
+                  ))}
+                </div>
+              </SamplePanel>
+
+              <div className="grid gap-4 lg:grid-cols-3">
+                {[
+                  { icon: Footprints, title: 'Shoes', tone: 'emerald' as Tone, tag: '42' },
+                  { icon: Shirt, title: 'Shirt', tone: 'blue' as Tone, tag: 'M' },
+                  { icon: ShoppingBag, title: 'Bag', tone: 'violet' as Tone, tag: 'New' },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.title} className="rounded-xl border border-slate-100 bg-white p-3 shadow-sm">
+                      <div
+                        className={`flex aspect-[4/3] items-center justify-center rounded-xl border ${toneClasses[item.tone]}`}
+                      >
+                        <Icon size={48} color="currentColor" strokeWidth={2} />
+                      </div>
+                      <div className="mt-3 flex items-center justify-between">
+                        <Space size={8}>
+                          <Tag variant="filled">{item.tag}</Tag>
+                          <span className="text-sm font-bold text-slate-800">{item.title}</span>
+                        </Space>
+                        <Space size={6}>
+                          <IconButton icon={Heart} label="Yêu thích" tone="rose" />
+                          <IconButton icon={ShoppingCart} label="Thêm" tone="emerald" />
+                        </Space>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
-            </SamplePanel>
-
-            <div className="grid gap-4 lg:grid-cols-2">
-              <SamplePanel title="[Mẫu 2] Module Dock" icon={Menu}>
-                <div className="flex flex-wrap gap-2">
-                  {moduleIcons.map(([Icon, label, tone]) => (
-                    <IconButton key={label} icon={Icon} label={label} tone={tone} />
-                  ))}
-                </div>
-              </SamplePanel>
-
-              <SamplePanel title="[Mẫu 3] Action Strip" icon={Zap}>
-                <div className="flex flex-wrap gap-2">
-                  {actionIcons.map(([Icon, label, tone]) => (
-                    <IconButton key={label} icon={Icon} label={label} tone={tone} />
-                  ))}
-                </div>
-              </SamplePanel>
-
-              <SamplePanel title="[Mẫu 4] POS Checkout Toolbar" icon={ShoppingCart}>
-                <div className="grid grid-cols-4 gap-2">
-                  {[
-                    [SearchCheck, 'Scan', 'blue'],
-                    [Tags, 'Tag', 'amber'],
-                    [BadgePercent, 'Sale', 'rose'],
-                    [Wallet, 'Pay', 'emerald'],
-                    [QrCode, 'QR', 'slate'],
-                    [CreditCard, 'Card', 'indigo'],
-                    [Printer, 'Bill', 'slate'],
-                    [CheckCircle2, 'Done', 'emerald'],
-                  ].map(([Icon, label, tone]) => (
-                    <IconButton key={label as string} icon={Icon as LucideIcon} label={label as string} tone={tone as Tone} />
-                  ))}
-                </div>
-              </SamplePanel>
-
-              <SamplePanel title="[Mẫu 5] Order Flow Timeline" icon={Workflow}>
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {[
-                    [Receipt, 'blue'],
-                    [CircleDollarSign, 'emerald'],
-                    [DatabaseZap, 'amber'],
-                    [Truck, 'indigo'],
-                    [BadgeCheck, 'emerald'],
-                  ].map(([Icon, tone], index) => (
-                    <React.Fragment key={(Icon as LucideIcon).displayName}>
-                      <IconButton icon={Icon as LucideIcon} label={`Step ${index + 1}`} tone={tone as Tone} active={index < 2} />
-                      {index < 4 && <div className="h-px w-8 shrink-0 bg-slate-200" />}
-                    </React.Fragment>
-                  ))}
-                </div>
-              </SamplePanel>
             </div>
 
-            <SamplePanel title="[Mẫu 6] Animated SVG Icons" icon={Sparkles}>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {animatedSvgSpecs.map(item => (
-                  <div key={item.key} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-                    <div className="flex items-center justify-between">
-                      <div className={`flex h-16 w-16 items-center justify-center rounded-xl border bg-white ${toneClasses[item.tone]}`} dangerouslySetInnerHTML={{ __html: item.code('#2563eb', 56) }} />
-                      <Button size="small" icon={<Copy size={14} />} onClick={() => void copyToClipboard(item.code('#2563eb', 56))}>
-                        Copy
-                      </Button>
-                    </div>
-                    <div className="mt-2 text-xs font-bold text-slate-700">{item.title}</div>
+            <div className="space-y-4">
+              <SamplePanel title="[Mẫu 7] Icon Customizer Studio" icon={SlidersHorizontal}>
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3">
+                    <Space>
+                      <selectedIcon.icon size={size} color={color} strokeWidth={strokeWidth} />
+                      <div>
+                        <div className="text-sm font-bold text-slate-800">{selectedIcon.name}</div>
+                        <div className="text-xs text-slate-500">{selectedIcon.group}</div>
+                      </div>
+                    </Space>
+                    <Tag variant="filled">{uniqueIconSpecs.length} unique</Tag>
                   </div>
-                ))}
-              </div>
-            </SamplePanel>
 
-            <div className="grid gap-4 lg:grid-cols-3">
-              {[
-                { icon: Footprints, title: 'Shoes', tone: 'emerald' as Tone, tag: '42' },
-                { icon: Shirt, title: 'Shirt', tone: 'blue' as Tone, tag: 'M' },
-                { icon: ShoppingBag, title: 'Bag', tone: 'violet' as Tone, tag: 'New' },
-              ].map(item => {
-                const Icon = item.icon;
-                return (
-                  <div key={item.title} className="rounded-xl border border-slate-100 bg-white p-3 shadow-sm">
-                    <div className={`flex aspect-[4/3] items-center justify-center rounded-xl border ${toneClasses[item.tone]}`}>
-                      <Icon size={48} color="currentColor" strokeWidth={2} />
-                    </div>
-                    <div className="mt-3 flex items-center justify-between">
-                      <Space size={8}>
-                        <Tag variant="filled">{item.tag}</Tag>
-                        <span className="text-sm font-bold text-slate-800">{item.title}</span>
-                      </Space>
-                      <Space size={6}>
-                        <IconButton icon={Heart} label="Yêu thích" tone="rose" />
-                        <IconButton icon={ShoppingCart} label="Thêm" tone="emerald" />
-                      </Space>
-                    </div>
+                  <div>
+                    <div className="mb-1 text-xs font-semibold text-slate-500">Size</div>
+                    <Slider min={14} max={48} value={size} onChange={setSize} />
                   </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <SamplePanel title="[Mẫu 7] Icon Customizer Studio" icon={SlidersHorizontal}>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3">
-                  <Space>
-                    <selectedIcon.icon size={size} color={color} strokeWidth={strokeWidth} />
-                    <div>
-                      <div className="text-sm font-bold text-slate-800">{selectedIcon.name}</div>
-                      <div className="text-xs text-slate-500">{selectedIcon.group}</div>
-                    </div>
-                  </Space>
-                  <Tag variant="filled">{uniqueIconSpecs.length} unique</Tag>
-                </div>
-
-                <div>
-                  <div className="mb-1 text-xs font-semibold text-slate-500">Size</div>
-                  <Slider min={14} max={48} value={size} onChange={setSize} />
-                </div>
-                <div>
-                  <div className="mb-1 text-xs font-semibold text-slate-500">Stroke</div>
-                  <Slider min={1} max={3} step={0.25} value={strokeWidth} onChange={setStrokeWidth} />
-                </div>
-                <div>
-                  <div className="mb-2 text-xs font-semibold text-slate-500">Color</div>
-                  <div className="flex flex-wrap gap-2">
-                    {['#111827', '#2563eb', '#14b8a6', '#ef4444', '#f97316', '#a855f7', '#facc15', '#64748b'].map(item => (
-                      <button
-                        key={item}
-                        type="button"
-                        onClick={() => setColor(item)}
-                        className={`h-8 w-8 rounded-full border-2 border-white shadow ring-2 ${color === item ? 'ring-slate-900' : 'ring-slate-100'}`}
-                        style={{ backgroundColor: item }}
+                  <div>
+                    <div className="mb-1 text-xs font-semibold text-slate-500">Stroke</div>
+                    <Slider min={1} max={3} step={0.25} value={strokeWidth} onChange={setStrokeWidth} />
+                  </div>
+                  <div>
+                    <div className="mb-2 text-xs font-semibold text-slate-500">Color</div>
+                    <div className="flex flex-wrap gap-2">
+                      {['#111827', '#2563eb', '#14b8a6', '#ef4444', '#f97316', '#a855f7', '#facc15', '#64748b'].map(
+                        (item) => (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => setColor(item)}
+                            className={`h-8 w-8 rounded-full border-2 border-white shadow ring-2 ${color === item ? 'ring-slate-900' : 'ring-slate-100'}`}
+                            style={{ backgroundColor: item }}
+                          />
+                        ),
+                      )}
+                      <input
+                        value={color}
+                        onChange={(event) => setColor(event.target.value)}
+                        type="color"
+                        className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white"
                       />
-                    ))}
-                    <input value={color} onChange={event => setColor(event.target.value)} type="color" className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white" />
+                    </div>
+                  </div>
+                  <Space wrap>
+                    <Button
+                      icon={<Copy size={14} />}
+                      type="primary"
+                      onClick={() => void copyToClipboard(createIconCode(selectedIcon.name, color, size, strokeWidth))}
+                    >
+                      Copy icon
+                    </Button>
+                    <Button
+                      icon={<Copy size={14} />}
+                      onClick={() =>
+                        void copyToClipboard(createButtonCode(selectedIcon.name, color, size, strokeWidth))
+                      }
+                    >
+                      Copy button
+                    </Button>
+                  </Space>
+                </div>
+              </SamplePanel>
+
+              <SamplePanel title="[Mẫu 8] Official Source Links" icon={CloudUpload}>
+                <div className="grid gap-2">
+                  {sourceLinks.map((item) => (
+                    <a
+                      key={item.url}
+                      href={item.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between rounded-xl border border-slate-100 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-blue-200 hover:text-blue-600"
+                    >
+                      {item.title}
+                      <ChevronDown size={15} className="-rotate-90 text-slate-400" />
+                    </a>
+                  ))}
+                </div>
+              </SamplePanel>
+
+              <SamplePanel title="[Mẫu 9] Mobile Navigation Bar" icon={Menu}>
+                <div className="rounded-[28px] border border-slate-200 bg-slate-950 p-3 shadow-sm">
+                  <div className="rounded-[22px] bg-white p-3">
+                    <div className="grid grid-cols-5 gap-2">
+                      {[Store, Receipt, Shirt, Users, Settings2].map((Icon, index) => (
+                        <button
+                          key={Icon.displayName}
+                          type="button"
+                          className={`flex aspect-square items-center justify-center rounded-2xl ${index === 1 ? 'bg-blue-600 text-white' : 'bg-slate-50 text-slate-600'}`}
+                        >
+                          <Icon size={20} strokeWidth={2} />
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-                <Space wrap>
-                  <Button icon={<Copy size={14} />} type="primary" onClick={() => void copyToClipboard(createIconCode(selectedIcon.name, color, size, strokeWidth))}>
-                    Copy icon
-                  </Button>
-                  <Button icon={<Copy size={14} />} onClick={() => void copyToClipboard(createButtonCode(selectedIcon.name, color, size, strokeWidth))}>
-                    Copy button
-                  </Button>
-                </Space>
-              </div>
-            </SamplePanel>
+              </SamplePanel>
 
-            <SamplePanel title="[Mẫu 8] Official Source Links" icon={CloudUpload}>
-              <div className="grid gap-2">
-                {sourceLinks.map(item => (
-                  <a
-                    key={item.url}
-                    href={item.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-between rounded-xl border border-slate-100 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-blue-200 hover:text-blue-600"
-                  >
-                    {item.title}
-                    <ChevronDown size={15} className="-rotate-90 text-slate-400" />
-                  </a>
-                ))}
-              </div>
-            </SamplePanel>
-
-            <SamplePanel title="[Mẫu 9] Mobile Navigation Bar" icon={Menu}>
-              <div className="rounded-[28px] border border-slate-200 bg-slate-950 p-3 shadow-sm">
-                <div className="rounded-[22px] bg-white p-3">
-                  <div className="grid grid-cols-5 gap-2">
-                    {[Store, Receipt, Shirt, Users, Settings2].map((Icon, index) => (
-                      <button
-                        key={Icon.displayName}
-                        type="button"
-                        className={`flex aspect-square items-center justify-center rounded-2xl ${index === 1 ? 'bg-blue-600 text-white' : 'bg-slate-50 text-slate-600'}`}
-                      >
-                        <Icon size={20} strokeWidth={2} />
-                      </button>
-                    ))}
-                  </div>
+              <SamplePanel title="[Mẫu 10] Tiny Command Badges" icon={Settings2}>
+                <div className="grid grid-cols-6 gap-2">
+                  {[
+                    Plus,
+                    Minus,
+                    Check,
+                    X,
+                    EyeOff,
+                    RefreshCcw,
+                    Upload,
+                    Download,
+                    Copy,
+                    Trash2,
+                    TagIcon,
+                    SlidersHorizontal,
+                  ].map((Icon, index) => (
+                    <IconButton
+                      key={Icon.displayName}
+                      icon={Icon}
+                      label={`Cmd ${index + 1}`}
+                      tone={ICON_PREVIEW_COLORS.get(index % 3) ?? 'rose'}
+                    />
+                  ))}
                 </div>
-              </div>
-            </SamplePanel>
-
-            <SamplePanel title="[Mẫu 10] Tiny Command Badges" icon={Settings2}>
-              <div className="grid grid-cols-6 gap-2">
-                {[Plus, Minus, Check, X, EyeOff, RefreshCcw, Upload, Download, Copy, Trash2, TagIcon, SlidersHorizontal].map((Icon, index) => (
-                  <IconButton
-                    key={Icon.displayName}
-                    icon={Icon}
-                    label={`Cmd ${index + 1}`}
-                    tone={(ICON_PREVIEW_COLORS.get(index % 3) ?? 'rose')}
-                  />
-                ))}
-              </div>
-            </SamplePanel>
+              </SamplePanel>
+            </div>
           </div>
         </div>
-      </div>
       )}
     </PageContainer>
   );

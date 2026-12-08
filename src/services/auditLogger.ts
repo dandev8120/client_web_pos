@@ -1,6 +1,6 @@
-import { createClientId } from "@/utils/clientId";
-import { auditPayload, auditHeaders } from "@/utils/auditPayload";
-import { DEVTOOLS_BLOCK_ENABLED, installDevToolsDetection, installDevToolsShortcutGuard } from "@/utils/keyboard";
+import { createClientId } from '@/utils/clientId';
+import { auditPayload, auditHeaders } from '@/utils/auditPayload';
+import { DEVTOOLS_BLOCK_ENABLED, installDevToolsDetection, installDevToolsShortcutGuard } from '@/utils/keyboard';
 /**
  * auditLogger — collector (main thread).
  *
@@ -16,11 +16,18 @@ import { DEVTOOLS_BLOCK_ENABLED, installDevToolsDetection, installDevToolsShortc
  * Flow: append() -> IndexedDB (bền, full body); worker 5s đọc pending để gửi
  * bằng Bearer HTTP, kể cả log còn lại sau reload; các tab dùng chung khóa gửi.
  *
- * Credentials are masked; large/binary bodies remain bounded to keep audit usable.
+ * Credential fields are omitted. Binary bodies are described by metadata.
  */
-import { auditService } from "./auditService";
-import { AuditUser, AuditMeta, AuditRequest, AuditResponse, AuditRawBody, createAuditLog } from "@/types/auditLogContracts";
-import { STORAGE_KEY_PREFIXES } from "@/constants/storageKeys";
+import { auditService } from './auditService';
+import {
+  AuditUser,
+  AuditMeta,
+  AuditRequest,
+  AuditResponse,
+  AuditRawBody,
+  createAuditLog,
+} from '@/types/auditLogContracts';
+import { STORAGE_KEY_PREFIXES } from '@/constants/storageKeys';
 
 const AUDIT_PAGE_PREFIX = '/system/audit-logs';
 const INTERNAL_AUDIT_API = '/api/audit/';
@@ -62,7 +69,7 @@ const getBrowserInfo = () => {
 const getAuthUser = (): AuditUser => {
   try {
     // Identity đọc từ store oidc-client; một số IdP đặt username thay cho sub.
-    const oidcKey = Object.keys(localStorage).find(k => k.startsWith(STORAGE_KEY_PREFIXES.OIDC_USER));
+    const oidcKey = Object.keys(localStorage).find((k) => k.startsWith(STORAGE_KEY_PREFIXES.OIDC_USER));
     const oidc = oidcKey ? JSON.parse(localStorage.getItem(oidcKey) || '{}') : null;
     const profile = oidc?.profile || {};
     return new AuditUser(profile.sub, profile.preferred_username);
@@ -97,7 +104,15 @@ const buildMeta = (traceId?: string): AuditMeta => {
 
 export const logAction = (
   action: string,
-  opts: { element?: string; path?: string; text?: string; value?: string; request?: AuditRequest | null; response?: AuditResponse | null; traceId?: string },
+  opts: {
+    element?: string;
+    path?: string;
+    text?: string;
+    value?: string;
+    request?: AuditRequest | null;
+    response?: AuditResponse | null;
+    traceId?: string;
+  },
 ): void => {
   if (shouldSkipAudit(opts.path)) return;
   const log = createAuditLog({
@@ -124,34 +139,42 @@ const captureAxiosEvent = (event: Event) => {
   logAction(`API_${method}${data.error ? '_ERROR' : ''}`, {
     element: `HTTP ${data.status || 'ERROR'}`,
     traceId: data.traceId,
-    request: new AuditRequest(method, url.toString(), data.requestBody == null ? null : AuditRawBody.from(request.body, request.json, request.truncated), auditHeaders(data.requestHeaders)),
-    response: new AuditResponse(data.status || 0, Math.max(0, Math.round(performance.now() - data.startedAt)), data.body == null ? null : AuditRawBody.from(response.body, response.json, response.truncated), data.error, auditHeaders(data.responseHeaders)),
+    request: new AuditRequest(
+      method,
+      url.toString(),
+      data.requestBody == null ? null : new AuditRawBody(request),
+      auditHeaders(data.requestHeaders),
+    ),
+    response: new AuditResponse(
+      data.status || 0,
+      Math.max(0, Math.round(performance.now() - data.startedAt)),
+      data.body == null ? null : new AuditRawBody(response),
+      data.error,
+      auditHeaders(data.responseHeaders),
+    ),
   });
 };
 
 // ---------- skip rules ----------
 
 const shouldSkipAudit = (path = window.location.pathname): boolean =>
-  path.startsWith(AUDIT_PAGE_PREFIX) || SKIP_ROUTE_PREFIXES.some(p => path.startsWith(p));
+  path.startsWith(AUDIT_PAGE_PREFIX) || SKIP_ROUTE_PREFIXES.some((p) => path.startsWith(p));
 
 const shouldSkipFetchAudit = (url: string): boolean => {
   if (shouldSkipAudit()) return true;
   try {
     const u = new URL(url, window.location.origin);
-    return (
-      u.pathname.startsWith(INTERNAL_AUDIT_API)
-      || SKIP_FETCH_PATH_PREFIXES.some(p => u.pathname.startsWith(p))
-    );
+    return u.pathname.startsWith(INTERNAL_AUDIT_API) || SKIP_FETCH_PATH_PREFIXES.some((p) => u.pathname.startsWith(p));
   } catch {
-    return url.includes(INTERNAL_AUDIT_API) || SKIP_FETCH_PATH_PREFIXES.some(p => url.includes(p));
+    return url.includes(INTERNAL_AUDIT_API) || SKIP_FETCH_PATH_PREFIXES.some((p) => url.includes(p));
   }
 };
 
-const maskInputValue = (target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string => {
+const auditInputValue = (target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string | undefined => {
   const inputType = target instanceof HTMLInputElement ? target.type : '';
   const name = target.getAttribute('name') || target.getAttribute('id') || '';
-  if (inputType === 'password' || /(password|pass|token|secret)/i.test(name)) return '[MASKED]';
-  return String(target.value || '').slice(0, 200);
+  if (inputType === 'password' || /(password|pass|token|secret)/i.test(name)) return undefined;
+  return target.value;
 };
 
 const inputLabel = (el: HTMLElement): string =>
@@ -167,9 +190,14 @@ export const initAuditLogger = () => {
       value: blocked ? 'blocked' : 'allowed',
     });
   });
-  const removeDevToolsDetection = DEVTOOLS_BLOCK_ENABLED ? installDevToolsDetection(open => {
-    logAction(open ? 'SECURITY_DEVTOOLS_OPEN' : 'SECURITY_DEVTOOLS_CLOSE', { element: 'DevTools', text: open ? 'Opened' : 'Closed' });
-  }) : () => {};
+  const removeDevToolsDetection = DEVTOOLS_BLOCK_ENABLED
+    ? installDevToolsDetection((open) => {
+        logAction(open ? 'SECURITY_DEVTOOLS_OPEN' : 'SECURITY_DEVTOOLS_CLOSE', {
+          element: 'DevTools',
+          text: open ? 'Opened' : 'Closed',
+        });
+      })
+    : () => {};
   window.addEventListener('pos:audit-http', captureAxiosEvent);
   // Nút bấm/links — "làm gì" ở tầng UI.
   const handleClick = (event: MouseEvent) => {
@@ -179,7 +207,6 @@ export const initAuditLogger = () => {
     const link = target.closest('a');
     if (btn) {
       logAction('UI_CLICK', {
-
         element: 'Button',
         text: btn.innerText?.trim() || btn.getAttribute('aria-label') || btn.title || 'Icon Button',
       });
@@ -193,8 +220,9 @@ export const initAuditLogger = () => {
   const handleChange = (event: Event) => {
     if (shouldSkipAudit()) return;
     const el = event.target as HTMLElement | null;
-    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) return;
-    logAction('UI_INPUT', { element: el.tagName.toLowerCase(), text: inputLabel(el), value: maskInputValue(el) });
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement))
+      return;
+    logAction('UI_INPUT', { element: el.tagName.toLowerCase(), text: inputLabel(el), value: auditInputValue(el) });
   };
 
   // Đổi route (SPA): history API + popstate. react-router dùng pushState/replaceState.
@@ -229,8 +257,8 @@ export const initAuditLogger = () => {
   let isDevToolsOpen = false;
   const checkDevTools = () => {
     const threshold = 160;
-    const isOpen = window.outerWidth - window.innerWidth > threshold
-      || window.outerHeight - window.innerHeight > threshold;
+    const isOpen =
+      window.outerWidth - window.innerWidth > threshold || window.outerHeight - window.innerHeight > threshold;
     if (isOpen !== isDevToolsOpen) {
       isDevToolsOpen = isOpen;
       if (isOpen) {

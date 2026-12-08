@@ -21,31 +21,35 @@ import {
 import enUS from 'antd/locale/en_US';
 import { useTranslation, I18nextProvider } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { VatFormFieldDto, VatLinkVerifyResult } from "@/types/vatContracts";
-import { message } from "../components/toast";
-import { vatInvoicePortalService } from "@/services/vatInvoicePortalService";
-import vatInvoicePortalI18n, { setVatInvoicePortalLanguage } from "../i18n";
-import metadata from "../../../metadata.json";
+import { VatFormFieldDto, VatLinkVerifyResult } from '@/types/vatContracts';
+import { message } from '../components/toast';
+import { vatInvoicePortalService } from '@/services/vatInvoicePortalService';
+import vatInvoicePortalI18n, { setVatInvoicePortalLanguage } from '../i18n';
+import metadata from '../../../metadata.json';
 
-function renderVatInput(field: VatFormFieldDto, form: import('antd').FormInstance, lang: InnerLang, placeholder: string) {
-  if (field.type === 'textarea') return (<Input.TextArea rows={3} placeholder={placeholder} allowClear />);
-  if (field.type === 'select') return (<select
-            className="h-9 text-sm border border-slate-200 rounded-lg bg-white px-2 text-slate-700 outline-none w-full"
-            defaultValue={field.defaultValue}
-            onChange={e => form.setFieldsValue({ [field.key]: e.target.value })}
-          >
-            {(field.options || []).map(o => (
-              <option key={o.value} value={o.value}>{lang === 'en' ? (o.textEn || o.text) : o.text}</option>
-            ))}
-          </select>);
-  return (<Input
-            type={field.type === 'email' ? 'email' : 'text'}
-            placeholder={placeholder}
-            allowClear
-          />);
+function renderVatInput(
+  field: VatFormFieldDto,
+  form: import('antd').FormInstance,
+  lang: InnerLang,
+  placeholder: string,
+) {
+  if (field.type === 'textarea') return <Input.TextArea rows={3} placeholder={placeholder} allowClear />;
+  if (field.type === 'select')
+    return (
+      <select
+        className="h-9 text-sm border border-slate-200 rounded-lg bg-white px-2 text-slate-700 outline-none w-full"
+        defaultValue={field.defaultValue}
+        onChange={(e) => form.setFieldsValue({ [field.key]: e.target.value })}
+      >
+        {(field.options || []).map((o) => (
+          <option key={o.value} value={o.value}>
+            {lang === 'en' ? o.textEn || o.text : o.text}
+          </option>
+        ))}
+      </select>
+    );
+  return <Input type={field.type === 'email' ? 'email' : 'text'} placeholder={placeholder} allowClear />;
 }
-
-
 
 const companyLogo = (metadata as any)?.logoCompany || '/images/bitis_logo.png';
 const vatLogoUrl = (metadata as any)?.logoUrlVAT || '/images/logo.ico';
@@ -73,36 +77,59 @@ const codeToMessageKey = (code?: string | number, message?: string, reason?: str
   const key = String(message || '');
   if (/^[A-Z_]+$/.test(key)) {
     switch (key) {
-      case 'MISSING_PARAMS': return 'vat_reg_missing_params';
-      case 'LINK_EXPIRED': return 'vat_reg_expired';
-    case 'INVOICE_ALREADY_CREATED': return 'vat_reg_issued_title';
-    case 'INVOICE_CREATED': return 'vat_reg_success_title';
-      case 'BAD_SIGNATURE': return 'vat_reg_bad_signature';
-      case 'INVALID_BILL': return 'vat_reg_invalid_bill';
-      case 'INVALID_FORM_DATA': return 'vat_reg_invalid_form';
-      case 'INVALID_MAC': return 'vat_reg_invalid_mac';
+      case 'MISSING_PARAMS':
+        return 'vat_reg_missing_params';
+      case 'LINK_EXPIRED':
+        return 'vat_reg_expired';
+      case 'INVOICE_ALREADY_CREATED':
+        return 'vat_reg_issued_title';
+      case 'INVOICE_CREATED':
+        return 'vat_reg_success_title';
+      case 'BAD_SIGNATURE':
+        return 'vat_reg_bad_signature';
+      case 'INVALID_BILL':
+        return 'vat_reg_invalid_bill';
+      case 'INVALID_FORM_DATA':
+        return 'vat_reg_invalid_form';
+      case 'INVALID_MAC':
+        return 'vat_reg_invalid_mac';
     }
   }
   if (typeof code === 'number' || /^\d+$/.test(String(code || ''))) {
     switch (Number(code)) {
-      case 400: return 'vat_reg_missing_params';
-      case 401: return 'vat_reg_bad_signature';
-      case 403: return 'vat_reg_invalid_mac';
-      case 409: return 'vat_reg_issued_title';
-      case 410: return 'vat_reg_expired';
-      case 422: return 'vat_reg_invalid_form';
-      default: return 'vat_reg_bad_signature';
+      case 400:
+        return 'vat_reg_missing_params';
+      case 401:
+        return 'vat_reg_bad_signature';
+      case 403:
+        return 'vat_reg_invalid_mac';
+      case 409:
+        return 'vat_reg_issued_title';
+      case 410:
+        return 'vat_reg_expired';
+      case 422:
+        return 'vat_reg_invalid_form';
+      default:
+        return 'vat_reg_bad_signature';
     }
   }
   switch ((code || reason || '').toUpperCase()) {
-    case 'MISSING_PARAMS': return 'vat_reg_missing_params';
-    case 'LINK_EXPIRED': return 'vat_reg_expired';
-    case 'INVOICE_ALREADY_CREATED': return 'vat_reg_issued_title';
-    case 'BAD_SIGNATURE': return 'vat_reg_bad_signature';
-    case 'INVALID_BILL': return 'vat_reg_invalid_bill';
-    case 'INVALID_FORM_DATA': return 'vat_reg_invalid_form';
-    case 'INVALID_MAC': return 'vat_reg_invalid_mac';
-    default: return 'vat_reg_bad_signature';
+    case 'MISSING_PARAMS':
+      return 'vat_reg_missing_params';
+    case 'LINK_EXPIRED':
+      return 'vat_reg_expired';
+    case 'INVOICE_ALREADY_CREATED':
+      return 'vat_reg_issued_title';
+    case 'BAD_SIGNATURE':
+      return 'vat_reg_bad_signature';
+    case 'INVALID_BILL':
+      return 'vat_reg_invalid_bill';
+    case 'INVALID_FORM_DATA':
+      return 'vat_reg_invalid_form';
+    case 'INVALID_MAC':
+      return 'vat_reg_invalid_mac';
+    default:
+      return 'vat_reg_bad_signature';
   }
 };
 
@@ -114,9 +141,21 @@ const FullNotice: React.FC<{
   action?: React.ReactNode;
 }> = ({ tone, title, desc, action }) => {
   const styles = {
-    success: { bg: 'bg-blue-50', icon: <FileTextOutlined style={{ fontSize: 26 }} className="text-blue-600" />, text: 'text-blue-800' },
-    error: { bg: 'bg-red-50', icon: <ExclamationCircleOutlined style={{ fontSize: 26 }} className="text-red-500" />, text: 'text-red-700' },
-    info: { bg: 'bg-blue-50', icon: <FileTextOutlined style={{ fontSize: 26 }} className="text-blue-600" />, text: 'text-blue-800' },
+    success: {
+      bg: 'bg-blue-50',
+      icon: <FileTextOutlined style={{ fontSize: 26 }} className="text-blue-600" />,
+      text: 'text-blue-800',
+    },
+    error: {
+      bg: 'bg-red-50',
+      icon: <ExclamationCircleOutlined style={{ fontSize: 26 }} className="text-red-500" />,
+      text: 'text-red-700',
+    },
+    info: {
+      bg: 'bg-blue-50',
+      icon: <FileTextOutlined style={{ fontSize: 26 }} className="text-blue-600" />,
+      text: 'text-blue-800',
+    },
   }[tone];
   return (
     <div className="min-h-screen bg-slate-100 flex items-center justify-center px-4">
@@ -164,7 +203,7 @@ function resolvePortalTypes(state: LinkState, invoiceType: string) {
       : undefined;
   return {
     enabledTypes,
-    active
+    active,
   };
 }
 
@@ -185,7 +224,7 @@ const VatInvoicePortalPageInner: React.FC = () => {
 
   const setLang = (next: InnerLang) => {
     langTouchedRef.current = true;
-    setSearchParams(prev => {
+    setSearchParams((prev) => {
       const p = new URLSearchParams(prev);
       p.set('lang', next);
       return p;
@@ -197,13 +236,16 @@ const VatInvoicePortalPageInner: React.FC = () => {
   const amountParameter = searchParams.get('amount');
   const orderParameter = searchParams.get('o');
   const signatureParameter = searchParams.get('sig');
-  const linkParams = useMemo(() => ({
-    site: siteParameter || '',
-    receipt: receiptParameter || '',
-    amount: amountParameter || '',
-    o: orderParameter || '',
-    sig: signatureParameter || '',
-  }), [siteParameter, receiptParameter, amountParameter, orderParameter, signatureParameter]);
+  const linkParams = useMemo(
+    () => ({
+      site: siteParameter || '',
+      receipt: receiptParameter || '',
+      amount: amountParameter || '',
+      o: orderParameter || '',
+      sig: signatureParameter || '',
+    }),
+    [siteParameter, receiptParameter, amountParameter, orderParameter, signatureParameter],
+  );
 
   /* Flow link 2 chặng:
      - URL chỉ có 3 para (site/receipt/amount) → đổi lấy URL 5 para qua BE,
@@ -215,12 +257,13 @@ const VatInvoicePortalPageInner: React.FC = () => {
     const hasBase = linkParams.site && linkParams.receipt && linkParams.amount;
     const hasSigned = linkParams.o && linkParams.sig;
     if (hasBase && !hasSigned) {
-      vatInvoicePortalService.buildRegistrationUrl({
-        site: linkParams.site,
-        receipt: linkParams.receipt,
-        amount: linkParams.amount,
-      })
-        .then(url => {
+      vatInvoicePortalService
+        .buildRegistrationUrl({
+          site: linkParams.site,
+          receipt: linkParams.receipt,
+          amount: linkParams.amount,
+        })
+        .then((url) => {
           if (!alive) return;
           const q = url.split('?')[1] || '';
           const next = new URLSearchParams(q);
@@ -229,12 +272,19 @@ const VatInvoicePortalPageInner: React.FC = () => {
         })
         .catch((err: any) => {
           if (!alive) return;
-          setState({ phase: 'load-error', code: err?.code, message: err instanceof Error ? err.message : t('vat_reg_load_error') });
+          setState({
+            phase: 'load-error',
+            code: err?.code,
+            message: err instanceof Error ? err.message : t('vat_reg_load_error'),
+          });
         });
-      return () => { alive = false; };
+      return () => {
+        alive = false;
+      };
     }
-    vatInvoicePortalService.verifyRegistrationLink(linkParams)
-      .then(res => {
+    vatInvoicePortalService
+      .verifyRegistrationLink(linkParams)
+      .then((res) => {
         if (!alive) return;
         if (res.status === 'invalid') {
           setState({ phase: 'invalid', reason: res.reason || 'bad-signature', code: res.code, message: res.message });
@@ -249,8 +299,7 @@ const VatInvoicePortalPageInner: React.FC = () => {
           return;
         }
         // Mặc định chọn loại đang bật đầu tiên (theo sortOrder BE trả về).
-        const firstEnabled = (res.formConfig!.types || []).find(t => t.enabled)
-          ?? res.formConfig!.types[0];
+        const firstEnabled = (res.formConfig!.types || []).find((t) => t.enabled) ?? res.formConfig!.types[0];
         setInvoiceType(firstEnabled?.type || '');
         setState({
           phase: 'form',
@@ -263,20 +312,25 @@ const VatInvoicePortalPageInner: React.FC = () => {
       })
       .catch((err: any) => {
         if (!alive) return;
-        setState({ phase: 'load-error', code: err?.code, message: err instanceof Error ? err.message : t('vat_reg_load_error') });
+        setState({
+          phase: 'load-error',
+          code: err?.code,
+          message: err instanceof Error ? err.message : t('vat_reg_load_error'),
+        });
       });
-    return () => { alive = false; };
-  }, [linkParams]);
+    return () => {
+      alive = false;
+    };
+  }, [lang, linkParams, setSearchParams, t]);
 
   // Danh sách loại đang bật (theo sortOrder) + loại đang chọn (fallback loại đầu nếu cấu hình đổi giữa chừng).
   const { enabledTypes, active } = resolvePortalTypes(state, invoiceType);
 
   const showTypeSwitch = enabledTypes.length > 1;
-  const typeTabLabel = (t: { title: string; titleEn?: string }) =>
-    lang === 'en' ? (t.titleEn || t.title) : t.title;
-  const fields: VatFormFieldDto[] = (active?.fields || []).filter(f => f.enabled);
-  const fieldLabel = (f: VatFormFieldDto) => (lang === 'en' ? (f.labelEn || f.label) : f.label);
-  const fieldPlaceholder = (f: VatFormFieldDto) => (lang === 'en' ? (f.placeholderEn || f.placeholder) : f.placeholder);
+  const typeTabLabel = (t: { title: string; titleEn?: string }) => (lang === 'en' ? t.titleEn || t.title : t.title);
+  const fields: VatFormFieldDto[] = (active?.fields || []).filter((f) => f.enabled);
+  const fieldLabel = (f: VatFormFieldDto) => (lang === 'en' ? f.labelEn || f.label : f.label);
+  const fieldPlaceholder = (f: VatFormFieldDto) => (lang === 'en' ? f.placeholderEn || f.placeholder : f.placeholder);
   // Tiêu đề form = tiền tố cố định + tên loại ("Thông tin xuất hóa đơn VAT Doanh nghiệp").
   // Chống lặp nếu title trong DB đã chứa sẵn tiền tố.
   const formatFormTitle = (title: string): string => {
@@ -288,9 +342,7 @@ const VatInvoicePortalPageInner: React.FC = () => {
     return `${prefix} ${name}`;
   };
   const activeTitle = lang === 'en' ? active?.titleEn || active?.title : active?.title;
-  const typeTitle = active
-    ? formatFormTitle(activeTitle || '')
-    : t('vat_reg_title');
+  const typeTitle = active ? formatFormTitle(activeTitle || '') : t('vat_reg_title');
 
   const renderField = (field: VatFormFieldDto) => {
     const label = fieldLabel(field);
@@ -301,7 +353,9 @@ const VatInvoicePortalPageInner: React.FC = () => {
       try {
         const re = new RegExp(field.validation);
         rules.push({ pattern: re, message: `${t('vat_reg_invalid')}: ${label}` });
-      } catch { /* regex seed lỗi thì bỏ qua, không gãy form */ }
+      } catch {
+        /* regex seed lỗi thì bỏ qua, không gãy form */
+      }
     }
     if (field.type === 'checkbox') {
       return (
@@ -309,13 +363,22 @@ const VatInvoicePortalPageInner: React.FC = () => {
           key={field.key}
           name={field.key}
           valuePropName="checked"
-          rules={field.required ? [{ validator: (_, v) => (v ? Promise.resolve() : Promise.reject(new Error(`${t('vat_reg_required')} ${label}`))) }] : []}
+          rules={
+            field.required
+              ? [
+                  {
+                    validator: (_, v) =>
+                      v ? Promise.resolve() : Promise.reject(new Error(`${t('vat_reg_required')} ${label}`)),
+                  },
+                ]
+              : []
+          }
         >
           <div className="flex items-start gap-2 py-1">
             <input
               type="checkbox"
               defaultChecked={field.defaultValue === 'true'}
-              onChange={e => form.setFieldsValue({ [field.key]: e.target.checked })}
+              onChange={(e) => form.setFieldsValue({ [field.key]: e.target.checked })}
               className="mt-1 rounded border-slate-300 text-blue-600"
             />
             <div className="flex flex-col">
@@ -399,15 +462,19 @@ const VatInvoicePortalPageInner: React.FC = () => {
       <FullNotice
         tone="info"
         title={t('vat_reg_issued_title')}
-        desc={<>
-          <div>{t('vat_reg_issued_desc')}</div>
-          <div className="mt-1 font-mono text-xs">{state.issued.issuedAt}</div>
-        </>}
-        action={state.downloadUrl?.startsWith('/') ? (
-          <Button type="primary" href={state.downloadUrl} target="_blank" rel="noopener">
-            {lang === 'en' ? 'Download invoice' : 'Tải hóa đơn'}
-          </Button>
-        ) : undefined}
+        desc={
+          <>
+            <div>{t('vat_reg_issued_desc')}</div>
+            <div className="mt-1 font-mono text-xs">{state.issued.issuedAt}</div>
+          </>
+        }
+        action={
+          state.downloadUrl?.startsWith('/') ? (
+            <Button type="primary" href={state.downloadUrl} target="_blank" rel="noopener">
+              {lang === 'en' ? 'Download invoice' : 'Tải hóa đơn'}
+            </Button>
+          ) : undefined
+        }
       />
     );
   }
@@ -419,15 +486,26 @@ const VatInvoicePortalPageInner: React.FC = () => {
       <Form form={form} layout="vertical" onFinish={handleFinish}>
         <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 text-sm mb-4 overflow-hidden">
           <div className="flex justify-between items-center gap-3 px-3 py-2 bg-slate-50">
-            <span className="text-slate-500 flex items-center gap-1.5 shrink-0"><ShopOutlined className="text-blue-500" />{lang === 'en' ? 'Store' : 'Cửa hàng'}:</span>
-            <span className="font-bold text-slate-800 text-right">{state.store.maSite} – {state.store.tenSite}</span>
+            <span className="text-slate-500 flex items-center gap-1.5 shrink-0">
+              <ShopOutlined className="text-blue-500" />
+              {lang === 'en' ? 'Store' : 'Cửa hàng'}:
+            </span>
+            <span className="font-bold text-slate-800 text-right">
+              {state.store.maSite} – {state.store.tenSite}
+            </span>
           </div>
           <div className="flex justify-between items-center gap-3 px-3 py-2 bg-slate-50">
-            <span className="text-slate-500 flex items-center gap-1.5 shrink-0"><BarcodeOutlined className="text-amber-500" />{lang === 'en' ? 'Bill no.' : 'Số bill'}:</span>
+            <span className="text-slate-500 flex items-center gap-1.5 shrink-0">
+              <BarcodeOutlined className="text-amber-500" />
+              {lang === 'en' ? 'Bill no.' : 'Số bill'}:
+            </span>
             <span className="font-bold font-mono text-slate-800 text-right break-all">{state.bill.receipt}</span>
           </div>
           <div className="flex justify-between items-center gap-3 px-3 py-2 bg-slate-50">
-            <span className="text-slate-500 flex items-center gap-1.5 shrink-0"><DollarOutlined className="text-emerald-500" />{lang === 'en' ? 'Amount' : 'Số tiền'}:</span>
+            <span className="text-slate-500 flex items-center gap-1.5 shrink-0">
+              <DollarOutlined className="text-emerald-500" />
+              {lang === 'en' ? 'Amount' : 'Số tiền'}:
+            </span>
             <span className="font-bold font-mono text-emerald-600 text-right">
               {Number(state.bill.amount || 0).toLocaleString('vi-VN')} ₫
             </span>
@@ -435,12 +513,15 @@ const VatInvoicePortalPageInner: React.FC = () => {
         </div>
         {showTypeSwitch && (
           <div className="flex bg-slate-100 p-1 rounded-lg mb-5 text-sm">
-            {enabledTypes.map(t => (
+            {enabledTypes.map((t) => (
               <button
                 key={t.type}
                 type="button"
                 className={`flex-1 py-1.5 rounded-md text-center transition-all font-medium ${active?.type === t.type ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}
-                onClick={() => { setInvoiceType(t.type); form.resetFields(); }}
+                onClick={() => {
+                  setInvoiceType(t.type);
+                  form.resetFields();
+                }}
               >
                 {typeTabLabel(t)}
               </button>
@@ -448,7 +529,15 @@ const VatInvoicePortalPageInner: React.FC = () => {
           </div>
         )}
         {fields.map(renderField)}
-        <Button type="primary" htmlType="submit" block size="large" loading={sending} className="mt-2" icon={<SendOutlined />}>
+        <Button
+          type="primary"
+          htmlType="submit"
+          block
+          size="large"
+          loading={sending}
+          className="mt-2"
+          icon={<SendOutlined />}
+        >
           {t('vat_reg_submit')}
         </Button>
         <p className="text-[11px] text-slate-400 text-center mt-3">{t('vat_reg_footer_note')}</p>
@@ -471,14 +560,33 @@ const VatInvoicePortalPageInner: React.FC = () => {
             <Dropdown
               menu={{
                 items: [
-                  { key: 'vi', label: <Space><img src="https://flagcdn.com/w20/vn.png" alt="VN" style={{ width: 18 }} /> Tiếng Việt</Space>, onClick: () => setLang('vi') },
-                  { key: 'en', label: <Space><img src="https://flagcdn.com/w20/us.png" alt="US" style={{ width: 18 }} /> English</Space>, onClick: () => setLang('en') },
+                  {
+                    key: 'vi',
+                    label: (
+                      <Space>
+                        <img src="https://flagcdn.com/w20/vn.png" alt="VN" style={{ width: 18 }} /> Tiếng Việt
+                      </Space>
+                    ),
+                    onClick: () => setLang('vi'),
+                  },
+                  {
+                    key: 'en',
+                    label: (
+                      <Space>
+                        <img src="https://flagcdn.com/w20/us.png" alt="US" style={{ width: 18 }} /> English
+                      </Space>
+                    ),
+                    onClick: () => setLang('en'),
+                  },
                 ],
               }}
               placement="bottomRight"
               trigger={['click']}
             >
-              <Button type="text" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 8px', height: 32 }}>
+              <Button
+                type="text"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 8px', height: 32 }}
+              >
                 <img
                   src={lang === 'vi' ? 'https://flagcdn.com/w20/vn.png' : 'https://flagcdn.com/w20/us.png'}
                   alt={lang}
@@ -496,12 +604,14 @@ const VatInvoicePortalPageInner: React.FC = () => {
           <Card
             variant="borderless"
             className="shadow-md rounded-2xl border border-slate-100 overflow-hidden"
-          title={
-            <div className="flex flex-wrap items-center justify-center gap-2 py-1 px-2">
-              <img src={vatLogoUrl} alt="VAT" className="h-7 sm:h-8 object-contain shrink-0" />
-              <span className="font-bold text-slate-800 text-center text-sm sm:text-base break-words">{typeTitle || t('vat_reg_title')}</span>
-            </div>
-          }
+            title={
+              <div className="flex flex-wrap items-center justify-center gap-2 py-1 px-2">
+                <img src={vatLogoUrl} alt="VAT" className="h-7 sm:h-8 object-contain shrink-0" />
+                <span className="font-bold text-slate-800 text-center text-sm sm:text-base break-words">
+                  {typeTitle || t('vat_reg_title')}
+                </span>
+              </div>
+            }
           >
             {renderBody()}
           </Card>
@@ -517,8 +627,14 @@ const VatInvoicePortalPageInner: React.FC = () => {
                 <span>{company.address}</span>
               </div>
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-0.5">
-                <span className="flex items-center gap-1"><PhoneOutlined />{company.phone}</span>
-                <span className="flex items-center gap-1"><MailOutlined />{company.email}</span>
+                <span className="flex items-center gap-1">
+                  <PhoneOutlined />
+                  {company.phone}
+                </span>
+                <span className="flex items-center gap-1">
+                  <MailOutlined />
+                  {company.email}
+                </span>
               </div>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import {
   Error401,
   Error403,
@@ -10,11 +10,12 @@ import {
   Maintenance,
   Upgrading,
   ComingSoon,
-} from "@/app/routes/ErrorPages";
-import { errorPath } from "@/utils/errorRoutes";
-import { type ErrorCode, type ForbiddenRecovery } from "@/utils/errorRoutes";
-import OverviewLayout from "@/layouts/OverviewLayout";
-import { withSkeleton } from "@/components/feedback/withSkeleton";
+} from '@/app/routes/ErrorPages';
+import { errorPath } from '@/utils/errorRoutes';
+import { COMMUNICATION_INBOX_PATH, COMMUNICATION_MESSAGE_PATH, COMMUNICATION_NOTIFICATION_PATH } from '@/constants/functionCodes';
+import { type ErrorCode, type ForbiddenRecovery } from '@/utils/errorRoutes';
+const OverviewLayout = React.lazy(() => import('@/layouts/OverviewLayout'));
+import { withSkeleton } from '@/components/feedback/withSkeleton';
 import {
   AuditLogsSkeleton,
   FormsSkeleton,
@@ -25,29 +26,74 @@ import {
   VatConfigSkeleton,
   ReportsSkeleton,
   EmailConfigSkeleton,
-} from "@/components/feedback/skeletons/PageSkeletons";
-import { FullScreenLoading } from "@/components/feedback/FullScreenLoading";
-import { RequireAuthenticatedLayout, SigninSilentCallback } from "@/app/guards/AuthenticationGuards";
-import type { UserSession } from "@/utils/session";
-import type { AppPreferencesContext } from "@/types/appPreferences";
+} from '@/components/feedback/skeletons/PageSkeletons';
+import { FullScreenLoading } from '@/components/feedback/FullScreenLoading';
+import { RequireAuthenticatedLayout, SigninSilentCallback } from '@/app/guards/AuthenticationGuards';
+import type { UserSession } from '@/utils/session';
+import type { AppPreferencesContext } from '@/types/appPreferences';
 
-const Home = React.lazy(() => import("@/features/home/pages/HomePage"));
-const Orders = withSkeleton(React.lazy(() => import("@/features/orders/pages/OrdersPage")), OrdersSkeleton);
-const Products = withSkeleton(React.lazy(() => import("@/features/products/pages/ProductsPage")), ProductsSkeleton);
+const Home = React.lazy(() => import('@/features/home/pages/HomePage'));
+const Orders = withSkeleton(
+  React.lazy(() => import('@/features/orders/pages/OrdersPage')),
+  OrdersSkeleton,
+);
+const Products = withSkeleton(
+  React.lazy(() => import('@/features/products/pages/ProductsPage')),
+  ProductsSkeleton,
+);
 const Overview = ComingSoon;
 const Customers = ComingSoon;
 const Promotions = ComingSoon;
-const Forms = import.meta.env.DEV ? withSkeleton(React.lazy(() => import("@/features/development/pages/FormsPage")), FormsSkeleton) : Error404;
-const Icons = import.meta.env.DEV ? withSkeleton(React.lazy(() => import("@/features/development/pages/IconsPage")), IconsSkeleton) : Error404;
-const AccessControlManagement = withSkeleton(React.lazy(() => import("@/features/access-control/pages/AccessControlPage")), AccessControlSkeleton);
-const AuditLogs = withSkeleton(React.lazy(() => import("@/features/audit/pages/AuditLogsPage")), AuditLogsSkeleton);
-const Login = React.lazy(() => import("@/features/authentication/pages/LoginPage"));
-const SigninCallback = React.lazy(() => import("@/features/authentication/pages/SigninCallbackPage"));
-const VatConfig = withSkeleton(React.lazy(() => import("@/features/vat/pages/VatConfigPage")), VatConfigSkeleton);
-const Reports = withSkeleton(React.lazy(() => import("@/features/reports/pages/ReportsPage")), ReportsSkeleton);
-const ReportSchedules = withSkeleton(React.lazy(() => import("@/features/reports/pages/ReportSchedulesPage")), ReportsSkeleton);
-const EmailConfig = withSkeleton(React.lazy(() => import("@/features/email/pages/EmailConfigPage")), EmailConfigSkeleton);
-const AppConfig = React.lazy(() => import("@/features/system/pages/AppConfigPage"));
+const Forms = import.meta.env.DEV
+  ? withSkeleton(
+      React.lazy(() => import('@/features/development/pages/FormsPage')),
+      FormsSkeleton,
+    )
+  : Error404;
+const Icons = import.meta.env.DEV
+  ? withSkeleton(
+      React.lazy(() => import('@/features/development/pages/IconsPage')),
+      IconsSkeleton,
+    )
+  : Error404;
+const AccessControlManagement = withSkeleton(
+  React.lazy(() => import('@/features/access-control/pages/AccessControlPage')),
+  AccessControlSkeleton,
+);
+const CommunicationMessages = React.lazy(() => import('@/features/communication/pages/CommunicationMessagesPage'));
+
+function CommunicationRedirect({ to }: Readonly<{ to: string }>) {
+  const { search } = useLocation();
+  const [pathname, defaults] = to.split('?');
+  const params = new URLSearchParams(search);
+  new URLSearchParams(defaults).forEach((value, key) => params.set(key, value));
+  return <Navigate to={{ pathname, search: params.toString() }} replace />;
+}
+
+const InboxNotifications = React.lazy(() => import('@/features/communication/pages/InboxNotificationsPage'));
+const AuditLogs = withSkeleton(
+  React.lazy(() => import('@/features/audit/pages/AuditLogsPage')),
+  AuditLogsSkeleton,
+);
+const Login = React.lazy(() => import('@/features/authentication/pages/LoginPage'));
+const SigninCallback = React.lazy(() => import('@/features/authentication/pages/SigninCallbackPage'));
+const VatConfig = withSkeleton(
+  React.lazy(() => import('@/features/vat/pages/VatConfigPage')),
+  VatConfigSkeleton,
+);
+const Reports = withSkeleton(
+  React.lazy(() => import('@/features/reports/pages/ReportsPage')),
+  ReportsSkeleton,
+);
+const ReportSchedules = withSkeleton(
+  React.lazy(() => import('@/features/reports/pages/ReportSchedulesPage')),
+  ReportsSkeleton,
+);
+const EmailConfig = withSkeleton(
+  React.lazy(() => import('@/features/email/pages/EmailConfigPage')),
+  EmailConfigSkeleton,
+);
+const AppConfig = React.lazy(() => import('@/features/system/pages/AppConfigPage'));
 
 function ErrorRedirect({ code }: Readonly<{ code: ErrorCode }>) {
   return <Navigate to={errorPath(code)} replace />;
@@ -60,7 +106,17 @@ interface AppRoutesProps extends Omit<AppPreferencesContext, 'applyPreferences'>
   forbiddenRecovery?: ForbiddenRecovery;
 }
 
-export function AppRoutes({ user, onLogout, authorizationError, forbiddenRecovery, themeMode, setThemeMode, layout, setLayout, setLanguage }: Readonly<AppRoutesProps>) {
+export function AppRoutes({
+  user,
+  onLogout,
+  authorizationError,
+  forbiddenRecovery,
+  themeMode,
+  setThemeMode,
+  layout,
+  setLayout,
+  setLanguage,
+}: Readonly<AppRoutesProps>) {
   return (
     <Router>
       <React.Suspense fallback={<FullScreenLoading />}>
@@ -115,6 +171,16 @@ export function AppRoutes({ user, onLogout, authorizationError, forbiddenRecover
               <Route path="promotions" element={<Promotions />} />
               <Route path="reports" element={<Navigate to="/reports/summary" replace />} />
             </Route>
+            <Route path="communication">
+              <Route index element={<Navigate to={COMMUNICATION_NOTIFICATION_PATH} replace />} />
+              <Route path={COMMUNICATION_NOTIFICATION_PATH} element={<InboxNotifications />} />
+
+              <Route path={COMMUNICATION_MESSAGE_PATH} element={<CommunicationMessages />} />
+            </Route>
+            <Route path="communication/inbox" element={<CommunicationRedirect to={COMMUNICATION_INBOX_PATH} />} />
+            <Route path="notifications" element={<CommunicationRedirect to={COMMUNICATION_INBOX_PATH} />} />
+            <Route path="notification-center" element={<CommunicationRedirect to={COMMUNICATION_NOTIFICATION_PATH} />} />
+            <Route path="overview/notifications" element={<CommunicationRedirect to={COMMUNICATION_NOTIFICATION_PATH} />} />
             <Route path="system">
               <Route path="access-control" element={<AccessControlManagement />} />
               <Route path="app-config" element={<AppConfig />} />
@@ -124,11 +190,13 @@ export function AppRoutes({ user, onLogout, authorizationError, forbiddenRecover
               {import.meta.env.DEV && <Route path="forms" element={<Navigate to="/library/forms" replace />} />}
               {import.meta.env.DEV && <Route path="icons" element={<Navigate to="/library/icons" replace />} />}
             </Route>
-            {import.meta.env.DEV && <Route path="library">
-              <Route index element={<Navigate to="forms" replace />} />
-              <Route path="forms" element={<Forms />} />
-              <Route path="icons" element={<Icons />} />
-            </Route>}
+            {import.meta.env.DEV && (
+              <Route path="library">
+                <Route index element={<Navigate to="forms" replace />} />
+                <Route path="forms" element={<Forms />} />
+                <Route path="icons" element={<Icons />} />
+              </Route>
+            )}
             {/* Trang lỗi nằm trong layout để giữ sidebar + header. */}
             <Route path="error">
               <Route path="401" element={<Error401 />} />
@@ -146,10 +214,16 @@ export function AppRoutes({ user, onLogout, authorizationError, forbiddenRecover
 }
 
 export function CallbackRoutes() {
-  return <Router><React.Suspense fallback={<FullScreenLoading/>}><Routes>
-  <Route path="/signin-oidc" element={<SigninCallback/>}/>
-  <Route path="/signin-silent-oidc" element={<SigninSilentCallback/>}/>
-  <Route path="/signout-callback-oidc" element={<Navigate to="/login" replace/>}/>
-  <Route path="*" element={<SigninCallback/>}/>
-  </Routes></React.Suspense></Router>;
+  return (
+    <Router>
+      <React.Suspense fallback={<FullScreenLoading />}>
+        <Routes>
+          <Route path="/signin-oidc" element={<SigninCallback />} />
+          <Route path="/signin-silent-oidc" element={<SigninSilentCallback />} />
+          <Route path="/signout-callback-oidc" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<SigninCallback />} />
+        </Routes>
+      </React.Suspense>
+    </Router>
+  );
 }

@@ -1,7 +1,12 @@
-import { apiPos } from "@/api/apiClient";
-import { ApiResponse } from "@/api/apiResponse";
+import { apiPos } from '@/api/apiClient';
+import { ApiResponse } from '@/api/apiResponse';
 import type { AxiosRequestConfig } from 'axios';
-import { ReceiptReportPayload, InvoiceReportPayload, PaymentReportPayload, VoucherReportPayload } from "@/types/reportContracts";
+import {
+  ReceiptReportPayload,
+  InvoiceReportPayload,
+  PaymentReportPayload,
+  VoucherReportPayload,
+} from '@/types/reportContracts';
 
 const REPORTS_API_PATH = '/api/v1/reports';
 

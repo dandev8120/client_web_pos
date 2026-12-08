@@ -37,11 +37,12 @@ const getEnvVar = (key: string, fallback: string = ''): string => {
 
 export const envConfig: AppEnvConfig = {
   env: (import.meta.env.MODE as string) || 'development',
-  isDev: import.meta.env.DEV ?? (import.meta.env.MODE === 'development'),
-  isProd: import.meta.env.PROD ?? (import.meta.env.MODE === 'production'),
+  isDev: import.meta.env.DEV ?? import.meta.env.MODE === 'development',
+  isProd: import.meta.env.PROD ?? import.meta.env.MODE === 'production',
   services: {
     posCenter: {
-      baseUrl: getEnvVar('VITE_POS_CENTER_API_URL') || getEnvVar('VITE_API_POS_HOST') || getEnvVar('VITE_API_BASE_URL') || '',
+      baseUrl:
+        getEnvVar('VITE_POS_CENTER_API_URL') || getEnvVar('VITE_API_POS_HOST') || getEnvVar('VITE_API_BASE_URL') || '',
       timeout: Number(getEnvVar('VITE_POS_CENTER_TIMEOUT', '30000')),
     },
     authService: {

@@ -1,4 +1,4 @@
-import { copyToClipboard } from "@/utils/clipboard";
+import { copyToClipboard } from '@/utils/clipboard';
 /**
  * Cổng VAT dùng chung cho trang Orders:
  * - Nút "Mở cổng VAT" trong OrderDetailView (quyền SALES_ORDERS_DETAIL_VAT_PORTAL_OPEN)
@@ -8,10 +8,10 @@ import { copyToClipboard } from "@/utils/clipboard";
  * Song ngữ: mọi message nhận tham số lang ('vi' | 'en'), caller truyền
  * i18n.language hiện tại vào.
  */
-import { cleanSiteCode } from "@/utils/orderMapping";
-import type { OrderSummaryRow } from "@/types/orderModels";
-import { message } from "@/components/feedback/toastMessage";
-import { vatRegistrationService } from "./vatRegistrationService";
+import { cleanSiteCode } from '@/utils/orderMapping';
+import type { OrderSummaryRow } from '@/types/orderModels';
+import { message } from '@/components/feedback/toastMessage';
+import { vatRegistrationService } from './vatRegistrationService';
 
 export interface VatPortalLinks {
   /** Link để mở (nội bộ '/...' hoặc http(s) tuyệt đối). */
@@ -36,7 +36,11 @@ const STR = {
 type VatPortalLang = keyof typeof STR;
 
 function langOf(lang?: string): VatPortalLang {
-  return String(lang || 'vi').split('-')[0].toLowerCase() === 'en' ? 'en' : 'vi';
+  return String(lang || 'vi')
+    .split('-')[0]
+    .toLowerCase() === 'en'
+    ? 'en'
+    : 'vi';
 }
 
 function vatErrorMessage(lang: VatPortalLang, err: unknown): string {
@@ -84,7 +88,7 @@ export async function copyVatPortalLink(order: VatOrderInput, lang?: string): Pr
   try {
     const link = await buildOrderVatUrl(order);
     const { absolute } = resolveVatHref(link, lang);
-    if (!await copyToClipboard(absolute)) return null;
+    if (!(await copyToClipboard(absolute))) return null;
     return absolute;
   } catch (err: unknown) {
     message.error(vatErrorMessage(locale, err));

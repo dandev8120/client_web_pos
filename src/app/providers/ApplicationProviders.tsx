@@ -1,22 +1,23 @@
-import { resetSessionCaches, TOKEN_STORAGE_KEY } from "@/utils/authStorage";
+import { resetSessionCaches, TOKEN_STORAGE_KEY } from '@/utils/authStorage';
 import { useCallback, useEffect, useState } from 'react';
-import { ConfigProvider, theme, App as AntdApp } from 'antd';
+import { ConfigProvider, theme, Grid, App as AntdApp } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import enUS from 'antd/locale/en_US';
 import { AuthProvider } from 'react-oidc-context';
-import { oidcConfig } from "@/utils/oidcConfig";
-import i18n from "@/i18n/index";
-import { GooeyToaster, goeyToasterConfig, message } from "@/components/feedback/toastMessage";
-import { AppUpdateNotifier } from "@/components/feedback/AppUpdateNotifier";
-import { NetworkStatusNotifier } from "@/components/feedback/NetworkStatusNotifier";
-import { accessControlService } from "@/services/accessControlService";
-import { appConfigService } from "@/services/appConfigService";
-import type { AppPreferencesDto } from "@/types/appConfigContracts";
-import { AuthenticatedApplication } from "@/app/providers/AuthenticatedApplication";
-import { AppErrorBoundary } from "@/app/guards/AppErrorBoundary";
-import { normalizeReturnPath, AUTH_RETURN_URL_KEY, REDIRECT_LOCK_KEY } from "@/utils/session";
+import { oidcConfig } from '@/utils/oidcConfig';
+import i18n from '@/i18n/index';
+import { GooeyToaster, goeyToasterConfig, message } from '@/components/feedback/toastMessage';
+import { AppUpdateNotifier } from '@/components/feedback/AppUpdateNotifier';
+import { NetworkStatusNotifier } from '@/components/feedback/NetworkStatusNotifier';
+import { accessControlService } from '@/services/accessControlService';
+import { appConfigService } from '@/services/appConfigService';
+import type { AppPreferencesDto } from '@/types/appConfigContracts';
+import { AuthenticatedApplication } from '@/app/providers/AuthenticatedApplication';
+import { AppErrorBoundary } from '@/app/guards/AppErrorBoundary';
+import { normalizeReturnPath, AUTH_RETURN_URL_KEY, REDIRECT_LOCK_KEY } from '@/utils/session';
 
 export function ApplicationProviders() {
+  const compact = Grid.useBreakpoint().lg === false;
   const [language, setLanguage] = useState<'vi' | 'en'>('vi');
   const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>('system');
   const [layout, setLayout] = useState<'sidebar' | 'top'>('sidebar');
@@ -25,9 +26,10 @@ export function ApplicationProviders() {
     setThemeMode(value.themeMode);
     setLayout(value.layout);
     setLanguage(value.language);
-    if (i18n.resolvedLanguage !== value.language) void i18n.changeLanguage(value.language).catch(error => {
-      console.warn('applyPreferences: Không đổi được ngôn ngữ ứng dụng.', error);
-    });
+    if (i18n.resolvedLanguage !== value.language)
+      void i18n.changeLanguage(value.language).catch((error) => {
+        console.warn('applyPreferences: Không đổi được ngôn ngữ ứng dụng.', error);
+      });
   }, []);
 
   useEffect(() => {
@@ -37,7 +39,6 @@ export function ApplicationProviders() {
     sync();
     return () => media.removeEventListener('change', sync);
   }, []);
-
 
   const updatePreferences = (patch: Partial<AppPreferencesDto>) => {
     const next: AppPreferencesDto = {
@@ -49,21 +50,20 @@ export function ApplicationProviders() {
     setLayout(next.layout);
     if (patch.language) {
       setLanguage(next.language);
-      void i18n.changeLanguage(next.language).catch(error => {
+      void i18n.changeLanguage(next.language).catch((error) => {
         console.warn('updatePreferences: Không đổi được ngôn ngữ ứng dụng.', error);
       });
     }
     void appConfigService.savePreferences(next).catch((error) => {
       const cached = appConfigService.getCached();
-      if (cached) applyPreferences({ themeMode: cached.themeMode, layout: cached.layout, language: cached.defaultLanguage });
+      if (cached)
+        applyPreferences({ themeMode: cached.themeMode, layout: cached.layout, language: cached.defaultLanguage });
       console.warn('updatePreferences: Không lưu được giao diện người dùng.', error);
       message.error(i18n.t('appearance_save_failed'));
     });
   };
 
-  const isDark =
-    themeMode === 'dark' ||
-    (themeMode === 'system' && systemDark);
+  const isDark = themeMode === 'dark' || (themeMode === 'system' && systemDark);
 
   useEffect(() => {
     if (isDark) {
@@ -94,11 +94,7 @@ export function ApplicationProviders() {
     accessControlService.clearPermissionList();
     sessionStorage.removeItem(REDIRECT_LOCK_KEY);
     const returnPath = normalizeReturnPath(sessionStorage.getItem(AUTH_RETURN_URL_KEY));
-    window.history.replaceState(
-      {},
-      document.title,
-      `/login?returnUrl=${encodeURIComponent(returnPath)}`
-    );
+    window.history.replaceState({}, document.title, `/login?returnUrl=${encodeURIComponent(returnPath)}`);
   };
 
   return (
@@ -112,18 +108,23 @@ export function ApplicationProviders() {
       }
       matchSignoutCallback={(settings) => {
         const postLogoutRedirectUri = settings.post_logout_redirect_uri;
-        return typeof postLogoutRedirectUri === 'string'
-          && window.location.href.startsWith(postLogoutRedirectUri);
+        return typeof postLogoutRedirectUri === 'string' && window.location.href.startsWith(postLogoutRedirectUri);
       }}
       onSignoutCallback={onSignoutCallback}
     >
       <ConfigProvider
+        datePicker={{ styles: compact ? { popup: { root: {
+          position: 'fixed', top: 'max(8px, env(safe-area-inset-top))', left: 8, bottom: 'auto',
+        } } } : undefined }}
         locale={language === 'en' ? enUS : viVN}
         theme={{
           algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
           token: {
             colorPrimary: '#1677ff',
             borderRadius: 6,
+          },
+          components: {
+            Result: { colorTextDescription: isDark ? '#b8c8dd' : 'rgba(0, 0, 0, 0.75)' },
           },
         }}
       >

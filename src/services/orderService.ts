@@ -1,22 +1,22 @@
-import { getAxiosErrorMessage } from "@/api/httpClient";
+import { getAxiosErrorMessage } from '@/api/httpClient';
 import {
   OrderRequestDto,
   OrderResponseDto,
   OrderMapper,
   OrderSearchPayloadRequest,
   OrderSearchPayloadDto,
-} from "@/types/orderContracts";
-import { OrderSummaryRow } from "@/types/orderModels";
-import { OrderMapper as OrderHelperMapper, cleanSiteCode } from "@/utils/orderMapping";
-import { cleanPayload } from "@/utils/cleanPayload";
-import type { InvoiceRepresentationFile, InvoiceRepresentationRequestDto } from "@/types/invoiceContracts";
+} from '@/types/orderContracts';
+import { OrderSummaryRow } from '@/types/orderModels';
+import { OrderMapper as OrderHelperMapper, cleanSiteCode } from '@/utils/orderMapping';
+import { cleanPayload } from '@/utils/cleanPayload';
+import type { InvoiceRepresentationFile, InvoiceRepresentationRequestDto } from '@/types/invoiceContracts';
 import { parseInvoiceReference } from '@/utils/invoiceReference';
 import { invoiceRepresentationFileName } from '@/utils/invoiceRepresentation';
-import { extractErrorMessage, toApiResponseError } from "@/api/apiResponse";
-import { receiptEndpoints, invoiceEndpoints } from "@/api/endpoints";
-import { accessControlService } from "./accessControlService";
-import { refreshReceiptRow } from "./refreshReceiptRow";
-import { readReceiptSearchPage, type ReceiptSearchWireResponse } from "@/types/receiptSearchResponse";
+import { extractErrorMessage, toApiResponseError } from '@/api/apiResponse';
+import { receiptEndpoints, invoiceEndpoints } from '@/api/endpoints';
+import { accessControlService } from './accessControlService';
+import { refreshReceiptRow } from './refreshReceiptRow';
+import { readReceiptSearchPage, type ReceiptSearchWireResponse } from '@/types/receiptSearchResponse';
 import {
   SALES_ORDERS_LIST,
   SALES_ORDERS_DETAIL,
@@ -24,7 +24,7 @@ import {
   SALES_ORDERS_DETAIL_VAT_DOWNLOAD,
   SALES_ORDERS_TABLE_RECEIPT_SYNC,
   SALES_ORDERS_TABLE_SAP_SYNC,
-} from "@/constants/functionCodes";
+} from '@/constants/functionCodes';
 
 export interface ReceiptSearchResponse {
   items: OrderSummaryRow[];
@@ -33,19 +33,26 @@ export interface ReceiptSearchResponse {
 }
 
 export class OrderService {
-  public async refreshReceiptSummary(record: OrderSummaryRow, payload: OrderSearchPayloadDto,
-    permission: typeof SALES_ORDERS_TABLE_RECEIPT_SYNC | typeof SALES_ORDERS_TABLE_SAP_SYNC): Promise<OrderSummaryRow | null> {
+  public async refreshReceiptSummary(
+    record: OrderSummaryRow,
+    payload: OrderSearchPayloadDto,
+    permission: typeof SALES_ORDERS_TABLE_RECEIPT_SYNC | typeof SALES_ORDERS_TABLE_SAP_SYNC,
+  ): Promise<OrderSummaryRow | null> {
     accessControlService.requireAccess(permission);
     return refreshReceiptRow(record, payload, {
       refreshDetail: async (site, receipt) => {
         const result = await receiptEndpoints.getDetail(site, receipt, true);
         const envelope = result.data;
         if (!result.success || envelope?.success === false || envelope?.isSuccess === false)
-          throw toApiResponseError({ ...result, success: false,
-            message: extractErrorMessage(envelope) ?? result.message ?? 'Unable to refresh receipt.' });
-        if (!this.extractReceiptDetailPayload(envelope, receipt)) throw new Error('Unable to read refreshed receipt detail.');
+          throw toApiResponseError({
+            ...result,
+            success: false,
+            message: extractErrorMessage(envelope) ?? result.message ?? 'Unable to refresh receipt.',
+          });
+        if (!this.extractReceiptDetailPayload(envelope, receipt))
+          throw new Error('Unable to read refreshed receipt detail.');
       },
-      search: async searchPayload => (await this.searchReceipts(searchPayload)).items,
+      search: async (searchPayload) => (await this.searchReceipts(searchPayload)).items,
     });
   }
 
@@ -68,7 +75,9 @@ export class OrderService {
     const rawItems = page.data;
     const totalCount = page.totalItems;
 
-    const items: OrderSummaryRow[] = rawItems.map((item, idx) => OrderHelperMapper.fromBackendJsonb(item, String(idx + 1)));
+    const items: OrderSummaryRow[] = rawItems.map((item, idx) =>
+      OrderHelperMapper.fromBackendJsonb(item, String(idx + 1)),
+    );
 
     return {
       items,
@@ -84,7 +93,7 @@ export class OrderService {
       raw &&
       typeof raw === 'object' &&
       !Array.isArray(raw) &&
-      (raw.receiptInfo || raw.sellerInfo || raw.invoiceInfo || raw.lineItems || raw.receiptTotals || raw.payments)
+      (raw.receiptInfo || raw.sellerInfo || raw.invoiceInfo || raw.lineItems || raw.receiptTotals || raw.payments),
     );
   }
 
@@ -101,25 +110,29 @@ export class OrderService {
       .filter(Boolean)
       .map((value: any) => String(value).trim());
 
-    return receiptCandidates.some(value => value === receipt || value.endsWith(`-${receipt}`));
+    return receiptCandidates.some((value) => value === receipt || value.endsWith(`-${receipt}`));
   }
 
   private extractReceiptDetailPayload(json: any, receipt: string): any {
     if (!json) return null;
 
-    const payload = (json.data ?? json);
+    const payload = json.data ?? json;
     const candidates = Array.isArray(payload) ? payload : [payload];
-    const detailCandidates = candidates.filter(candidate => this.isReceiptDetailShape(candidate));
+    const detailCandidates = candidates.filter((candidate) => this.isReceiptDetailShape(candidate));
 
     if (detailCandidates.length === 0) return null;
 
-    return detailCandidates.find(candidate => this.matchesReceipt(candidate, receipt)) || detailCandidates[0];
+    return detailCandidates.find((candidate) => this.matchesReceipt(candidate, receipt)) || detailCandidates[0];
   }
 
   /**
    * Flow 2: GET /api/receipts-center/detail/{soCTu}/{maSite}?forceRefresh={forceRefresh}
    */
-  public async getReceiptDetail(site: string, receipt: string, forceRefresh: boolean = false): Promise<OrderSummaryRow> {
+  public async getReceiptDetail(
+    site: string,
+    receipt: string,
+    forceRefresh: boolean = false,
+  ): Promise<OrderSummaryRow> {
     accessControlService.requireAccess(SALES_ORDERS_DETAIL);
     const safeDecode = (val: string): string => {
       if (!val) return '';
@@ -147,7 +160,8 @@ export class OrderService {
       const json: any = result.data ?? null;
       const httpError: string | null = result.success ? null : result.message;
 
-      const errReason = json?.message || json?.error || json?.code || httpError || `Không tìm thấy biên nhận ${normalizedReceipt}`;
+      const errReason =
+        json?.message || json?.error || json?.code || httpError || `Không tìm thấy biên nhận ${normalizedReceipt}`;
       if (!result.success || json?.success === false || json?.isSuccess === false) {
         throw new Error(String(errReason));
       }
@@ -190,7 +204,13 @@ export class OrderService {
   /**
    * Invoice API group normalizes JSON/Base64 and direct PDF responses.
    */
-  public async downLoadVAT(siteNo: string, receiptNo: string, permission: typeof SALES_ORDERS_TABLE_VAT_DOWNLOAD | typeof SALES_ORDERS_DETAIL_VAT_DOWNLOAD = SALES_ORDERS_TABLE_VAT_DOWNLOAD): Promise<InvoiceRepresentationFile> {
+  public async downLoadVAT(
+    siteNo: string,
+    receiptNo: string,
+    permission:
+      | typeof SALES_ORDERS_TABLE_VAT_DOWNLOAD
+      | typeof SALES_ORDERS_DETAIL_VAT_DOWNLOAD = SALES_ORDERS_TABLE_VAT_DOWNLOAD,
+  ): Promise<InvoiceRepresentationFile> {
     accessControlService.requireAccess(permission);
     const payload: InvoiceRepresentationRequestDto = { siteNo, receiptNo };
     try {

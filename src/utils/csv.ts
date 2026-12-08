@@ -1,8 +1,17 @@
 export function stringifyCsvRows(rows: readonly (readonly string[])[]): string {
-  return '\uFEFF' + rows.map(row => row.map(value => {
-    const text = /^\s*[=+\-@]/.test(value) ? "'" + value : value;
-    return `"${text.replaceAll('"', '""')}"`;
-  }).join(',')).join('\r\n');
+  return (
+    '\uFEFF' +
+    rows
+      .map((row) =>
+        row
+          .map((value) => {
+            const text = /^\s*[=+\-@]/.test(value) ? "'" + value : value;
+            return `"${text.replaceAll('"', '""')}"`;
+          })
+          .join(','),
+      )
+      .join('\r\n')
+  );
 }
 
 export function parseCsvRows(text: string): string[][] {
@@ -14,14 +23,20 @@ export function parseCsvRows(text: string): string[][] {
   let closedQuote = false;
   const pushRow = () => {
     row.push(field);
-    if (row.some(value => value.trim())) rows.push(row);
+    if (row.some((value) => value.trim())) rows.push(row);
     row = [];
     field = '';
     closedQuote = false;
   };
   const readQuotedCharacter = (character: string, index: number): number => {
-    if (character !== '"') { field += character; return index; }
-    if (source[index + 1] === '"') { field += '"'; return index + 1; }
+    if (character !== '"') {
+      field += character;
+      return index;
+    }
+    if (source[index + 1] === '"') {
+      field += '"';
+      return index + 1;
+    }
     quoted = false;
     closedQuote = true;
     return index;
@@ -36,7 +51,9 @@ export function parseCsvRows(text: string): string[][] {
     if (quoted) {
       index = readQuotedCharacter(character, index);
     } else if (character === ',') {
-      row.push(field); field = ''; closedQuote = false;
+      row.push(field);
+      field = '';
+      closedQuote = false;
     } else if (character === '\n' || character === '\r') {
       index = finishRow(index);
     } else if (character === '"' && !field && !closedQuote) {

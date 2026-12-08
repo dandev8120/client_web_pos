@@ -1,6 +1,6 @@
-import { apiPos } from "@/api/apiClient";
-import { ApiResponse } from "@/api/apiResponse";
-import { StockDetailPayload, StockSearchPayload } from "@/types/productContracts";
+import { apiPos } from '@/api/apiClient';
+import { ApiResponse } from '@/api/apiResponse';
+import { StockDetailPayload, StockSearchPayload } from '@/types/productContracts';
 
 const STOCK_API_PATH = '/api/stock-center';
 

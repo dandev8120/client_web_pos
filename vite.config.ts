@@ -1,8 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import path from "node:path";
-import fs from "node:fs";
+import path from 'node:path';
+import fs from 'node:fs';
 import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
@@ -23,12 +23,12 @@ export default defineConfig(({ mode }) => {
       name: 'html-transform',
       transformIndexHtml(html: string) {
         return html
-          .replaceAll("%META_TITLE%", metadata.title || env.VITE_APP_TITLE || 'POS CENTER')
-          .replaceAll("%META_DESCRIPTION%", metadata.description || env.VITE_APP_DESCRIPTION || '')
-          .replaceAll("%META_KEYWORDS%", metadata.seoKeywords?.join(', ') || env.VITE_APP_KEYWORDS || '')
-          .replaceAll("%META_AUTHOR%", env.VITE_APP_AUTHOR || "Biti's Retail Systems Division")
-          .replaceAll("%META_ICON_TYPE%", metadata.logoUrl ? 'image/x-icon' : 'image/svg+xml')
-          .replaceAll("%META_ICON_HREF%", metadata.logoUrl || '/favicon.svg');
+          .replaceAll('%META_TITLE%', metadata.title || env.VITE_APP_TITLE || 'POS CENTER')
+          .replaceAll('%META_DESCRIPTION%', metadata.description || env.VITE_APP_DESCRIPTION || '')
+          .replaceAll('%META_KEYWORDS%', metadata.seoKeywords?.join(', ') || env.VITE_APP_KEYWORDS || '')
+          .replaceAll('%META_AUTHOR%', env.VITE_APP_AUTHOR || "Biti's Retail Systems Division")
+          .replaceAll('%META_ICON_TYPE%', metadata.logoUrl ? 'image/x-icon' : 'image/svg+xml')
+          .replaceAll('%META_ICON_HREF%', metadata.logoUrl || '/favicon.svg');
       },
     };
   };
@@ -36,62 +36,81 @@ export default defineConfig(({ mode }) => {
   return {
     envDir,
     publicDir: 'static',
-    plugins: [react(), tailwindcss(), htmlPlugin(), {
-      name: 'production-guard-obfuscation',
-      apply: 'build',
-      enforce: 'post',
-      async renderChunk(code, chunk) {
-        if (mode !== 'production' || !chunk.moduleIds.some(id => /\/src\/(?:utils\/keyboard|services\/auditLogger)\.ts$/.test(id.replaceAll('\\', '/')))) return null;
-        const { default: obfuscator } = await import('javascript-obfuscator');
-        return {
-          code: obfuscator.obfuscate(code, {
-            target: 'browser-no-eval',
-            compact: true,
-            sourceMap: false,
-            renameGlobals: false,
-            controlFlowFlattening: false,
-            deadCodeInjection: false,
-            debugProtection: false,
-            disableConsoleOutput: false,
-            selfDefending: false,
-            stringArray: true,
-            stringArrayEncoding: [],
-            stringArrayThreshold: 0.75,
-          }).getObfuscatedCode(),
-          map: null,
-        };
-      },
-    }, VitePWA({
-      strategies: 'injectManifest',
-      srcDir: 'src/workers',
-      // Giữ URL đăng ký cũ để các tab đang mở tiếp tục nhận bản cập nhật.
-      filename: 'service-worker.js',
-      integration: {
-        beforeBuildServiceWorker(options) {
-          options.swSrc = path.resolve(import.meta.dirname, 'src/workers/app-update.worker.ts');
-        },
-        configureCustomSWViteBuild(config) {
-          const build = config.build;
-          if (!build) return;
-          // Vite PWA 2 still emits the legacy key; normalize it before Vite builds.
-          const bundlerOptions = build.rolldownOptions ?? build.rollupOptions;
-          if (!bundlerOptions) return;
-          build.rolldownOptions = bundlerOptions;
-          delete build.rollupOptions;
-          const output = bundlerOptions.output;
-          if (output && !Array.isArray(output)) {
-            delete output.inlineDynamicImports;
-            output.codeSplitting = false;
-          }
+    plugins: [
+      react(),
+      tailwindcss(),
+      htmlPlugin(),
+      {
+        name: 'production-guard-obfuscation',
+        apply: 'build',
+        enforce: 'post',
+        async renderChunk(code, chunk) {
+          if (
+            mode !== 'production' ||
+            !chunk.moduleIds.some((id) =>
+              /\/src\/(?:utils\/keyboard|services\/auditLogger)\.ts$/.test(id.replaceAll('\\', '/')),
+            )
+          )
+            return null;
+          const { default: obfuscator } = await import('javascript-obfuscator');
+          return {
+            code: obfuscator
+              .obfuscate(code, {
+                target: 'browser-no-eval',
+                compact: true,
+                sourceMap: false,
+                renameGlobals: false,
+                controlFlowFlattening: false,
+                deadCodeInjection: false,
+                debugProtection: false,
+                disableConsoleOutput: false,
+                selfDefending: false,
+                stringArray: true,
+                stringArrayEncoding: [],
+                stringArrayThreshold: 0.75,
+              })
+              .getObfuscatedCode(),
+            map: null,
+          };
         },
       },
-      injectRegister: null,
-      registerType: 'autoUpdate',
-      manifest: false,
-      // Manifest chỉ nhận diện build thay đổi; service worker không cache/request API hay HTML.
-      injectManifest: { globPatterns: ['index.html', 'assets/**/*.{js,css}'], maximumFileSizeToCacheInBytes: 12 * 1024 * 1024 },
-      devOptions: { enabled: false },
-    })],
+      VitePWA({
+        strategies: 'injectManifest',
+        srcDir: 'src/workers',
+        // Giữ URL đăng ký cũ để các tab đang mở tiếp tục nhận bản cập nhật.
+        filename: 'service-worker.js',
+        integration: {
+          beforeBuildServiceWorker(options) {
+            options.swSrc = path.resolve(import.meta.dirname, 'src/workers/app-update.worker.ts');
+          },
+          configureCustomSWViteBuild(config) {
+            const build = config.build;
+            if (!build) return;
+            // Vite PWA 2 still emits the legacy key; normalize it before Vite builds.
+            const legacyKey = 'rollupOptions';
+            const legacyOptions = Reflect.get(build, legacyKey) as typeof build.rolldownOptions;
+            const bundlerOptions = build.rolldownOptions ?? legacyOptions;
+            if (!bundlerOptions) return;
+            build.rolldownOptions = bundlerOptions;
+            Reflect.deleteProperty(build, legacyKey);
+            const output = bundlerOptions.output;
+            if (output && !Array.isArray(output)) {
+              delete output.inlineDynamicImports;
+              output.codeSplitting = false;
+            }
+          },
+        },
+        injectRegister: null,
+        registerType: 'autoUpdate',
+        manifest: false,
+        // Manifest chỉ nhận diện build thay đổi; service worker không cache/request API hay HTML.
+        injectManifest: {
+          globPatterns: ['index.html', 'assets/**/*.{js,css}'],
+          maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+        },
+        devOptions: { enabled: false },
+      }),
+    ],
     build: {
       outDir: 'public',
       sourcemap: false,
@@ -114,7 +133,11 @@ export default defineConfig(({ mode }) => {
               return 'vendor-antd';
             }
             // Tách React core & Router
-            if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/react-router-dom/')) {
+            if (
+              id.includes('node_modules/react/') ||
+              id.includes('node_modules/react-dom/') ||
+              id.includes('node_modules/react-router-dom/')
+            ) {
               return 'vendor-react';
             }
           },
@@ -153,7 +176,6 @@ export default defineConfig(({ mode }) => {
       ],
     },
     server: {
-      hmr: hmrEnabled,
       ws: hmrEnabled ? undefined : false,
       watch: { ignored: ['**/obj/**', '**/bin/**', '**/.scannerwork/**', '**/.sonarqube/**'] },
     },

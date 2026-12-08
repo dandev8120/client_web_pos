@@ -1,7 +1,7 @@
-import { createClientId } from "@/utils/clientId";
-import { subscribeLocalStorage } from "@/utils/subscribeLocalStorage";
-import { getAxiosErrorMessage, httpClient } from "@/api/httpClient";
-import { STORAGE_KEYS } from "@/constants/storageKeys";
+import { createClientId } from '@/utils/clientId';
+import { subscribeLocalStorage } from '@/utils/subscribeLocalStorage';
+import { getAxiosErrorMessage, httpClient } from '@/api/httpClient';
+import { STORAGE_KEYS } from '@/constants/storageKeys';
 
 // 1 modal chung quản lý nhiều máy in. Khổ giấy khác nhau -> thiết bị khác nhau.
 export type PrinterKind = 'K57' | 'K80' | 'A4';
@@ -87,14 +87,16 @@ export function loadPrinterConfig(): PrinterConfig {
     if (parsed.printerIp || parsed.ip) {
       const paper = parsed.paperWidth === 'k57' ? 'k57' : 'k80';
       return {
-        devices: [{
-          id: 'printer-legacy-1',
-          name: 'Máy 1',
-          kind: paper === 'k57' ? 'K57' : 'K80',
-          paperWidth: paper,
-          ip: String(parsed.printerIp || parsed.ip || '').trim(),
-          port: String(parsed.printerPort || parsed.port || '9100').trim(),
-        }],
+        devices: [
+          {
+            id: 'printer-legacy-1',
+            name: 'Máy 1',
+            kind: paper === 'k57' ? 'K57' : 'K80',
+            paperWidth: paper,
+            ip: String(parsed.printerIp || parsed.ip || '').trim(),
+            port: String(parsed.printerPort || parsed.port || '9100').trim(),
+          },
+        ],
         autoCut: parsed.autoCut !== false,
         copyCount: Number(parsed.copyCount || parsed.copies) || 1,
       };
@@ -106,12 +108,15 @@ export function loadPrinterConfig(): PrinterConfig {
 }
 
 export function savePrinterConfig(config: PrinterConfig, statuses?: Record<string, PrinterStatus>) {
-  localStorage.setItem(CONFIG_KEY, JSON.stringify({
-    devices: config.devices,
-    autoCut: config.autoCut,
-    copyCount: config.copyCount,
-    ...(statuses ? { statuses } : {}),
-  }));
+  localStorage.setItem(
+    CONFIG_KEY,
+    JSON.stringify({
+      devices: config.devices,
+      autoCut: config.autoCut,
+      copyCount: config.copyCount,
+      ...(statuses ? { statuses } : {}),
+    }),
+  );
   window.dispatchEvent(new Event(PRINTER_CONFIG_UPDATED_EVENT));
 }
 
@@ -226,15 +231,15 @@ export function resolvePrintCandidates(
   side: PrintSide,
   statusOf: (id: string) => PrinterStatus = () => 'unknown',
 ): PrinterDevice[] {
-  const usable = devices.filter(d => d.ip.trim() && statusOf(d.id) !== 'offline');
+  const usable = devices.filter((d) => d.ip.trim() && statusOf(d.id) !== 'offline');
   const rank = (d: PrinterDevice) => (statusOf(d.id) === 'online' ? 0 : 1);
-  const same = usable.filter(d => sideOf(d.kind) === side).sort((a, b) => rank(a) - rank(b));
-  const other = usable.filter(d => sideOf(d.kind) !== side).sort((a, b) => rank(a) - rank(b));
+  const same = usable.filter((d) => sideOf(d.kind) === side).sort((a, b) => rank(a) - rank(b));
+  const other = usable.filter((d) => sideOf(d.kind) !== side).sort((a, b) => rank(a) - rank(b));
   return [...same, ...other];
 }
 
 export function sameSideCandidates(devices: PrinterDevice[], side: PrintSide): PrinterDevice[] {
-  return devices.filter(d => d.ip.trim() && sideOf(d.kind) === side);
+  return devices.filter((d) => d.ip.trim() && sideOf(d.kind) === side);
 }
 
 // Nhóm thiết bị trùng nhau theo IP:Port (thêm rồi không được thêm nữa).
@@ -248,5 +253,5 @@ export function findDuplicateDevices(devices: PrinterDevice[]): PrinterDevice[][
     group.push(device);
     groups.set(key, group);
   }
-  return [...groups.values()].filter(group => group.length > 1);
+  return [...groups.values()].filter((group) => group.length > 1);
 }

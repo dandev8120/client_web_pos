@@ -2,7 +2,7 @@
  * Data Transfer Objects (DTO) and Mapper for Order Domain
  */
 
-import { cleanPayload } from "@/utils/cleanPayload";
+import { cleanPayload } from '@/utils/cleanPayload';
 
 export interface OrderSearchPayloadDto {
   pageIndex?: number;
@@ -144,11 +144,13 @@ export class OrderMapper {
     const invoiceNo = raw.invoiceNumber || raw.invoiceNo || 'Chưa xuất';
 
     const customerObj = raw.customer || {};
-    const customerName = typeof customerObj === 'string' ? customerObj : (customerObj.customerName || raw.customerName || 'Khách vãng lai');
-    const customerPhone = typeof customerObj === 'object' ? (customerObj.phoneNumber || raw.customerPhone || '') : '';
+    const customerName =
+      typeof customerObj === 'string' ? customerObj : customerObj.customerName || raw.customerName || 'Khách vãng lai';
+    const customerPhone = typeof customerObj === 'object' ? customerObj.phoneNumber || raw.customerPhone || '' : '';
 
     const employeeObj = raw.employee || {};
-    const employeeName = typeof employeeObj === 'object' ? (employeeObj.employeeName || 'Nguyễn Thị Bích Thoa') : String(employeeObj);
+    const employeeName =
+      typeof employeeObj === 'object' ? employeeObj.employeeName || 'Nguyễn Thị Bích Thoa' : String(employeeObj);
 
     const pm = raw.payment?.paymentMethod || raw.payments?.[0]?.paymentMethodName || raw.paymentMethod || 'CASH';
 
@@ -168,7 +170,7 @@ export class OrderMapper {
       status: raw.status || 'COMPLETED',
       lineItems: Array.isArray(raw.lineItems) ? raw.lineItems : [],
       payments: Array.isArray(raw.payments) ? raw.payments : [],
-      rawBackendJson: raw
+      rawBackendJson: raw,
     };
   }
 
@@ -176,14 +178,14 @@ export class OrderMapper {
     const receiptNo = dto.receiptNumber || `0008K7PX${Math.floor(1000000 + Math.random() * 9000000)}`;
     const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
 
-    const lineItems: OrderLineItemDto[] = dto.items.map(item => ({
+    const lineItems: OrderLineItemDto[] = dto.items.map((item) => ({
       productCode: item.productCode,
       barcode: `893456${Math.floor(100000000000 + Math.random() * 900000000000)}`,
       productName: item.productName,
       unit: 'Đôi',
       quantity: item.quantity,
       unitPrice: item.unitPrice,
-      totalAmount: item.quantity * item.unitPrice
+      totalAmount: item.quantity * item.unitPrice,
     }));
 
     return {
@@ -206,9 +208,9 @@ export class OrderMapper {
           paymentMethodCode: dto.paymentMethod,
           paymentMethodName: dto.paymentMethod,
           amount: dto.totalAmount,
-          status: 'SUCCESS'
-        }
-      ]
+          status: 'SUCCESS',
+        },
+      ],
     };
   }
 }

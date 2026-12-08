@@ -1,24 +1,24 @@
-import { trimTrailingSlashes } from "./text";
+import { trimTrailingSlashes } from './text';
 import type { AuthProviderProps } from 'react-oidc-context';
 import { WebStorageStateStore, type User } from 'oidc-client-ts';
 
 const configuredAuthority = import.meta.env.VITE_OIDC_AUTHORITY?.trim();
 export const oidcAuthority = configuredAuthority && trimTrailingSlashes(configuredAuthority);
 if (!oidcAuthority) throw new Error('VITE_OIDC_AUTHORITY must be configured.');
-const clientId = import.meta.env.VITE_OIDC_CLIENT_ID || "sso_portal_v2_web_client_client_id_prod";
+const clientId = import.meta.env.VITE_OIDC_CLIENT_ID || 'sso_portal_v2_web_client_client_id_prod';
 // Refresh-token flow: xin offline_access để IdP cấp refresh_token.
 // oidc-client-ts tự dùng refresh_token qua XHR (token_endpoint qua
 // /oidc-proxy) thay vì iframe prompt=none -> không phụ thuộc cookie
 // third-party, IdP hết session vẫn renew được tới khi refresh hết hạn.
 // Yêu cầu: client bật offline_access trên IdP, nếu không authorize sẽ lỗi.
-const baseScope = import.meta.env.VITE_OIDC_SCOPE || "openid email profile roles";
+const baseScope = import.meta.env.VITE_OIDC_SCOPE || 'openid email profile roles';
 const scope = baseScope.split(/\s+/).filter(Boolean).includes('offline_access')
   ? baseScope
   : `${baseScope} offline_access`;
 const responseType = import.meta.env.VITE_OIDC_RESPONSE_TYPE;
 const callbackPath = import.meta.env.VITE_OIDC_CALLBACK_PATH;
 const signoutCallbackPath = import.meta.env.VITE_OIDC_SIGNOUT_CALLBACK_PATH;
-const silentCallbackPath = "/signin-silent-oidc";
+const silentCallbackPath = '/signin-silent-oidc';
 
 // Dynamic origin calculation for smooth execution in both localhost:44374 and Cloud environment
 const getOrigin = () => {
@@ -81,7 +81,7 @@ export const oidcConfig: AuthProviderProps = {
     end_session_endpoint: `${oidcAuthority}/connect/endsession`,
     jwks_uri: `${getOrigin()}/oidc-proxy/.well-known/openid-configuration/jwks`,
     revocation_endpoint: `${getOrigin()}/oidc-proxy/connect/revocation`,
-  }
+  },
 };
 
 export function extractOidcUser(oidcUser: User | null | undefined) {
@@ -93,8 +93,8 @@ export function extractOidcUser(oidcUser: User | null | undefined) {
 
   const name = String(profile[nameClaim] || profile.preferred_username || profile.nickname || profile.email);
   const email = String(profile.email);
-  
-  let roles: string[] = [];
+
+  let roles: string[];
   const rawRole = profile[roleClaim] || profile.roles;
   if (Array.isArray(rawRole)) {
     roles = rawRole.map(String);
@@ -111,6 +111,6 @@ export function extractOidcUser(oidcUser: User | null | undefined) {
     role: roles[0] || 'USER',
     roles,
     token: oidcUser.access_token,
-    isExpired: oidcUser.expired
+    isExpired: oidcUser.expired,
   };
 }

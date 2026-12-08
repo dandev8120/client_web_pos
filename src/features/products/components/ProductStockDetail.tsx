@@ -3,10 +3,10 @@ import { Avatar, Tag, theme } from 'antd';
 import { BoxPlotOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
-import type { StockItemDto } from "@/types/productContracts";
+import type { StockItemDto } from '@/types/productContracts';
 import { ProductImageGallery } from './ProductImageGallery';
 import './ProductStockDetail.css';
-import { useStockImages } from "../hooks/useStockImages";
+import { useStockImages } from '../hooks/useStockImages';
 
 interface ProductStockDetailProps {
   stock: StockItemDto;
@@ -21,26 +21,35 @@ export const ProductStockDetail: React.FC<ProductStockDetailProps> = ({ stock: d
   const promo = Boolean(d.chietKhauHangCham?.trim());
   const quantity = `${formatQuantity(d.luongSap ?? 0)} ${d.tenDVT}`;
   const row = (label: string, value: React.ReactNode, className = '') => (
-    <div className="product-stock-detail__row" key={label}><dt>{t(label)}</dt><dd className={className}>{value || '—'}</dd></div>
+    <div className="product-stock-detail__row" key={label}>
+      <dt>{t(label)}</dt>
+      <dd className={className}>{value || '—'}</dd>
+    </div>
   );
 
   return (
-    <article className="product-stock-detail" style={{
-      '--stock-text': token.colorText,
-      '--stock-muted': token.colorTextSecondary,
-      '--stock-border': token.colorBorderSecondary,
-      '--stock-surface': token.colorBgContainer,
-      '--stock-fill': token.colorFillAlter,
-      '--stock-primary': token.colorPrimary,
-      '--stock-success': token.colorSuccessText,
-      '--stock-sap': token.colorInfoText,
-    } as React.CSSProperties}>
+    <article
+      className="product-stock-detail"
+      style={
+        {
+          '--stock-text': token.colorText,
+          '--stock-muted': token.colorTextSecondary,
+          '--stock-border': token.colorBorderSecondary,
+          '--stock-surface': token.colorBgContainer,
+          '--stock-fill': token.colorFillAlter,
+          '--stock-primary': token.colorPrimary,
+          '--stock-success': token.colorSuccessText,
+          '--stock-sap': token.colorInfoText,
+        } as React.CSSProperties
+      }
+    >
       <header className="product-stock-detail__header">
         <Avatar shape="square" size={56} src={gallery.images[0]} icon={<BoxPlotOutlined />} />
         <div className="product-stock-detail__intro">
           <h2>{d.tenHH || '—'}</h2>
           <div className="product-stock-detail__tags">
-            <Tag color="blue">{d.maBC || '—'}</Tag><Tag>{d.maHH || '—'}</Tag>
+            <Tag color="blue">{d.maBC || '—'}</Tag>
+            <Tag>{d.maHH || '—'}</Tag>
             {promo && <Tag color="magenta">{t('sp_promo_tag')}</Tag>}
           </div>
         </div>

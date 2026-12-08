@@ -24,7 +24,7 @@ const commit = readGitValue('git rev-parse --short HEAD', 'local');
 const buildNumber = readGitValue('git rev-list --count HEAD', generatedAt.replace(/[-:TZ.]/g, '').slice(0, 14));
 const version = packageJson.version || '0.0.0';
 const buildDate = new Date();
-const pad = value => String(value).padStart(2, '0');
+const pad = (value) => String(value).padStart(2, '0');
 const buildStamp = `${buildDate.getUTCFullYear()}${pad(buildDate.getUTCMonth() + 1)}${pad(buildDate.getUTCDate())}.${pad(buildDate.getUTCHours())}${pad(buildDate.getUTCMinutes())}`;
 const display = `v${version}.${buildNumber}`;
 
@@ -43,9 +43,9 @@ writeFileSync(
       fullDisplay: `${display} (build ${buildStamp})`,
     },
     null,
-    2
+    2,
   )} as const;\n`,
-  'utf8'
+  'utf8',
 );
 
 console.log(`Generated app version ${version}.${buildNumber} (${commit})`);

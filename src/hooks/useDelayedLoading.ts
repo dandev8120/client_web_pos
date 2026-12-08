@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-export function useDelayedLoading(
-  isLoading: boolean,
-  delayMs = 400,
-  minVisibleMs = 300
-) {
+export function useDelayedLoading(isLoading: boolean, delayMs = 400, minVisibleMs = 300) {
   const [visible, setVisible] = useState(false);
   const shownAtRef = useRef<number | null>(null);
   const showTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

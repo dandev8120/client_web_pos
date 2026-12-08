@@ -1,6 +1,6 @@
-import type { FunctionNodeDto } from "@/types/accessControlContracts";
-import { FUNCTION_STATUS, WILDCARD_GRANT } from "@/constants/functionCodes";
-import { urlMatchScore } from "./aclTreeUtils";
+import type { FunctionNodeDto } from '@/types/accessControlContracts';
+import { FUNCTION_STATUS, WILDCARD_GRANT } from '@/constants/functionCodes';
+import { urlMatchScore } from './aclTreeUtils';
 
 /**
  * Tính grants hiệu lực của user = UNION(quyền theo vai trò, quyền riêng theo user).
@@ -9,17 +9,15 @@ import { urlMatchScore } from "./aclTreeUtils";
  */
 export function unionCodes(...sets: (string[] | undefined)[]): string[] {
   const out = new Set<string>();
-  for (const s of sets) for (const c of s || []) {
-    const code = String(c || '').trim();
-    if (code) out.add(code);
-  }
+  for (const s of sets)
+    for (const c of s || []) {
+      const code = String(c || '').trim();
+      if (code) out.add(code);
+    }
   return Array.from(out);
 }
 
-export function deriveCodesFromRoles(
-  roleMap: Record<string, string[]>,
-  userRoles?: string[] | string
-): string[] {
+export function deriveCodesFromRoles(roleMap: Record<string, string[]>, userRoles?: string[] | string): string[] {
   let roleCodes: string[];
   if (Array.isArray(userRoles)) {
     roleCodes = userRoles;
@@ -29,18 +27,14 @@ export function deriveCodesFromRoles(
     roleCodes = [];
   }
   const functionCodes = new Set<string>();
-  roleCodes.forEach(roleCode => {
+  roleCodes.forEach((roleCode) => {
     const grants = roleMap[roleCode] || roleMap[String(roleCode).trim()];
-    if (Array.isArray(grants)) grants.forEach(code => functionCodes.add(code));
+    if (Array.isArray(grants)) grants.forEach((code) => functionCodes.add(code));
   });
   return Array.from(functionCodes);
 }
 
-export function hasGrantedCode(
-  grantedCodes: string[],
-  code: string,
-  nodeActive: boolean
-): boolean {
+export function hasGrantedCode(grantedCodes: string[], code: string, nodeActive: boolean): boolean {
   const c = String(code || '').trim();
   if (!c) return false;
   if (!nodeActive) return false;
@@ -59,9 +53,12 @@ export type RouteAccess = 'allowed' | 'forbidden' | 'notFound';
 export function resolveRouteAccess(
   tree: FunctionNodeDto[],
   targetPath: string,
-  isGranted: (functionCode: string) => boolean
+  isGranted: (functionCode: string) => boolean,
 ): RouteAccess {
-  const cleanPath = String(targetPath || '').split('?')[0].split('#')[0] || '/';
+  const cleanPath =
+    String(targetPath || '')
+      .split('?')[0]
+      .split('#')[0] || '/';
 
   const holder: { best: { node: FunctionNodeDto; ancestorDisabled: boolean } | null } = { best: null };
   let bestScore = -1;

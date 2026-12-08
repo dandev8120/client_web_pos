@@ -6,11 +6,9 @@ export async function runBatchOperations<T, R>(
   concurrency = 1,
 ): Promise<BatchResult<T, R>> {
   const outcomes: ({ item: T; value: R } | { item: T; error: unknown })[] = new Array(items.length);
-  let nextIndex = 0;
+  const entries = items.entries();
   const worker = async () => {
-    while (nextIndex < items.length) {
-      const index = nextIndex++;
-      const item = items[index];
+    for (const [index, item] of entries) {
       try {
         outcomes[index] = { item, value: await operation(item) };
       } catch (error) {

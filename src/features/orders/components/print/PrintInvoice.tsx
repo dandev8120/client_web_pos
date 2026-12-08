@@ -1,13 +1,13 @@
-import { downloadBlob, DOWNLOAD_REVOKE_DELAY_MS } from "@/utils/fileDownload";
-import { PrintDocumentPreview } from "@/components/common/PrintDocumentPreview";
-import { trimEdgeCharacter } from "@/utils/text";
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { downloadBlob, DOWNLOAD_REVOKE_DELAY_MS } from '@/utils/fileDownload';
+import { PrintDocumentPreview } from '@/components/common/PrintDocumentPreview';
+import { trimEdgeCharacter } from '@/utils/text';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { pdf } from '@react-pdf/renderer';
 import { Button, Modal, Space, Tabs, Tooltip } from 'antd';
 import { InvoicePdfDocument, type InvoicePdfData } from './InvoicePdfDocument';
-import { PdfPreviewModal } from "@/components/dialogs/PdfPreviewModal";
-import { PrinterConfigModal } from "@/features/printing/components/PrinterConfigModal";
+import { PdfPreviewModal } from '@/components/dialogs/PdfPreviewModal';
+import { PrinterConfigModal } from '@/features/printing/components/PrinterConfigModal';
 import metadata from '../../../../../metadata.json';
 import {
   DownloadOutlined,
@@ -17,7 +17,7 @@ import {
   SettingOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
-import { orderService } from "@/services/orderService";
+import { orderService } from '@/services/orderService';
 import {
   loadPrinterConfig,
   subscribePrinterConfig,
@@ -29,12 +29,12 @@ import {
   type PrinterDevice,
   type PrinterStatus,
   type PrintSide,
-} from "@/services/printerService";
-import { getOrderDetailFull } from "@/utils/orderMapping";
-import { message } from "@/components/feedback/toastMessage";
+} from '@/services/printerService';
+import { getOrderDetailFull } from '@/utils/orderMapping';
+import { message } from '@/components/feedback/toastMessage';
 import { useTranslation } from 'react-i18next';
-import { DataSectionSkeleton } from "@/components/feedback/DataSectionSkeleton";
-import { useDelayedLoading } from "@/hooks/useDelayedLoading";
+import { DataSectionSkeleton } from '@/components/feedback/DataSectionSkeleton';
+import { useDelayedLoading } from '@/hooks/useDelayedLoading';
 
 export interface PrintInvoiceProps {
   siteCode?: string;
@@ -63,7 +63,7 @@ const PAPER_MM: Record<PaperWidth, number> = { k80: 80, k57: 58 };
 const PRINT_MM: Record<PaperWidth, number> = { k80: 72, k57: 48 };
 
 function nextRenderFrame(): Promise<void> {
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
   });
 }
@@ -96,7 +96,10 @@ function formatDateTime(value: any) {
   return date.toLocaleString('vi-VN', { hour12: false });
 }
 
-const VIETNAMESE_TENS_UNITS = new Map([[1, 'mốt'], [5, 'lăm']]);
+const VIETNAMESE_TENS_UNITS = new Map([
+  [1, 'mốt'],
+  [5, 'lăm'],
+]);
 
 function numberToVietnameseWords(num: number): string {
   if (!num || Number.isNaN(num)) return 'Không đồng.';
@@ -122,7 +125,7 @@ function numberToVietnameseWords(num: number): string {
       else if (unit > 0) result += `${units[unit]} `;
     } else if (unit > 0) {
       if (readHundred) result += 'lẻ ';
-      result += `${unit === 5 && (readHundred) ? 'lăm' : units[unit]} `;
+      result += `${unit === 5 && readHundred ? 'lăm' : units[unit]} `;
     }
 
     return result.trim();
@@ -154,12 +157,12 @@ function readPrintDateParts(value: unknown) {
     return {
       printDay: '...',
       printMonth: '...',
-      printYear: '...'
+      printYear: '...',
     };
   return {
     printDay: String(date.getDate()).padStart(2, '0'),
     printMonth: String(date.getMonth() + 1).padStart(2, '0'),
-    printYear: String(date.getFullYear())
+    printYear: String(date.getFullYear()),
   };
 }
 
@@ -191,10 +194,14 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
   // Danh sách máy in dùng chung (service quản lý lưu trữ).
   const [printerConfig, setPrinterConfig] = useState<PrinterConfig>(() => loadPrinterConfig());
   const [printerStatuses, setPrinterStatuses] = useState<Record<string, PrinterStatus>>(() => loadPrinterStatuses());
-  useEffect(() => subscribePrinterConfig(() => {
-    setPrinterConfig(loadPrinterConfig());
-    setPrinterStatuses(loadPrinterStatuses());
-  }), []);
+  useEffect(
+    () =>
+      subscribePrinterConfig(() => {
+        setPrinterConfig(loadPrinterConfig());
+        setPrinterStatuses(loadPrinterStatuses());
+      }),
+    [],
+  );
 
   const [chooserOpen, setChooserOpen] = useState(false);
   const [chooserDevices, setChooserDevices] = useState<PrinterDevice[]>([]);
@@ -208,33 +215,43 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
   const autoPrintRef = useRef(autoPrint);
   const printTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const effectiveSite = textValue(siteCode || order?.storeId || order?.siteCode || order?.rawJsonb?.receiptInfo?.salesChannel, '1134').replace(/^POS\s+/i, '');
-  const effectiveReceipt = textValue(receiptNumber || order?.id || order?.receiptNumber || order?.rawJsonb?.receiptInfo?.receiptNumber, '');
+  const effectiveSite = textValue(
+    siteCode || order?.storeId || order?.siteCode || order?.rawJsonb?.receiptInfo?.salesChannel,
+    '1134',
+  ).replace(/^POS\s+/i, '');
+  const effectiveReceipt = textValue(
+    receiptNumber || order?.id || order?.receiptNumber || order?.rawJsonb?.receiptInfo?.receiptNumber,
+    '',
+  );
 
   const statusOf = (id: string): PrinterStatus => printerStatuses[id] || 'unknown';
 
-  const fetchData = (forceRefresh = false) => {
-    if (!effectiveReceipt || !effectiveSite) return;
+  const fetchData = useCallback(
+    (forceRefresh = false) => {
+      if (!effectiveReceipt || !effectiveSite) return;
 
-    setIsLoading(true);
-    setError(null);
+      setIsLoading(true);
+      setError(null);
 
-    orderService.getReceiptDetail(effectiveSite, effectiveReceipt, forceRefresh)
-      .then(result => {
-        setLoadedOrder(result);
-        setLastRefreshAt(new Date().toLocaleTimeString('vi-VN'));
-        if (autoPrint && !forceRefresh) {
-          autoPrintPendingRef.current = true;
-          setAutoPrintRequest(value => value + 1);
-        }
-      })
-      .catch(err => {
-        setError(err?.message || t('pi_load_fail'));
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  };
+      orderService
+        .getReceiptDetail(effectiveSite, effectiveReceipt, forceRefresh)
+        .then((result) => {
+          setLoadedOrder(result);
+          setLastRefreshAt(new Date().toLocaleTimeString('vi-VN'));
+          if (autoPrint && !forceRefresh) {
+            autoPrintPendingRef.current = true;
+            setAutoPrintRequest((value) => value + 1);
+          }
+        })
+        .catch((err) => {
+          setError(err?.message || t('pi_load_fail'));
+        })
+        .finally(() => {
+          setIsLoading(false);
+        });
+    },
+    [autoPrint, effectiveReceipt, effectiveSite, t],
+  );
 
   useEffect(() => {
     autoPrintRef.current = autoPrint;
@@ -251,7 +268,7 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     }
 
     fetchData(false);
-  }, [open, effectiveSite, effectiveReceipt]);
+  }, [open, effectiveSite, effectiveReceipt, order, initialDetail, fetchData]);
 
   useEffect(() => {
     autoPrintPendingRef.current = false;
@@ -284,11 +301,14 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     };
   }, [autoPrintRequest]);
 
-  useEffect(() => () => {
-    if (printTimerRef.current) clearTimeout(printTimerRef.current);
-    printTimerRef.current = null;
-    autoPrintPendingRef.current = false;
-  }, []);
+  useEffect(
+    () => () => {
+      if (printTimerRef.current) clearTimeout(printTimerRef.current);
+      printTimerRef.current = null;
+      autoPrintPendingRef.current = false;
+    },
+    [],
+  );
 
   const detail = useMemo(() => {
     if (isFullDetail(loadedOrder)) return loadedOrder;
@@ -301,11 +321,34 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
   const items = Array.isArray(detail.items) ? detail.items : [];
   const itemQuantityTotal = items.reduce((sum: number, item: any) => sum + numberValue(item.quantity), 0);
   const totalQuantity = numberValue(rawTotals.totalQuantity, numberValue(detail.order?.quantity, itemQuantityTotal));
-  const subtotal = numberValue(rawTotals.totalItemAmount || rawTotals.TotalItemAmount || rawTotals.subTotal || rawTotals.subtotal || rawTotals.totalAmount || detail.totals?.subtotal);
-  const discountTotal = numberValue(rawTotals.totalDiscountAmount || rawTotals.TotalDiscountAmount || rawTotals.totalDiscount || rawTotals.discountTotal || rawTotals.discountAmount || detail.totals?.discountTotal);
-  const vatTotal = numberValue(rawTotals.totalVatAmount || rawTotals.TotalVatAmount || rawTotals.vatAmount || rawTotals.vatTotal || detail.totals?.vatTotal);
+  const subtotal = numberValue(
+    rawTotals.totalItemAmount ||
+      rawTotals.TotalItemAmount ||
+      rawTotals.subTotal ||
+      rawTotals.subtotal ||
+      rawTotals.totalAmount ||
+      detail.totals?.subtotal,
+  );
+  const discountTotal = numberValue(
+    rawTotals.totalDiscountAmount ||
+      rawTotals.TotalDiscountAmount ||
+      rawTotals.totalDiscount ||
+      rawTotals.discountTotal ||
+      rawTotals.discountAmount ||
+      detail.totals?.discountTotal,
+  );
+  const vatTotal = numberValue(
+    rawTotals.totalVatAmount ||
+      rawTotals.TotalVatAmount ||
+      rawTotals.vatAmount ||
+      rawTotals.vatTotal ||
+      detail.totals?.vatTotal,
+  );
   const vatPercentage = raw.sellerInfo?.vatPercentage;
-  const totalAmount = numberValue(rawTotals.totalAmount ?? detail.totals?.totalAmount, subtotal - discountTotal + vatTotal);
+  const totalAmount = numberValue(
+    rawTotals.totalAmount ?? detail.totals?.totalAmount,
+    subtotal - discountTotal + vatTotal,
+  );
   const paidAmount = numberValue(rawTotals.customerPaidAmount ?? detail.payment?.amountPaid, totalAmount);
   const voucherAmount = numberValue(rawTotals.voucherAmount);
   const changeAmount = numberValue(rawTotals.changeAmount ?? detail.payment?.changeAmount);
@@ -354,7 +397,9 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
   };
 
   const payments = resolvePrintPayments(raw.payments, detail.payment?.splits);
-  const paymentName = textValue(payments[0]?.paymentMethodName || payments[0]?.paymentMethodCode || payments[0]?.method || detail.payment?.method);
+  const paymentName = textValue(
+    payments[0]?.paymentMethodName || payments[0]?.paymentMethodCode || payments[0]?.method || detail.payment?.method,
+  );
 
   // In nhanh TEXT: canh cột theo khổ giấy thật (K80=48, K57=32), nội dung mirror đúng
   // bản preview (header, chứng từ, từng món + SKU, tổng, UUID, ghi chú). ASCII không dấu
@@ -383,60 +428,53 @@ export const PrintInvoice: React.FC<PrintInvoiceProps> = ({
     };
 
     const lines: string[] = [];
-    lines.push(
-center('Cong Ty TNHH SX HTD Binh Tien'),
-center('BITIS')
-);
+    lines.push(center('Cong Ty TNHH SX HTD Binh Tien'), center('BITIS'));
     if (clean(seller.storeName)) lines.push(center(clean(seller.storeName).toUpperCase()));
     if (clean(seller.address)) lines.push(center(clean(seller.address)));
     if (clean(seller.taxCode)) lines.push(center(`MST: ${clean(seller.taxCode)}`));
     lines.push(
-sep,
-center(activeTab === 'vat' ? 'HOA DON VAT (BAN THE HIEN)' : 'PHIEU THANH TOAN'),
-sep,
-row('So CT:', clean(receipt.number))
-);
+      sep,
+      center(activeTab === 'vat' ? 'HOA DON VAT (BAN THE HIEN)' : 'PHIEU THANH TOAN'),
+      sep,
+      row('So CT:', clean(receipt.number)),
+    );
     if (clean(customer.name)) lines.push(row('Khach hang:', clean(customer.name)));
     if (clean(customer.phone)) lines.push(row('Dien thoai:', clean(customer.phone)));
     if (clean(customer.tier)) lines.push(row('Hang the:', clean(customer.tier)));
     if (clean(employee.name)) lines.push(row('Thu ngan:', clean(employee.name)));
     if (clean(employee.shift)) lines.push(row('Ca:', clean(employee.shift)));
-    lines.push(
-row('Ngay in:', clean(receipt.time)),
-sep,
-row('HANG HOA', 'TIEN')
-);
+    lines.push(row('Ngay in:', clean(receipt.time)), sep, row('HANG HOA', 'TIEN'));
     items.forEach((item: any, index: number) => {
       lines.push(`${index + 1}. ${clean(item.productName, 'San pham')}`.slice(0, W));
       const sku = clean(item.sku);
       const barcode = clean(item.barcode);
-      if (sku || barcode) lines.push(`SKU: ${sku}${barcode ? " - ".concat(barcode, "") : ''}`.slice(0, W));
+      if (sku || barcode) lines.push(`SKU: ${sku}${barcode ? ' - '.concat(barcode, '') : ''}`.slice(0, W));
       lines.push(row(`${fmt(item.price)} x ${numberValue(item.quantity)}`, `${fmt(item.total)} d`));
     });
     lines.push(
-sep,
-row('Tong luong hang', "".concat(String(numberValue(totalQuantity)), "")),
-row('Cong tien hang', "".concat(fmt(subtotal), " d"))
-);
+      sep,
+      row('Tong luong hang', ''.concat(String(numberValue(totalQuantity)), '')),
+      row('Cong tien hang', ''.concat(fmt(subtotal), ' d')),
+    );
     if (discountTotal > 0) lines.push(row('Chiet khau', `${fmt(discountTotal)} d`));
     lines.push(
-row('Thue GTGT (VAT)', "".concat(fmt(vatTotal), " d")),
-row('TONG CONG', "".concat(fmt(totalAmount), " d"))
-);
+      row('Thue GTGT (VAT)', ''.concat(fmt(vatTotal), ' d')),
+      row('TONG CONG', ''.concat(fmt(totalAmount), ' d')),
+    );
     if (clean(paymentName)) lines.push(row('Thanh toan', clean(paymentName)));
     lines.push(
-row('Khach dua', "".concat(fmt(paidAmount), " d")),
-row('Phieu qua tang', "".concat(fmt(voucherAmount), " d")),
-row('Tra lai', "".concat(fmt(changeAmount), " d")),
-sep
-);
+      row('Khach dua', ''.concat(fmt(paidAmount), ' d')),
+      row('Phieu qua tang', ''.concat(fmt(voucherAmount), ' d')),
+      row('Tra lai', ''.concat(fmt(changeAmount), ' d')),
+      sep,
+    );
     if (clean(receipt.uuid)) lines.push(center(`UUID: ${clean(receipt.uuid)}`));
     lines.push(
-center('Khach hang vui long giu hoa don'),
-center('doi trong 7 ngay, con tem nhan'),
-center('HANG GIAM GIA KHONG DOI TRA'),
-center('Cam on Quy khach!')
-);
+      center('Khach hang vui long giu hoa don'),
+      center('doi trong 7 ngay, con tem nhan'),
+      center('HANG GIAM GIA KHONG DOI TRA'),
+      center('Cam on Quy khach!'),
+    );
     return lines.join('\n');
   };
 
@@ -460,8 +498,21 @@ center('Cam on Quy khach!')
       time: receipt.time,
       timeRaw: textValue(raw.receiptInfo?.receiptTime || detail.order?.createdAt, ''),
     },
-    customer: { code: customer.code, name: customer.name, phone: customer.phone, email: customer.email, tier: customer.tier },
-    buyer: { name: buyer.name, legalName: buyer.legalName, taxCode: buyer.taxCode, address: buyer.address, email: buyer.email, phone: buyer.phone },
+    customer: {
+      code: customer.code,
+      name: customer.name,
+      phone: customer.phone,
+      email: customer.email,
+      tier: customer.tier,
+    },
+    buyer: {
+      name: buyer.name,
+      legalName: buyer.legalName,
+      taxCode: buyer.taxCode,
+      address: buyer.address,
+      email: buyer.email,
+      phone: buyer.phone,
+    },
     employee: { name: employee.name, shift: employee.shift },
     items: items.map((item: any) => ({
       sku: textValue(item.sku, ''),
@@ -515,11 +566,11 @@ center('Cam on Quy khach!')
     for (const device of ordered) {
       try {
         await sendPrintJob(device, content, receipt.number, printerConfig.autoCut, printerConfig.copyCount);
-        setPrinterStatuses(prev => ({ ...prev, [device.id]: 'online' }));
+        setPrinterStatuses((prev) => ({ ...prev, [device.id]: 'online' }));
         message.success(t('pi_printed'));
         return true;
       } catch {
-        setPrinterStatuses(prev => ({ ...prev, [device.id]: 'offline' }));
+        setPrinterStatuses((prev) => ({ ...prev, [device.id]: 'offline' }));
       }
     }
     return false;
@@ -532,7 +583,7 @@ center('Cam on Quy khach!')
   const handleDirectPrint = async () => {
     const side = currentSide();
     const content = buildPrinterText();
-    const same = sameSideCandidates(printerConfig.devices, side).filter(d => statusOf(d.id) !== 'offline');
+    const same = sameSideCandidates(printerConfig.devices, side).filter((d) => statusOf(d.id) !== 'offline');
     if (same.length > 1) {
       setChooserDevices(same);
       setChooserOpen(true);
@@ -554,8 +605,9 @@ center('Cam on Quy khach!')
 
   const handleChoosePrinter = async (device: PrinterDevice) => {
     setChooserOpen(false);
-    const others = resolvePrintCandidates(printerConfig.devices, currentSide(), statusOf)
-      .filter(d => d.id !== device.id);
+    const others = resolvePrintCandidates(printerConfig.devices, currentSide(), statusOf).filter(
+      (d) => d.id !== device.id,
+    );
     setIsPrinting(true);
     try {
       const ok = await attemptPrint([device, ...others], buildPrinterText());
@@ -579,7 +631,8 @@ center('Cam on Quy khach!')
     }
   };
 
-  const sanitizeFilePart = (value: string) => trimEdgeCharacter((value || '').replace(/[^\w-]+/g, '_'), '_').slice(0, 50) || 'bill';
+  const sanitizeFilePart = (value: string) =>
+    trimEdgeCharacter((value || '').replace(/[^\w-]+/g, '_'), '_').slice(0, 50) || 'bill';
 
   const buildPdfFileName = () => {
     const d = new Date();
@@ -631,7 +684,7 @@ center('Cam on Quy khach!')
           padding: 0 !important;
           background: #fff !important;
         }
-        @page { size: ${isVatPrint ? "A4" : `${paperMm}mm auto`}; margin: 0; }
+        @page { size: ${isVatPrint ? 'A4' : `${paperMm}mm auto`}; margin: 0; }
         .print-root { display: block; margin: 0; padding: 0; background: #fff; }
         .print-root .print-content.bg-white { display: block; position: static; margin: 0; padding: 0; background: #fff; }
         .print-root .print-a4, .print-root .print-receipt { margin: 0 auto; box-shadow: none; border: 0; }
@@ -649,16 +702,24 @@ center('Cam on Quy khach!')
   );
   const printStyles = renderPrintStyles();
 
-  const { printDay, printMonth, printYear } = readPrintDateParts(raw.receiptInfo?.receiptTime || detail.order?.createdAt);
+  const { printDay, printMonth, printYear } = readPrintDateParts(
+    raw.receiptInfo?.receiptTime || detail.order?.createdAt,
+  );
 
   const a4Invoice = (
     <section className="print-a4 mx-auto max-w-[794px] bg-white text-black shadow-sm border border-black rounded-sm p-4 text-[12px] leading-relaxed relative">
-
       {/* Header */}
       <div className="relative pb-2 flex justify-between items-start">
         {/* Logo Left */}
         <div className="w-1/4 text-left">
-           {metadata?.logoUrlVAT && <img src={metadata.logoUrlVAT} alt="Logo" crossOrigin="anonymous" className="max-w-[120px] max-h-[80px] object-contain" />}
+          {metadata?.logoUrlVAT && (
+            <img
+              src={metadata.logoUrlVAT}
+              alt="Logo"
+              crossOrigin="anonymous"
+              className="max-w-[120px] max-h-[80px] object-contain"
+            />
+          )}
         </div>
 
         {/* Center Title */}
@@ -668,18 +729,23 @@ center('Cam on Quy khach!')
           <div className="mt-1 font-bold">Bản thể hiện của hóa đơn điện tử</div>
           <div className="italic">(Electronic invoice display)</div>
           <div className="mt-2">
-            Ngày <span className="italic">(date)</span> {printDay} tháng <span className="italic">(month)</span> {printMonth} năm <span className="italic">(year)</span> {printYear}
+            Ngày <span className="italic">(date)</span> {printDay} tháng <span className="italic">(month)</span>{' '}
+            {printMonth} năm <span className="italic">(year)</span> {printYear}
           </div>
         </div>
 
         {/* Right Info */}
         <div className="w-1/4 text-right">
           <div className="flex justify-end gap-2">
-            <span>Ký hiệu <span className="italic">(Serial)</span>:</span>
+            <span>
+              Ký hiệu <span className="italic">(Serial)</span>:
+            </span>
             <span className="font-bold">{seller.invoiceSeries}</span>
           </div>
           <div className="flex justify-end gap-2 mt-1">
-            <span>Số <span className="italic">(Invoice No)</span>:</span>
+            <span>
+              Số <span className="italic">(Invoice No)</span>:
+            </span>
             <span className="font-bold">{receipt.invoiceNumber}</span>
           </div>
         </div>
@@ -687,32 +753,100 @@ center('Cam on Quy khach!')
 
       {/* Seller Info */}
       <div className="border-t border-black pt-1 pb-1">
-        <div><span className="font-bold">Đơn vị bán hàng <span className="italic">(Seller)</span>:</span> {seller.legalName}</div>
-        <div><span className="font-bold">Mã số thuế <span className="italic">(Tax code)</span>:</span> <span className="font-bold">{seller.taxCode}</span></div>
-        <div><span className="font-bold">Địa chỉ <span className="italic">(Address)</span>:</span> {seller.address}</div>
-        <div><span className="font-bold">Tên cửa hàng <span className="italic">(Store's name)</span>:</span> {seller.storeName}</div>
-        <div><span className="font-bold">Địa chỉ cửa hàng <span className="italic">(Store's adress)</span>:</span> {textValue(raw.sellerInfo?.storeAddress, seller.address)}</div>
+        <div>
+          <span className="font-bold">
+            Đơn vị bán hàng <span className="italic">(Seller)</span>:
+          </span>{' '}
+          {seller.legalName}
+        </div>
+        <div>
+          <span className="font-bold">
+            Mã số thuế <span className="italic">(Tax code)</span>:
+          </span>{' '}
+          <span className="font-bold">{seller.taxCode}</span>
+        </div>
+        <div>
+          <span className="font-bold">
+            Địa chỉ <span className="italic">(Address)</span>:
+          </span>{' '}
+          {seller.address}
+        </div>
+        <div>
+          <span className="font-bold">
+            Tên cửa hàng <span className="italic">(Store's name)</span>:
+          </span>{' '}
+          {seller.storeName}
+        </div>
+        <div>
+          <span className="font-bold">
+            Địa chỉ cửa hàng <span className="italic">(Store's adress)</span>:
+          </span>{' '}
+          {textValue(raw.sellerInfo?.storeAddress, seller.address)}
+        </div>
       </div>
 
       {/* Buyer Info */}
       <div className="border-t border-black pt-1 pb-1">
-        <div><span className="font-bold">Họ tên người mua hàng <span className="italic">(Buyer)</span>:</span> {buyer.name}</div>
-        <div><span className="font-bold">Tên đơn vị <span className="italic">(Company's name)</span>:</span> {buyer.legalName}</div>
-        <div><span className="font-bold">Địa chỉ <span className="italic">(Address)</span>:</span> {buyer.address}</div>
-        <div><span className="font-bold">Mã số thuế <span className="italic">(Tax code)</span>:</span> {buyer.taxCode}</div>
-        <div className="flex justify-between w-[80%]">
-          <div><span className="font-bold">Phương thức thanh toán <span className="italic">(Payment method)</span>:</span> {paymentName}</div>
-          <div><span className="font-bold">Số tài khoản <span className="italic">(Bank account)</span>:</span> </div>
+        <div>
+          <span className="font-bold">
+            Họ tên người mua hàng <span className="italic">(Buyer)</span>:
+          </span>{' '}
+          {buyer.name}
         </div>
-        <div><span className="font-bold">Ghi chú <span className="italic">(Note)</span>:</span> </div>
+        <div>
+          <span className="font-bold">
+            Tên đơn vị <span className="italic">(Company's name)</span>:
+          </span>{' '}
+          {buyer.legalName}
+        </div>
+        <div>
+          <span className="font-bold">
+            Địa chỉ <span className="italic">(Address)</span>:
+          </span>{' '}
+          {buyer.address}
+        </div>
+        <div>
+          <span className="font-bold">
+            Mã số thuế <span className="italic">(Tax code)</span>:
+          </span>{' '}
+          {buyer.taxCode}
+        </div>
+        <div className="flex justify-between w-[80%]">
+          <div>
+            <span className="font-bold">
+              Phương thức thanh toán <span className="italic">(Payment method)</span>:
+            </span>{' '}
+            {paymentName}
+          </div>
+          <div>
+            <span className="font-bold">
+              Số tài khoản <span className="italic">(Bank account)</span>:
+            </span>{' '}
+          </div>
+        </div>
+        <div>
+          <span className="font-bold">
+            Ghi chú <span className="italic">(Note)</span>:
+          </span>{' '}
+        </div>
 
         {/* Extra data section (kept as requested) */}
         <div className="grid grid-cols-2 mt-1 text-[11px]">
-            <div><span className="font-bold">SĐT:</span> {buyer.phone !== '—' ? buyer.phone : customer.phone}</div>
-            <div><span className="font-bold">Email:</span> {buyer.email !== '—' ? buyer.email : customer.email}</div>
-            <div><span className="font-bold">Mã KH:</span> {customer.code}</div>
-            <div><span className="font-bold">Kênh bán:</span> {receipt.salesChannel}</div>
-            <div><span className="font-bold">Mã đơn hàng:</span> {receipt.uuid}</div>
+          <div>
+            <span className="font-bold">SĐT:</span> {buyer.phone !== '—' ? buyer.phone : customer.phone}
+          </div>
+          <div>
+            <span className="font-bold">Email:</span> {buyer.email !== '—' ? buyer.email : customer.email}
+          </div>
+          <div>
+            <span className="font-bold">Mã KH:</span> {customer.code}
+          </div>
+          <div>
+            <span className="font-bold">Kênh bán:</span> {receipt.salesChannel}
+          </div>
+          <div>
+            <span className="font-bold">Mã đơn hàng:</span> {receipt.uuid}
+          </div>
         </div>
       </div>
 
@@ -720,13 +854,43 @@ center('Cam on Quy khach!')
       <table className="w-full border-collapse text-left border border-black mt-1">
         <thead>
           <tr>
-            <th className="border border-black p-1 text-center font-bold">STT<br/><span className="italic font-normal">(No.)</span></th>
-            <th className="border border-black p-1 text-center font-bold">Mã hàng<br/><span className="italic font-normal">(Item code)</span></th>
-            <th className="border border-black p-1 text-center font-bold w-1/3">Tên hàng hóa, dịch vụ<br/><span className="italic font-normal">(Description)</span></th>
-            <th className="border border-black p-1 text-center font-bold">Đơn<br/>vị tính<br/><span className="italic font-normal">(Unit)</span></th>
-            <th className="border border-black p-1 text-center font-bold">Số lượng<br/><span className="italic font-normal">(Quantity)</span></th>
-            <th className="border border-black p-1 text-center font-bold">Đơn giá<br/><span className="italic font-normal">(Unit price)</span></th>
-            <th className="border border-black p-1 text-center font-bold">Thành tiền<br/><span className="italic font-normal">(Amount)</span></th>
+            <th className="border border-black p-1 text-center font-bold">
+              STT
+              <br />
+              <span className="italic font-normal">(No.)</span>
+            </th>
+            <th className="border border-black p-1 text-center font-bold">
+              Mã hàng
+              <br />
+              <span className="italic font-normal">(Item code)</span>
+            </th>
+            <th className="border border-black p-1 text-center font-bold w-1/3">
+              Tên hàng hóa, dịch vụ
+              <br />
+              <span className="italic font-normal">(Description)</span>
+            </th>
+            <th className="border border-black p-1 text-center font-bold">
+              Đơn
+              <br />
+              vị tính
+              <br />
+              <span className="italic font-normal">(Unit)</span>
+            </th>
+            <th className="border border-black p-1 text-center font-bold">
+              Số lượng
+              <br />
+              <span className="italic font-normal">(Quantity)</span>
+            </th>
+            <th className="border border-black p-1 text-center font-bold">
+              Đơn giá
+              <br />
+              <span className="italic font-normal">(Unit price)</span>
+            </th>
+            <th className="border border-black p-1 text-center font-bold">
+              Thành tiền
+              <br />
+              <span className="italic font-normal">(Amount)</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -741,34 +905,50 @@ center('Cam on Quy khach!')
               <td className="border border-black p-1 text-right">{money(item.total)}</td>
             </tr>
           ))}
-
         </tbody>
         <tfoot>
+          <tr>
+            <td colSpan={6} className="border border-black p-1 text-right font-bold">
+              Cộng tiền hàng <span className="italic font-normal">(Total Item Amount):</span>
+            </td>
+            <td className="border border-black p-1 text-right">{money(subtotal)}</td>
+          </tr>
+          {discountTotal > 0 && (
             <tr>
-              <td colSpan={6} className="border border-black p-1 text-right font-bold">Cộng tiền hàng <span className="italic font-normal">(Total Item Amount):</span></td>
-              <td className="border border-black p-1 text-right">{money(subtotal)}</td>
+              <td colSpan={6} className="border border-black p-1 text-right font-bold">
+                Tổng tiền chiết khấu <span className="italic font-normal">(Total Discount Amount):</span>
+              </td>
+              <td className="border border-black p-1 text-right">{money(discountTotal)}</td>
             </tr>
-            {discountTotal > 0 && (
-              <tr>
-                <td colSpan={6} className="border border-black p-1 text-right font-bold">Tổng tiền chiết khấu <span className="italic font-normal">(Total Discount Amount):</span></td>
-                <td className="border border-black p-1 text-right">{money(discountTotal)}</td>
-              </tr>
-            )}
-            <tr>
-              <td colSpan={2} className="border border-black p-1 text-center font-bold">Thuế suất GTGT<br/><span className="italic font-normal">(VAT rate): {vatPercentage} %</span></td>
-              <td colSpan={4} className="border border-black p-1 text-right font-bold">Tổng thuế GTGT <span className="italic font-normal">(Total VAT Amount):</span></td>
-              <td className="border border-black p-1 text-right">{money(vatTotal)}</td>
-            </tr>
-            <tr>
-              <td colSpan={6} className="border border-black p-1 text-right font-bold">Tổng cộng tiền thanh toán <span className="italic font-normal">(Total amount):</span></td>
-              <td className="border border-black p-1 text-right font-bold">{money(totalAmount)}</td>
-            </tr>
+          )}
+          <tr>
+            <td colSpan={2} className="border border-black p-1 text-center font-bold">
+              Thuế suất GTGT
+              <br />
+              <span className="italic font-normal">(VAT rate): {vatPercentage} %</span>
+            </td>
+            <td colSpan={4} className="border border-black p-1 text-right font-bold">
+              Tổng thuế GTGT <span className="italic font-normal">(Total VAT Amount):</span>
+            </td>
+            <td className="border border-black p-1 text-right">{money(vatTotal)}</td>
+          </tr>
+          <tr>
+            <td colSpan={6} className="border border-black p-1 text-right font-bold">
+              Tổng cộng tiền thanh toán <span className="italic font-normal">(Total amount):</span>
+            </td>
+            <td className="border border-black p-1 text-right font-bold">{money(totalAmount)}</td>
+          </tr>
         </tfoot>
       </table>
 
       {/* Amount in words */}
       <div className="pt-2 pb-2 border-b border-black">
-        <div><span className="font-bold">Số tiền viết bằng chữ <span className="italic font-normal">(Amount in words):</span></span> {amountInWords}</div>
+        <div>
+          <span className="font-bold">
+            Số tiền viết bằng chữ <span className="italic font-normal">(Amount in words):</span>
+          </span>{' '}
+          {amountInWords}
+        </div>
       </div>
 
       {/* Signatures */}
@@ -807,13 +987,34 @@ center('Cam on Quy khach!')
       </section>
 
       <section className="border-b border-dashed border-slate-900 py-2 text-[10px]">
-        <div className="flex justify-between gap-2"><span>Số chứng từ</span><strong className="text-right">{receipt.number}</strong></div>
-        <div className="flex justify-between gap-2"><span>Khách hàng</span><strong className="text-right">{customer.name}</strong></div>
-        <div className="flex justify-between gap-2"><span>Điện thoại</span><strong>{customer.phone}</strong></div>
-        <div className="flex justify-between gap-2"><span>Hạng thẻ</span><strong>{customer.tier}</strong></div>
-        <div className="flex justify-between gap-2"><span>Thu ngân</span><strong className="text-right">{employee.name}</strong></div>
-        <div className="flex justify-between gap-2"><span>Ca</span><strong>{employee.shift}</strong></div>
-        <div className="flex justify-between gap-2"><span>Ngày in</span><strong className="text-right">{receipt.time}</strong></div>
+        <div className="flex justify-between gap-2">
+          <span>Số chứng từ</span>
+          <strong className="text-right">{receipt.number}</strong>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span>Khách hàng</span>
+          <strong className="text-right">{customer.name}</strong>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span>Điện thoại</span>
+          <strong>{customer.phone}</strong>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span>Hạng thẻ</span>
+          <strong>{customer.tier}</strong>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span>Thu ngân</span>
+          <strong className="text-right">{employee.name}</strong>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span>Ca</span>
+          <strong>{employee.shift}</strong>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span>Ngày in</span>
+          <strong className="text-right">{receipt.time}</strong>
+        </div>
       </section>
 
       <section className="border-b border-slate-900 py-2">
@@ -825,8 +1026,12 @@ center('Cam on Quy khach!')
         <div className="space-y-2 pt-2">
           {items.map((item: any, index: number) => (
             <div key={`${item.sku}-k80-${index}`}>
-              <div className="font-bold">{index + 1}. {textValue(item.productName)}</div>
-              <div className="text-[9px] text-slate-600">SKU: {textValue(item.sku)} · {textValue(item.barcode)}</div>
+              <div className="font-bold">
+                {index + 1}. {textValue(item.productName)}
+              </div>
+              <div className="text-[9px] text-slate-600">
+                SKU: {textValue(item.sku)} · {textValue(item.barcode)}
+              </div>
               <div className="grid grid-cols-12">
                 <div className="col-span-7">{money(item.price)}</div>
                 <div className="col-span-2 text-center">{numberValue(item.quantity)}</div>
@@ -838,15 +1043,44 @@ center('Cam on Quy khach!')
       </section>
 
       <section className="border-b border-double border-slate-900 py-2 space-y-1">
-        <div className="flex justify-between"><span>Tổng lượng hàng</span><strong>{totalQuantity}</strong></div>
-        <div className="flex justify-between"><span>Cộng tiền hàng</span><strong>{money(subtotal)}</strong></div>
-        {discountTotal > 0 && <div className="flex justify-between"><span>Tổng tiền chiết khấu</span><strong>{money(discountTotal)}</strong></div>}
-        <div className="flex justify-between"><span>Tổng thuế GTGT (VAT)</span><strong>{money(vatTotal)}</strong></div>
-        <div className="flex justify-between text-[13px] font-black border-t border-slate-900 pt-1"><span>Tổng cộng</span><span>{money(totalAmount)}</span></div>
-        <div className="flex justify-between"><span>Thanh toán</span><strong>{paymentName}</strong></div>
-        <div className="flex justify-between"><span>Khách đưa</span><strong>{money(paidAmount)}</strong></div>
-        <div className="flex justify-between"><span>Phiếu quà tặng</span><strong>{money(voucherAmount)}</strong></div>
-        <div className="flex justify-between"><span>Trả lại</span><strong>{money(changeAmount)}</strong></div>
+        <div className="flex justify-between">
+          <span>Tổng lượng hàng</span>
+          <strong>{totalQuantity}</strong>
+        </div>
+        <div className="flex justify-between">
+          <span>Cộng tiền hàng</span>
+          <strong>{money(subtotal)}</strong>
+        </div>
+        {discountTotal > 0 && (
+          <div className="flex justify-between">
+            <span>Tổng tiền chiết khấu</span>
+            <strong>{money(discountTotal)}</strong>
+          </div>
+        )}
+        <div className="flex justify-between">
+          <span>Tổng thuế GTGT (VAT)</span>
+          <strong>{money(vatTotal)}</strong>
+        </div>
+        <div className="flex justify-between text-[13px] font-black border-t border-slate-900 pt-1">
+          <span>Tổng cộng</span>
+          <span>{money(totalAmount)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span>Thanh toán</span>
+          <strong>{paymentName}</strong>
+        </div>
+        <div className="flex justify-between">
+          <span>Khách đưa</span>
+          <strong>{money(paidAmount)}</strong>
+        </div>
+        <div className="flex justify-between">
+          <span>Phiếu quà tặng</span>
+          <strong>{money(voucherAmount)}</strong>
+        </div>
+        <div className="flex justify-between">
+          <span>Trả lại</span>
+          <strong>{money(changeAmount)}</strong>
+        </div>
       </section>
 
       <footer className="pt-3 text-center text-[10px]">
@@ -881,13 +1115,13 @@ center('Cam on Quy khach!')
     } else {
       return Array.from(
         {
-          length: safeCopyCount
+          length: safeCopyCount,
         },
         (_, i) => (
           <div key={i} className="receipt-copy">
             {k80Receipt}
           </div>
-        )
+        ),
       );
     }
   };
@@ -901,11 +1135,11 @@ center('Cam on Quy khach!')
   );
 
   // Chỉ mount portal khi Modal mở -> tránh in nhầm trang trắng / lẫn nội dung ẩn.
-  const printPortal = typeof document === 'undefined' || !open
-    ? null
-    : createPortal(printContent, document.body);
+  const printPortal = typeof document === 'undefined' || !open ? null : createPortal(printContent, document.body);
 
-  const documentContent = <PrintDocumentPreview a4={activeTab === 'vat' && !isLoading && !error}>{invoiceContent}</PrintDocumentPreview>;
+  const documentContent = (
+    <PrintDocumentPreview a4={activeTab === 'vat' && !isLoading && !error}>{invoiceContent}</PrintDocumentPreview>
+  );
 
   // Nhiều máy cùng phía -> cho chọn in máy nào.
   const chooserModal = (
@@ -915,16 +1149,15 @@ center('Cam on Quy khach!')
       width={440}
       centered
       title={<span className="font-bold">{t('pi_choose_printer')}</span>}
-      footer={[<Button key="cancel" onClick={() => setChooserOpen(false)}>{t('cancel')}</Button>]}
+      footer={[
+        <Button key="cancel" onClick={() => setChooserOpen(false)}>
+          {t('cancel')}
+        </Button>,
+      ]}
     >
       <div className="flex flex-col gap-2">
-        {chooserDevices.map(device => (
-          <Button
-            key={device.id}
-            block
-            loading={isPrinting}
-            onClick={() => handleChoosePrinter(device)}
-          >
+        {chooserDevices.map((device) => (
+          <Button key={device.id} block loading={isPrinting} onClick={() => handleChoosePrinter(device)}>
             {device.name}
           </Button>
         ))}
@@ -953,80 +1186,99 @@ center('Cam on Quy khach!')
       blob={pdfBlob}
       fileName={pdfFileName}
       onClose={() => setPdfPreviewOpen(false)}
-      onDownload={() => pdfBlob && downloadBlob(pdfBlob, pdfFileName, { revokeDelayMs: DOWNLOAD_REVOKE_DELAY_MS.DOCUMENT })}
+      onDownload={() =>
+        pdfBlob && downloadBlob(pdfBlob, pdfFileName, { revokeDelayMs: DOWNLOAD_REVOKE_DELAY_MS.DOCUMENT })
+      }
     />
   );
 
-  if (!isModal) return (<>{printPortal}{documentContent}{pdfPreview}{configModal}{chooserModal}</>);
-  if (!open) return (<>{printPortal}{pdfPreview}{configModal}{chooserModal}</>);
+  if (!isModal)
+    return (
+      <>
+        {printPortal}
+        {documentContent}
+        {pdfPreview}
+        {configModal}
+        {chooserModal}
+      </>
+    );
+  if (!open)
+    return (
+      <>
+        {printPortal}
+        {pdfPreview}
+        {configModal}
+        {chooserModal}
+      </>
+    );
 
   return (
     <>
-    {printPortal}
-    {pdfPreview}
-    {configModal}
-    {chooserModal}
-    <Modal
-      open={open}
-      onCancel={onClose}
-      width={activeTab === 'vat' ? 920 : 620}
-      style={{ maxWidth: 'calc(100vw - 16px)', top: 12 }}
-      centered
-      styles={{ body: { padding: 12 } }}
-      title={
-        <div className="no-print flex flex-col gap-2 border-b border-slate-100 pb-3 pr-8 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 font-bold text-slate-800">
-            <PrinterOutlined className="text-blue-600" />
-            <span>{t('pi_print_doc', { n: receipt.number })}</span>
+      {printPortal}
+      {pdfPreview}
+      {configModal}
+      {chooserModal}
+      <Modal
+        open={open}
+        onCancel={onClose}
+        width={activeTab === 'vat' ? 920 : 620}
+        style={{ maxWidth: 'calc(100vw - 16px)', top: 12 }}
+        centered
+        styles={{ body: { padding: 12 } }}
+        title={
+          <div className="no-print flex flex-col gap-2 border-b border-slate-100 pb-3 pr-8 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2 font-bold text-slate-800">
+              <PrinterOutlined className="text-blue-600" />
+              <span>{t('pi_print_doc', { n: receipt.number })}</span>
+            </div>
+            <Tabs
+              activeKey={activeTab}
+              onChange={(key) => setActiveTab(key as 'pos' | 'vat')}
+              size="small"
+              className="-mb-3"
+              items={[
+                { key: 'pos', label: `Nhiệt ${paperWidth.toUpperCase()}` },
+                { key: 'vat', label: 'VAT A4' },
+              ]}
+            />
           </div>
-          <Tabs
-            activeKey={activeTab}
-            onChange={key => setActiveTab(key as 'pos' | 'vat')}
-            size="small"
-            className="-mb-3"
-            items={[
-              { key: 'pos', label: `Nhiệt ${paperWidth.toUpperCase()}` },
-              { key: 'vat', label: 'VAT A4' },
-            ]}
-          />
-        </div>
-      }
-      footer={
-        <div className="no-print flex w-full flex-col gap-3 border-t border-slate-100 pt-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span>{t('pi_doc_code')}</span>
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{effectiveReceipt}</code>
-            <Tooltip title={lastRefreshAt ? t('pi_refreshed_at', { t: lastRefreshAt }) : t('pi_refresh_ui')}>
-              <Button size="small" type="text" icon={<ReloadOutlined />} onClick={handleLocalRefresh}>{t('pi_refresh')}</Button>
-            </Tooltip>
-          </div>
+        }
+        footer={
+          <div className="no-print flex w-full flex-col gap-3 border-t border-slate-100 pt-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <span>{t('pi_doc_code')}</span>
+              <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{effectiveReceipt}</code>
+              <Tooltip title={lastRefreshAt ? t('pi_refreshed_at', { t: lastRefreshAt }) : t('pi_refresh_ui')}>
+                <Button size="small" type="text" icon={<ReloadOutlined />} onClick={handleLocalRefresh}>
+                  {t('pi_refresh')}
+                </Button>
+              </Tooltip>
+            </div>
 
-          <Space wrap className="justify-center sm:justify-end">
-            <Button icon={<SettingOutlined />} onClick={() => {
-              setPrinterConfig(loadPrinterConfig());
-              setPrinterStatuses(loadPrinterStatuses());
-              setPrinterModalOpen(true);
-            }}>
-              {t('pi_settings')}
-            </Button>
-            <Button onClick={onClose}>{t('pi_close')}</Button>
-            <Button icon={<DownloadOutlined />} onClick={handleBrowserPrint}>
-              PDF
-            </Button>
-            <Button
-              type="primary"
-              icon={<ThunderboltOutlined />}
-              loading={isPrinting}
-              onClick={handleDirectPrint}
-            >
-              {t('pi_quick')}
-            </Button>
-          </Space>
-        </div>
-      }
-    >
-      {documentContent}
-    </Modal>
+            <Space wrap className="justify-center sm:justify-end">
+              <Button
+                icon={<SettingOutlined />}
+                onClick={() => {
+                  setPrinterConfig(loadPrinterConfig());
+                  setPrinterStatuses(loadPrinterStatuses());
+                  setPrinterModalOpen(true);
+                }}
+              >
+                {t('pi_settings')}
+              </Button>
+              <Button onClick={onClose}>{t('pi_close')}</Button>
+              <Button icon={<DownloadOutlined />} onClick={handleBrowserPrint}>
+                PDF
+              </Button>
+              <Button type="primary" icon={<ThunderboltOutlined />} loading={isPrinting} onClick={handleDirectPrint}>
+                {t('pi_quick')}
+              </Button>
+            </Space>
+          </div>
+        }
+      >
+        {documentContent}
+      </Modal>
     </>
   );
 };

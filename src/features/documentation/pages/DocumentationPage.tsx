@@ -303,7 +303,15 @@ export default function DocumentationPage() {
     return () => media.removeEventListener('change', sync);
   }, []);
   return (
-    <ConfigProvider locale={viVN} theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}>
+    <ConfigProvider
+      locale={viVN}
+      theme={{
+        algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
+        components: {
+          Result: { colorTextDescription: dark ? '#b8c8dd' : 'rgba(0, 0, 0, 0.75)' },
+        },
+      }}
+    >
       <App>
         <BrowserRouter>
           <Routes>

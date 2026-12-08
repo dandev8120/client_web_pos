@@ -178,7 +178,7 @@ export interface OrderSummaryRow extends ParsedPaymentInfo {
   id: string; // Số chứng từ
   storeId: string; // Mã cửa hàng
   invoiceNo: string; // Số hóa đơn
-  invoiceId: string;// Số hóa đơn gốc
+  invoiceId: string; // Số hóa đơn gốc
   caseCode: string; // Mã vụ việc
   customer: string; // Tên khách hàng
   customerCode: string; // Mã khách hàng
