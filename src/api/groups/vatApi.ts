@@ -1,4 +1,4 @@
-import { apiPos } from '@/api/apiClient';
+import { apiPosPortal } from '@/api/apiClient';
 import { ApiResponse } from '@/api/apiResponse';
 import { VatFormConfigDto } from '@/types/vatContracts';
 
@@ -7,16 +7,16 @@ const VAT_REGISTRATION_API_PATH = '/api/vat-registration';
 
 export const vatConfigEndpoints = {
   getConfig: (): Promise<ApiResponse<VatFormConfigDto>> => {
-    return apiPos.get<VatFormConfigDto>(VAT_CONFIG_API_PATH, { _ts: Date.now() });
+    return apiPosPortal.get<VatFormConfigDto>(VAT_CONFIG_API_PATH, { _ts: Date.now() });
   },
   saveConfig: (payload: VatFormConfigDto): Promise<ApiResponse<VatFormConfigDto>> => {
-    return apiPos.put<VatFormConfigDto, VatFormConfigDto>(VAT_CONFIG_API_PATH, payload);
+    return apiPosPortal.put<VatFormConfigDto, VatFormConfigDto>(VAT_CONFIG_API_PATH, payload);
   },
 };
 
 export const vatRegistrationEndpoints = {
   requestRegistrationLink: (params: { site: string; receipt: string; amount: string }): Promise<ApiResponse<any>> => {
-    return apiPos.get<any>(`${VAT_REGISTRATION_API_PATH}/registration-links`, params);
+    return apiPosPortal.get<any>(`${VAT_REGISTRATION_API_PATH}/registration-links`, params);
   },
   verifyRegistrationLink: (params: {
     site: string;
@@ -26,9 +26,9 @@ export const vatRegistrationEndpoints = {
     sig: string;
     v?: string;
   }): Promise<ApiResponse<any>> => {
-    return apiPos.get<any>(`${VAT_REGISTRATION_API_PATH}/registration-links/verify`, params);
+    return apiPosPortal.get<any>(`${VAT_REGISTRATION_API_PATH}/registration-links/verify`, params);
   },
   submitRegistration: (payload: Record<string, any>): Promise<ApiResponse<any>> => {
-    return apiPos.post<any, Record<string, any>>(`${VAT_REGISTRATION_API_PATH}/submissions`, payload);
+    return apiPosPortal.post<any, Record<string, any>>(`${VAT_REGISTRATION_API_PATH}/submissions`, payload);
   },
 };

@@ -47,6 +47,7 @@ export default defineConfig(({ mode }) => {
         async renderChunk(code, chunk) {
           if (
             mode !== 'production' ||
+            code.length > 150_000 ||
             !chunk.moduleIds.some((id) =>
               /\/src\/(?:utils\/keyboard|services\/auditLogger)\.ts$/.test(id.replaceAll('\\', '/')),
             )
@@ -103,10 +104,10 @@ export default defineConfig(({ mode }) => {
         injectRegister: null,
         registerType: 'autoUpdate',
         manifest: false,
-        // Manifest chỉ nhận diện build thay đổi; service worker không cache/request API hay HTML.
+        // Manifest chỉ cần theo dõi index.html để nhận diện bản build mới (không quét toàn bộ 90+ chunk JS/CSS).
         injectManifest: {
-          globPatterns: ['index.html', 'assets/**/*.{js,css}'],
-          maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+          globPatterns: ['index.html'],
+          maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
         },
         devOptions: { enabled: false },
       }),

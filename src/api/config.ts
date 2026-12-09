@@ -1,5 +1,5 @@
 /**
- * POS CENTER - Biti's Retail Platform Multi-Service API Configuration
+ * POS Portal - Biti's Retail Platform Multi-Service API Configuration
  * Auto-detects Vite mode and environment files under /.env.
  */
 
@@ -8,7 +8,7 @@ export interface AppEnvConfig {
   isDev: boolean;
   isProd: boolean;
   services: {
-    posCenter: {
+    posPortal: {
       baseUrl: string;
       timeout: number;
     };
@@ -40,10 +40,10 @@ export const envConfig: AppEnvConfig = {
   isDev: import.meta.env.DEV ?? import.meta.env.MODE === 'development',
   isProd: import.meta.env.PROD ?? import.meta.env.MODE === 'production',
   services: {
-    posCenter: {
+    posPortal: {
       baseUrl:
-        getEnvVar('VITE_POS_CENTER_API_URL') || getEnvVar('VITE_API_POS_HOST') || getEnvVar('VITE_API_BASE_URL') || '',
-      timeout: Number(getEnvVar('VITE_POS_CENTER_TIMEOUT', '30000')),
+        getEnvVar('VITE_POS_PORTAL_API_URL') || '',
+      timeout: Number(getEnvVar('VITE_POS_PORTAL_TIMEOUT', '30000')),
     },
     authService: {
       baseUrl: getEnvVar('VITE_AUTH_SERVICE_API_URL', ''),
@@ -65,8 +65,8 @@ export const envConfig: AppEnvConfig = {
 };
 
 export const API_CONFIG = {
-  posHost: envConfig.services.posCenter.baseUrl,
-  timeout: envConfig.services.posCenter.timeout,
+  posPortalHost: envConfig.services.posPortal.baseUrl,
+  timeout: envConfig.services.posPortal.timeout,
   sfHost: envConfig.services.sfService?.baseUrl ?? '',
   sfTimeout: envConfig.services.sfService?.timeout ?? 30000,
 };

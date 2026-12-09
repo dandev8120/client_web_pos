@@ -1,6 +1,6 @@
 import { serializeQueryParams } from '@/api/queryParams';
 import type { HealthCheckResult } from '@/types/monitoringTypes';
-import { apiPos } from '@/api/apiClient';
+import { apiPosPortal } from '@/api/apiClient';
 import { ApiResponse } from '@/api/apiResponse';
 import type { AuditLogExportResponseDto, AuditLogResponseDto } from '@/types/auditLogContracts';
 
@@ -28,24 +28,24 @@ function auditLogPage<T>(response: ApiResponse<any>): ApiResponse<T[]> {
 export const auditEndpoints = {
   /** Đẩy batch log lên BE. Payload là mảng JSON của AuditLog. */
   pushAuditLogs: async (batch: Record<string, unknown>[]): Promise<ApiResponse<number>> => {
-    const response = await apiPos.post<any, Record<string, unknown>[]>(`${AUDIT_LOGS_API_PATH}/batch`, batch);
+    const response = await apiPosPortal.post<any, Record<string, unknown>[]>(`${AUDIT_LOGS_API_PATH}/batch`, batch);
     const payload = response.data?.data ?? response.data;
     const accepted = typeof payload === 'number' ? payload : Number(payload?.accepted);
     return new ApiResponse(response.success, Number.isFinite(accepted) ? accepted : 0, response.message, response.code);
   },
   getAuditDetail: async (id: string): Promise<ApiResponse<AuditLogResponseDto>> => {
-    const response = await apiPos.get<{ data: AuditLogResponseDto }>(AUDIT_LOGS_API_PATH + '/' + encodeURIComponent(id));
+    const response = await apiPosPortal.get<{ data: AuditLogResponseDto }>(AUDIT_LOGS_API_PATH + '/' + encodeURIComponent(id));
     return new ApiResponse(response.success, response.data?.data, response.message, response.code);
   },
   getAuditLogs: async (params?: Record<string, any>): Promise<ApiResponse<AuditLogResponseDto[]>> =>
-    auditLogPage<AuditLogResponseDto>(await apiPos.get<any>(AUDIT_LOGS_API_PATH, params)),
+    auditLogPage<AuditLogResponseDto>(await apiPosPortal.get<any>(AUDIT_LOGS_API_PATH, params)),
   exportAuditLogs: (
     params?: Record<string, any>,
     eventIds?: string[],
   ): Promise<ApiResponse<AuditLogExportResponseDto>> =>
-    apiPos.get<AuditLogExportResponseDto>(`${AUDIT_LOGS_API_PATH}/export`, { ...params, eventIds }),
+    apiPosPortal.get<AuditLogExportResponseDto>(`${AUDIT_LOGS_API_PATH}/export`, { ...params, eventIds }),
   deleteAuditLogs: async (params: Record<string, any>, eventIds?: string[]): Promise<ApiResponse<number>> => {
-    const response = await apiPos.delete<any>(AUDIT_LOGS_API_PATH, {
+    const response = await apiPosPortal.delete<any>(AUDIT_LOGS_API_PATH, {
       params: { ...params, eventIds },
       paramsSerializer: serializeQueryParams,
     });
@@ -54,20 +54,20 @@ export const auditEndpoints = {
     return new ApiResponse(response.success, Number.isFinite(count) ? count : 0, response.message, response.code);
   },
   getAuditSyncRequest: async (): Promise<ApiResponse<number>> => {
-    const response = await apiPos.get<any>(`${AUDIT_LOGS_API_PATH}/sync-request`);
+    const response = await apiPosPortal.get<any>(`${AUDIT_LOGS_API_PATH}/sync-request`);
     const value = typeof response.data === 'number' ? response.data : Number(response.data?.data);
     return new ApiResponse(response.success, Number.isFinite(value) ? value : 0, response.message, response.code);
   },
   requestAuditSyncAll: async (): Promise<ApiResponse<number>> => {
-    const response = await apiPos.post<any, Record<string, never>>(`${AUDIT_LOGS_API_PATH}/sync-request`, {});
+    const response = await apiPosPortal.post<any, Record<string, never>>(`${AUDIT_LOGS_API_PATH}/sync-request`, {});
     const value = typeof response.data === 'number' ? response.data : Number(response.data?.data);
     return new ApiResponse(response.success, Number.isFinite(value) ? value : 0, response.message, response.code);
   },
 };
 
 export const healthEndpoints = {
-  getSummary: () => apiPos.get<HealthCheckResult>(HEALTH_CHECKS_API_PATH),
-  getLive: () => apiPos.get<HealthCheckResult>(`${HEALTH_CHECKS_API_PATH}/live`),
-  getReady: () => apiPos.get<HealthCheckResult>(`${HEALTH_CHECKS_API_PATH}/ready`),
-  getMetrics: () => apiPos.get<string>('/metrics', undefined, { responseType: 'text' }),
+  getSummary: () => apiPosPortal.get<HealthCheckResult>(HEALTH_CHECKS_API_PATH),
+  getLive: () => apiPosPortal.get<HealthCheckResult>(`${HEALTH_CHECKS_API_PATH}/live`),
+  getReady: () => apiPosPortal.get<HealthCheckResult>(`${HEALTH_CHECKS_API_PATH}/ready`),
+  getMetrics: () => apiPosPortal.get<string>('/metrics', undefined, { responseType: 'text' }),
 };

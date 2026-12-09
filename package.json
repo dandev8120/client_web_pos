@@ -11,7 +11,7 @@
     "prebuild": "node scripts/generate-version.mjs",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=build/server.cjs",
     "start": "node -e \"process.env.NODE_ENV='production'; require('./build/server.cjs');\"",
-    "clean": "node -e \"const fs=require('fs'); for (const p of ['public','dist','build','server.js']) fs.rmSync(p,{recursive:true,force:true});\"",
+    "clean": "node -e \"const fs=require('fs'); for (const p of ['public','dist','build','coverage','server.js']) fs.rmSync(p,{recursive:true,force:true});\"",
     "lint": "tsc --noEmit",
     "sonar": "sonar-scanner-npm",
     "typecheck": "tsc --noEmit"

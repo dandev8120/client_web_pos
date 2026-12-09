@@ -9,7 +9,7 @@ import { trimTrailingSlashes } from '@/utils/text';
 export function useInboxRealtime(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
-    const host = trimTrailingSlashes(API_CONFIG.posHost || '');
+    const host = trimTrailingSlashes(API_CONFIG.posPortalHost || '');
     const direct = /^https?:\/\//i.test(host) && new URL(host).origin !== window.location.origin;
     const connection = new HubConnectionBuilder()
       .withUrl(host + INBOX_HUB_PATH, {

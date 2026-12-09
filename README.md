@@ -15,6 +15,8 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+Visual Studio builds this project with `pnpm build`; dependency restore is managed by pnpm, not the JavaScript SDK's automatic `npm install`. Run `pnpm install --frozen-lockfile` after changing dependencies.
+
 Cấu hình môi trường phát triển trong `.env.development`. Dùng địa chỉ máy chủ in ra trong terminal; cấu hình hiện tại sử dụng cổng `44374`.
 
 Nếu bật HTTPS, cung cấp chứng chỉ tại `HTTPS_PFX_PATH` và mật khẩu qua `HTTPS_PFX_PASSPHRASE`. Chứng chỉ riêng và mật khẩu thuộc cấu hình máy hoặc biến môi trường, không đưa vào kho mã nguồn.
@@ -109,13 +111,13 @@ Các biến bắt đầu bằng `VITE_` được đưa vào trình duyệt lúc 
 
 Các nhóm cấu hình chính:
 
-- **Kết nối nghiệp vụ:** `VITE_POS_CENTER_API_URL`, `VITE_POS_CENTER_TIMEOUT` và các địa chỉ dịch vụ trong `src/api/config.ts`. Địa chỉ gốc không thêm đuôi `/api`.
+- **Kết nối POS Portal:** `VITE_POS_PORTAL_API_URL` và `VITE_POS_PORTAL_TIMEOUT`; địa chỉ dự phòng chỉ phía máy chủ là `POS_PORTAL_API_URL`. Tùy chọn `POS_PORTAL_API_ALLOW_SELF_SIGNED` chỉ dành cho phát triển với API HTTPS cục bộ. Địa chỉ gốc không thêm đuôi `/api`.
 - **Đăng nhập:** `VITE_OIDC_AUTHORITY`, `VITE_OIDC_CLIENT_ID`, `VITE_OIDC_SCOPE`, `VITE_OIDC_RESPONSE_TYPE` và các đường dẫn quay lại sau đăng nhập/đăng xuất.
 - **Máy chủ web:** `PORT`, `HTTPS_ENABLED`, `HTTPS_PFX_PATH`, `HTTPS_PFX_PASSPHRASE`.
 - **Phát triển:** `VITE_DEV_HMR_ENABLED` bật hoặc tắt cập nhật nóng.
 - **DevTools:** `VITE_DEVTOOLS_BLOCK_ENABLED=true` bật cơ chế cản trở kiểm tra trên trình duyệt; `false` cho phép kiểm tra. Nhật ký vẫn được ghi. Cần build lại sau khi đổi; thao tác chọn, sao chép và dán vẫn được giữ.
 
-Khi trình duyệt dùng `/api/...` cùng domain, Express chuyển tiếp tới địa chỉ nghiệp vụ đã cấu hình. `POS_CENTER_API_URL` là địa chỉ dự phòng phía máy chủ khi không có các biến địa chỉ `VITE_*` tương ứng. Cần cấp các địa chỉ dịch vụ nhất quán cho cả lúc build và lúc chạy.
+Khi trình duyệt dùng `/api/...` cùng domain, Express chuyển tiếp tới địa chỉ nghiệp vụ đã cấu hình. `POS_PORTAL_API_URL` là địa chỉ dự phòng phía máy chủ khi không có `VITE_POS_PORTAL_API_URL`. Cần cấp các địa chỉ dịch vụ nhất quán cho cả lúc build và lúc chạy.
 
 ## Production: poscenter.bitisgroup.vn
 
@@ -161,7 +163,7 @@ Kết quả build:
 
 `index.html` và `vat.html` ở thư mục gốc là hai mẫu nguồn. Vite điền thông tin từ `metadata.json` và sinh bản triển khai vào `public/`. Sửa mẫu nguồn, không sửa bản sinh ra. `static/` giữ ảnh và phông chữ gốc; URL vẫn là `/images/...` và `/fonts/...`.
 
-`public/`, `build/`, `dist/`, `node_modules/`, tệp chứng chỉ và kết quả phân tích cục bộ không được đưa lên SVN/Git. `pnpm clean` xóa đầu ra build; cần build lại trước khi chạy production.
+`public/`, `build/`, `dist/`, `node_modules/`, tệp chứng chỉ và kết quả phân tích cục bộ không được đưa lên SVN/Git. `pnpm clean` xóa đầu ra build (`public/`, `dist/`, `build/`) và báo cáo coverage cũ (`coverage/`); cần build lại trước khi chạy production.
 
 ### Node và Docker
 

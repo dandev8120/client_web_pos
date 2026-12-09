@@ -33,11 +33,8 @@ export function createWebApp(serveAssets = appEnv === 'production') {
   const identityServerBaseUrl = trimTrailingSlashes(
     process.env.VITE_OIDC_AUTHORITY || 'https://identityserver.bitisgroup.vn',
   );
-  const posCenterBaseUrl =
-    process.env.VITE_POS_CENTER_API_URL ||
-    process.env.VITE_API_POS_HOST ||
-    process.env.VITE_API_BASE_URL ||
-    process.env.POS_CENTER_API_URL;
+  const posPortalBaseUrl =
+    process.env.VITE_POS_PORTAL_API_URL || process.env.POS_PORTAL_API_URL;
   app.use(setSecurityHeaders);
   if (appEnv === 'production') {
     // Tài nguyên chạy trên trình duyệt được công khai; mã nguồn/cấu hình và source map không được phục vụ.
@@ -200,18 +197,18 @@ export function createWebApp(serveAssets = appEnv === 'production') {
     });
   });
 
-  if (posCenterBaseUrl) {
+  if (posPortalBaseUrl) {
     // Public catalog images use expiring opaque IDs; an img request has no device header.
     app.get(/^\/api\/stock-center\/images\/[a-f0-9]{64}$/i, (req, res) => {
-      return proxyService.forward(req, res, posCenterBaseUrl, req.path, {}, false);
+      return proxyService.forward(req, res, posPortalBaseUrl, req.path, {}, false);
     });
     app.use('/api/receipts-center', (req, res) => {
-      return proxyService.forward(req, res, posCenterBaseUrl, `/api/receipts-center${req.url}`, {
+      return proxyService.forward(req, res, posPortalBaseUrl, `/api/receipts-center${req.url}`, {
         'X-Client-App': 'POS-CENTER-BITIS',
       });
     });
     app.use('/api', (req, res) => {
-      return proxyService.forward(req, res, posCenterBaseUrl, `/api${req.url}`);
+      return proxyService.forward(req, res, posPortalBaseUrl, `/api${req.url}`);
     });
   }
 

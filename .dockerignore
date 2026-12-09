@@ -4,6 +4,12 @@ build
 public
 .git
 .gitignore
+.scannerwork
+.sonarqube
+.vscode
+coverage
+*.log
+*.tsbuildinfo
 .env*
 !.env.development
 !.env.production

@@ -1,5 +1,5 @@
 /**
- * POS CENTER - Standardized API Response Class
+ * POS Portal - Standardized API Response Class
  */
 
 export interface PaginationMeta {

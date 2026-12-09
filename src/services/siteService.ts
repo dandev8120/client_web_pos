@@ -1,7 +1,7 @@
 import { DATA_SCOPE_UPDATED_EVENT, STORAGE_KEYS } from '@/constants/storageKeys';
 import { SESSION_CACHE_RESET_EVENT, getSessionCacheEpoch } from '@/utils/authStorage';
 import { scalarText } from '@/utils/text';
-import { apiPos } from '@/api/apiClient';
+import { apiPosPortal } from '@/api/apiClient';
 
 let scopeRevision = 0;
 const getReferenceEpoch = () => `${getSessionCacheEpoch()}:${scopeRevision}`;
@@ -138,7 +138,7 @@ export async function refreshTenantBranches() {
   const epoch = getReferenceEpoch();
   if (tenantBranchesRefresh) return tenantBranchesRefresh;
   tenantBranchesRefresh = (async () => {
-    const response = await apiPos.get<TenantBranch[]>('/api/sites/all');
+    const response = await apiPosPortal.get<TenantBranch[]>('/api/sites/all');
     if (epoch !== getReferenceEpoch()) return [];
     if (!response.success) {
       throw new Error(response.message || 'Không thể tải danh sách cửa hàng');

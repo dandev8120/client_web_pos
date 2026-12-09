@@ -10,4 +10,4 @@ export const appEnv = environment;
 dotenv.config({ path: `.env.${appEnv}`, quiet: true });
 
 export const allowSelfSignedLocalApi =
-  String(process.env.POS_CENTER_API_ALLOW_SELF_SIGNED || '').toLowerCase() === 'true';
+  String(process.env.POS_PORTAL_API_ALLOW_SELF_SIGNED || '').toLowerCase() === 'true';

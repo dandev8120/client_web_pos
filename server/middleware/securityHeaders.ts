@@ -43,19 +43,20 @@ export function configuredOrigins(names: string[]) {
   ];
 }
 
-export function buildContentSecurityPolicy() {
+function toWebSocketOrigin(origin: string) {
+  if (origin.startsWith('https://')) return `wss://${origin.slice('https://'.length)}`;
+  if (origin.startsWith('http://')) return `ws://${origin.slice('http://'.length)}`;
+  return '';
+}
+
+export function buildContentSecurityPolicy(isHttps = true) {
   if (appEnv === 'production') {
-    const posCenterOrigins = configuredOrigins([
-      'VITE_POS_CENTER_API_URL',
-      'VITE_API_POS_HOST',
-      'VITE_API_BASE_URL',
-      'POS_CENTER_API_URL',
+    const posPortalOrigins = configuredOrigins([
+      'VITE_POS_PORTAL_API_URL',
+      'POS_PORTAL_API_URL',
     ]);
-    const imageOrigins = ["'self'", 'data:', 'blob:', 'https://flagcdn.com', ...posCenterOrigins].join(' ');
-    const connectOrigins = [
-      "'self'",
-      'https://flagcdn.com',
-      ...posCenterOrigins,
+    const apiOrigins = [
+      ...posPortalOrigins,
       ...configuredOrigins([
         'VITE_SF_API_URL',
         'VITE_AUTH_SERVICE_API_URL',
@@ -63,10 +64,20 @@ export function buildContentSecurityPolicy() {
         'VITE_SAP_GATEWAY_API_URL',
         'VITE_OIDC_AUTHORITY',
       ]),
+    ];
+    const wsOrigins = apiOrigins.map(toWebSocketOrigin).filter(Boolean);
+    const imageOrigins = ["'self'", 'data:', 'blob:', 'https://flagcdn.com', ...posPortalOrigins].join(' ');
+    const connectOrigins = [
+      "'self'",
+      'ws:',
+      'wss:',
+      'https://flagcdn.com',
+      ...apiOrigins,
+      ...wsOrigins,
     ]
       .filter(Boolean)
       .join(' ');
-    return [
+    const directives = [
       "default-src 'self'",
       "script-src 'self'",
       // antd/goey-toast inject <style> runtime → bắt buộc unsafe-inline cho style.
@@ -78,8 +89,9 @@ export function buildContentSecurityPolicy() {
       "base-uri 'self'",
       "form-action 'self'",
       "object-src 'none'",
-      'upgrade-insecure-requests',
-    ].join('; ');
+    ];
+    if (isHttps) directives.push('upgrade-insecure-requests');
+    return directives.join('; ');
   }
   return '';
 }
@@ -89,7 +101,6 @@ export function setSecurityHeaders(req: express.Request, res: express.Response, 
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
-  if (cspHeader) res.setHeader('Content-Security-Policy', cspHeader);
   // HSTS chỉ khi production + đang HTTPS (kể cả sau proxy TLS, qua x-forwarded-proto).
   // Không bật ở dev để tránh kẹt localhost.
   const isHttps =
@@ -98,6 +109,8 @@ export function setSecurityHeaders(req: express.Request, res: express.Response, 
       .split(',')[0]
       .trim()
       .toLowerCase() === 'https';
+  const policy = isHttps ? cspHeader : buildContentSecurityPolicy(false);
+  if (policy) res.setHeader('Content-Security-Policy', policy);
   if (appEnv === 'production' && isHttps) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }

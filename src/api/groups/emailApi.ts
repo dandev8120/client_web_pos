@@ -1,4 +1,4 @@
-import { apiPos } from '@/api/apiClient';
+import { apiPosPortal } from '@/api/apiClient';
 import { ApiResponse } from '@/api/apiResponse';
 import {
   EmailServerDto,
@@ -15,38 +15,38 @@ const EMAIL_API_PATH = '/api/v1/email';
 
 export const emailEndpoints = {
   // ── Server ──
-  getServers: (): Promise<ApiResponse<EmailServerDto[]>> => apiPos.get<EmailServerDto[]>(`${EMAIL_API_PATH}/servers`),
+  getServers: (): Promise<ApiResponse<EmailServerDto[]>> => apiPosPortal.get<EmailServerDto[]>(`${EMAIL_API_PATH}/servers`),
   createServer: (payload: EmailServerRequestDto): Promise<ApiResponse<EmailServerDto>> =>
-    apiPos.post<EmailServerDto, EmailServerRequestDto>(`${EMAIL_API_PATH}/servers`, payload),
+    apiPosPortal.post<EmailServerDto, EmailServerRequestDto>(`${EMAIL_API_PATH}/servers`, payload),
   updateServer: (id: string, payload: EmailServerRequestDto): Promise<ApiResponse<EmailServerDto>> =>
-    apiPos.put<EmailServerDto, EmailServerRequestDto>(`${EMAIL_API_PATH}/servers/${id}`, payload),
+    apiPosPortal.put<EmailServerDto, EmailServerRequestDto>(`${EMAIL_API_PATH}/servers/${id}`, payload),
   deleteServer: (id: string): Promise<ApiResponse<boolean>> =>
-    apiPos.delete<boolean>(`${EMAIL_API_PATH}/servers/${id}`),
+    apiPosPortal.delete<boolean>(`${EMAIL_API_PATH}/servers/${id}`),
 
   // ── Mẫu ──
   getTemplates: (): Promise<ApiResponse<EmailTemplateDto[]>> =>
-    apiPos.get<EmailTemplateDto[]>(`${EMAIL_API_PATH}/templates`),
+    apiPosPortal.get<EmailTemplateDto[]>(`${EMAIL_API_PATH}/templates`),
   createTemplate: (payload: EmailTemplateRequestDto): Promise<ApiResponse<EmailTemplateDto>> =>
-    apiPos.post<EmailTemplateDto, EmailTemplateRequestDto>(`${EMAIL_API_PATH}/templates`, payload),
+    apiPosPortal.post<EmailTemplateDto, EmailTemplateRequestDto>(`${EMAIL_API_PATH}/templates`, payload),
   updateTemplate: (id: string, payload: EmailTemplateRequestDto): Promise<ApiResponse<EmailTemplateDto>> =>
-    apiPos.put<EmailTemplateDto, EmailTemplateRequestDto>(`${EMAIL_API_PATH}/templates/${id}`, payload),
+    apiPosPortal.put<EmailTemplateDto, EmailTemplateRequestDto>(`${EMAIL_API_PATH}/templates/${id}`, payload),
   deleteTemplate: (id: string): Promise<ApiResponse<boolean>> =>
-    apiPos.delete<boolean>(`${EMAIL_API_PATH}/templates/${id}`),
+    apiPosPortal.delete<boolean>(`${EMAIL_API_PATH}/templates/${id}`),
 
   // ── Xem trước & gửi thử ──
   preview: (payload: EmailPreviewRequestDto): Promise<ApiResponse<EmailPreviewResultDto>> =>
-    apiPos.post<EmailPreviewResultDto, EmailPreviewRequestDto>(`${EMAIL_API_PATH}/preview`, payload),
+    apiPosPortal.post<EmailPreviewResultDto, EmailPreviewRequestDto>(`${EMAIL_API_PATH}/preview`, payload),
   sendTest: (payload: EmailTestSendRequestDto): Promise<ApiResponse<any>> =>
-    apiPos.post<any, EmailTestSendRequestDto>(`${EMAIL_API_PATH}/test-send`, payload),
+    apiPosPortal.post<any, EmailTestSendRequestDto>(`${EMAIL_API_PATH}/test-send`, payload),
 
   // ── Lịch sử gửi ──
   searchMessages: (params?: Record<string, any>): Promise<ApiResponse<EmailMessageDto[]>> =>
-    apiPos.get<EmailMessageDto[]>(`${EMAIL_API_PATH}/messages`, params),
-  getMessage: (id: string): Promise<ApiResponse<any>> => apiPos.get<any>(`${EMAIL_API_PATH}/messages/${id}`),
+    apiPosPortal.get<EmailMessageDto[]>(`${EMAIL_API_PATH}/messages`, params),
+  getMessage: (id: string): Promise<ApiResponse<any>> => apiPosPortal.get<any>(`${EMAIL_API_PATH}/messages/${id}`),
   getMessageAttachment: (id: string, index: number): Promise<ApiResponse<any>> =>
-    apiPos.get<any>(`${EMAIL_API_PATH}/messages/${id}/attachments/${index}`),
+    apiPosPortal.get<any>(`${EMAIL_API_PATH}/messages/${id}/attachments/${index}`),
   retryMessage: (id: string): Promise<ApiResponse<any>> =>
-    apiPos.post<any, undefined>(`${EMAIL_API_PATH}/messages/${id}/retry`, undefined),
+    apiPosPortal.post<any, undefined>(`${EMAIL_API_PATH}/messages/${id}/retry`, undefined),
   deleteMessage: (id: string): Promise<ApiResponse<boolean>> =>
-    apiPos.delete<boolean>(`${EMAIL_API_PATH}/messages/${id}`),
+    apiPosPortal.delete<boolean>(`${EMAIL_API_PATH}/messages/${id}`),
 };

@@ -30,8 +30,8 @@ function envVar(key: string): string {
   }
 }
 
-function posBase(): string {
-  const raw = envVar('VITE_POS_CENTER_API_URL') || envVar('VITE_API_POS_HOST') || envVar('VITE_API_BASE_URL') || '';
+function posPortalBase(): string {
+  const raw = envVar('VITE_POS_PORTAL_API_URL');
   return trimTrailingSlashes(String(raw || ''));
 }
 
@@ -79,7 +79,7 @@ const BASE_HEADERS: Record<string, string> = {
 
 async function getPublic(path: string, params?: Record<string, any>): Promise<VatInvoicePortalApiResult> {
   try {
-    const url = `${posBase()}${withQuery(path, params)}`;
+    const url = `${posPortalBase()}${withQuery(path, params)}`;
     const res = await fetch(url, {
       method: 'GET',
       credentials: 'omit',
@@ -108,7 +108,7 @@ async function getPublic(path: string, params?: Record<string, any>): Promise<Va
 
 async function postPublic(path: string, body: unknown): Promise<VatInvoicePortalApiResult> {
   try {
-    const url = `${posBase()}${path}`;
+    const url = `${posPortalBase()}${path}`;
     const res = await fetch(url, {
       method: 'POST',
       credentials: 'omit',

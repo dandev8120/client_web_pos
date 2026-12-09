@@ -8,13 +8,13 @@ import { createHttpClient, getAxiosErrorMessage } from '@/api/httpClient';
 import type { AxiosRequestConfig } from 'axios';
 
 export class ApiClient {
-  private readonly posHost: string;
+  private readonly posPortalHost: string;
   private readonly http: ReturnType<typeof createHttpClient>;
 
-  constructor(posHost: string = API_CONFIG.posHost) {
-    this.posHost = posHost ? trimTrailingSlashes(posHost) : '';
+  constructor(posPortalHost: string = API_CONFIG.posPortalHost) {
+    this.posPortalHost = posPortalHost ? trimTrailingSlashes(posPortalHost) : '';
     this.http = createHttpClient({
-      baseURL: this.posHost || undefined,
+      baseURL: this.posPortalHost || undefined,
     });
   }
 
@@ -84,8 +84,8 @@ export class ApiClient {
 // --- Per-host clients: mỗi module gọi client đúng host của nó ---
 // Host rỗng ('') = URL tương đối, đi qua proxy server.ts (khuyên dùng mặc định).
 
-/** POS Center (receipts-center, authorization, products, customers, ...). */
-export const apiPos = new ApiClient(API_CONFIG.posHost || '');
+/** POS Portal API (receipts-center, authorization, products, customers, ...). */
+export const apiPosPortal = new ApiClient(API_CONFIG.posPortalHost || '');
 /** SAP Gateway (sap sync). */
 export const apiSap = new ApiClient(envConfig.services.sapGateway?.baseUrl || '');
 /** Salesforce / Invoice host (VAT representation, host khác POS). */

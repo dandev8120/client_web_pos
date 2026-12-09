@@ -5,7 +5,7 @@
     <CleanCommand>pnpm clean</CleanCommand>
     <TestCommand>pnpm lint</TestCommand>
     <LaunchJsonFolder>.vscode</LaunchJsonFolder>
-    <ShouldRunNpmInstall>true</ShouldRunNpmInstall>
+    <ShouldRunNpmInstall>false</ShouldRunNpmInstall>
     <ShouldRunBuildScript>true</ShouldRunBuildScript>
   </PropertyGroup>
 </Project>
