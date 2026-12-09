@@ -69,8 +69,10 @@ export function buildContentSecurityPolicy(isHttps = true) {
     const imageOrigins = ["'self'", 'data:', 'blob:', 'https://flagcdn.com', ...posPortalOrigins].join(' ');
     const connectOrigins = [
       "'self'",
-      'ws:',
+      'https:',
       'wss:',
+      'ws:',
+      ...(isHttps ? [] : ['http:']),
       'https://flagcdn.com',
       ...apiOrigins,
       ...wsOrigins,

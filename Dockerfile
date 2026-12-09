@@ -32,9 +32,10 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --prod --frozen-lockfile
 
-# Copy built files from builder
+# Copy built files and production env from builder
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/build ./build
+COPY --from=builder /app/.env.production ./.env.production
 
 # Run as non-root user
 USER node
