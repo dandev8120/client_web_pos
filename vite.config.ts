@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { defineConfig, loadEnv } from 'vite';
@@ -86,7 +87,7 @@ export default defineConfig(({ mode }) => {
           },
           configureCustomSWViteBuild(config) {
             const build = config.build;
-            if (!build) return;
+            if (!build?.outDir) return;
             // Vite PWA 2 still emits the legacy key; normalize it before Vite builds.
             const legacyKey = 'rollupOptions';
             const legacyOptions = Reflect.get(build, legacyKey) as typeof build.rolldownOptions;
@@ -99,15 +100,29 @@ export default defineConfig(({ mode }) => {
               delete output.inlineDynamicImports;
               output.codeSplitting = false;
             }
+            // Release detection only needs the fingerprint of the built portal entry.
+            const portalHtmlPath = path.resolve(envDir, build.outDir, 'index.html');
+            const revision = createHash('sha256').update(fs.readFileSync(portalHtmlPath)).digest('hex');
+            config.plugins = [
+              ...(config.plugins ?? []),
+              {
+                name: 'portal-worker-revision',
+                generateBundle(_, bundle) {
+                  for (const output of Object.values(bundle)) {
+                    if (output.type === 'chunk' && output.isEntry) {
+                      output.code += `\n/* Portal revision: ${revision} */\n`;
+                    }
+                  }
+                },
+              },
+            ];
           },
         },
         injectRegister: null,
         registerType: 'autoUpdate',
         manifest: false,
-        // Manifest chỉ cần theo dõi index.html để nhận diện bản build mới (không quét toàn bộ 90+ chunk JS/CSS).
         injectManifest: {
-          globPatterns: ['index.html'],
-          maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
+          injectionPoint: undefined,
         },
         devOptions: { enabled: false },
       }),
