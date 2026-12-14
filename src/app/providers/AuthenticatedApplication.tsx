@@ -10,11 +10,8 @@ import { ApiResponseError } from '@/api/apiResponse';
 import { errorPageCode, type ErrorCode, type ForbiddenRecovery } from '@/utils/errorRoutes';
 import { initAuditLogger } from '@/services/auditLogger';
 import { auditWorker } from '@/workers/auditWorkerClient';
-import { siteService } from '@/services/siteService';
 import { message } from '@/components/feedback/toastMessage';
 import { accessControlService } from '@/services/accessControlService';
-import { stockMetaService } from '@/services/stockMetaService';
-import { valuesService } from '@/services/valuesService';
 import { appConfigService } from '@/services/appConfigService';
 import { APP_VERSION } from '@/generated/version';
 import { AppRoutes, CallbackRoutes } from '@/app/routes/AppRoutes';
@@ -198,17 +195,6 @@ export function AuthenticatedApplication({
         setForbiddenRecovery({ identityKey: key, attemptedUrls: new Set() });
         setAuthzReadyFor(key);
         window.dispatchEvent(new Event('access-control-update'));
-        // Prefetch independent filter catalogs in parallel after permissions load.
-        // New sessions always reload catalogs, even when the previous account populated them.
-        const warmups = [
-          siteService.refreshTenantBranches(),
-          stockMetaService.refreshStockMaKho(),
-          stockMetaService.refreshStockMaHHBC(true),
-          valuesService.refreshValuesVuViecs(),
-          valuesService.refreshValuesLHKDs(),
-          valuesService.refreshValuesNhanViens(),
-        ];
-        void Promise.allSettled(warmups);
       })
       .catch((err) => {
         if (!active) return;

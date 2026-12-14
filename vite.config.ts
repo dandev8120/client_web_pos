@@ -144,10 +144,6 @@ export default defineConfig(({ mode }) => {
           assetFileNames: 'assets/[hash][extname]',
           minify: { compress: { dropDebugger: false } },
           manualChunks(id) {
-            // Tách Ant Design core & icons
-            if (id.includes('node_modules/antd/') || id.includes('@ant-design/icons')) {
-              return 'vendor-antd';
-            }
             // Tách React core & Router
             if (
               id.includes('node_modules/react/') ||

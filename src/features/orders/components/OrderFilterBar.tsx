@@ -141,6 +141,11 @@ export const OrderFilterBar: React.FC<OrderFilterBarProps> = ({
     window.addEventListener(VALUES_NHANVIEN_UPDATED_EVENT, syncNhanViens);
     window.addEventListener('storage', handleStorage);
     syncTenantBranches();
+    if (tenantBranches.length === 0)
+      siteService
+        .refreshTenantBranches()
+        .then(syncTenantBranches)
+        .catch((error) => console.warn('OrderFilterBar: Không tải được danh sách cửa hàng.', error));
     // Cache rỗng → refresh nền (best-effort, lỗi thì thôi)
     if (maHHBCList.length === 0)
       stockMetaService

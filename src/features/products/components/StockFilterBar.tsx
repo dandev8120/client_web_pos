@@ -85,6 +85,12 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
     window.addEventListener(STOCK_MAHHBC_UPDATED_EVENT, syncMaHHBC);
     window.addEventListener(STOCK_MAKHO_UPDATED_EVENT, syncMaKho);
     window.addEventListener('storage', onStorage);
+    syncBranches();
+    if (tenantBranches.length === 0)
+      siteService
+        .refreshTenantBranches()
+        .then(syncBranches)
+        .catch((error) => console.warn('StockFilterBar: Không tải được danh sách cửa hàng.', error));
     // Cache rỗng → refresh nền (best-effort, lỗi thì thôi)
     if (maHHBCList.length === 0)
       stockMetaService

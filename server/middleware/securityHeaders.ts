@@ -87,7 +87,8 @@ export function buildContentSecurityPolicy(isHttps = true) {
       `img-src ${imageOrigins}`,
       "font-src 'self' data:",
       `connect-src ${connectOrigins}`,
-      "frame-ancestors 'none'",
+      // OIDC silent renew embeds this app on the same origin; external framing stays blocked.
+      "frame-ancestors 'self'",
       "base-uri 'self'",
       "form-action 'self'",
       "object-src 'none'",
@@ -100,7 +101,7 @@ export function buildContentSecurityPolicy(isHttps = true) {
 
 export function setSecurityHeaders(req: express.Request, res: express.Response, next: express.NextFunction) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
   // HSTS chỉ khi production + đang HTTPS (kể cả sau proxy TLS, qua x-forwarded-proto).
