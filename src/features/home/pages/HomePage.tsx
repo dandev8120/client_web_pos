@@ -361,7 +361,13 @@ const HomePage: React.FC = () => {
         animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
         transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
       >
-        <img src="/images/logo.png" alt="Logo" draggable={false} className="h-12 object-contain sm:h-16 md:h-20" />
+        <img
+          src="/images/logo.png"
+          alt="Logo"
+          draggable={false}
+          fetchPriority="high"
+          className="h-12 object-contain sm:h-16 md:h-20"
+        />
         <h1 className="m-0 min-w-0 max-w-full whitespace-normal break-words text-2xl font-bold text-slate-800 sm:text-4xl md:text-5xl">
           Welcome <SplitText text={appName} />
         </h1>
