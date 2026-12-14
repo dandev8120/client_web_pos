@@ -87,8 +87,8 @@ export function buildContentSecurityPolicy(isHttps = true) {
       `img-src ${imageOrigins}`,
       "font-src 'self' data:",
       `connect-src ${connectOrigins}`,
-      // OIDC silent renew embeds this app on the same origin; external framing stays blocked.
-      "frame-ancestors 'self'",
+      // OIDC uses same-origin framing; the production portal host is the only external parent allowed.
+      "frame-ancestors 'self' https://poscenter.bitisgroup.vn",
       "base-uri 'self'",
       "form-action 'self'",
       "object-src 'none'",
@@ -101,7 +101,12 @@ export function buildContentSecurityPolicy(isHttps = true) {
 
 export function setSecurityHeaders(req: express.Request, res: express.Response, next: express.NextFunction) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  if (appEnv === 'production') {
+    // X-Frame-Options cannot express the trusted-origin allowlist in CSP.
+    res.removeHeader('X-Frame-Options');
+  } else {
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  }
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
   // HSTS chỉ khi production + đang HTTPS (kể cả sau proxy TLS, qua x-forwarded-proto).
