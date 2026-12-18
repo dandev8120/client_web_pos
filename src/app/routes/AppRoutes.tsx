@@ -41,7 +41,7 @@ const Products = withSkeleton(
   React.lazy(() => import('@/features/products/pages/ProductsPage')),
   ProductsSkeleton,
 );
-const Overview = ComingSoon;
+const Overview = React.lazy(() => import('@/features/overview/pages/OverviewPage'));
 const Customers = ComingSoon;
 const Promotions = ComingSoon;
 const Forms = import.meta.env.DEV

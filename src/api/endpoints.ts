@@ -5,6 +5,7 @@ export * from './groups/valuesApi';
 export * from './groups/emailApi';
 export * from './groups/inboxApi';
 export * from './groups/orderApi';
+export * from './groups/overviewApi';
 export * from './groups/stockApi';
 export * from './groups/reportApi';
 export * from './groups/vatApi';

@@ -1,31 +1,43 @@
+import { Card, Col, Row, Skeleton, theme } from 'antd';
 import React from 'react';
-import { Skeleton, Row, Col, Card } from 'antd';
 
 export const OverviewSkeleton: React.FC = () => {
+  const { token } = theme.useToken();
+
   return (
-    <div className="p-6">
-      <Skeleton active paragraph={{ rows: 1 }} title={{ width: 200 }} className="mb-6" />
+    <div className="flex flex-col gap-5 sm:gap-6">
+      {/* Row 1: Summary Hero Line Chart + Summary Donut */}
       <Row gutter={[16, 16]}>
-        {[1, 2, 3, 4].map((i) => (
-          <Col xs={24} sm={12} lg={6} key={i}>
-            <Card>
-              <Skeleton active avatar={{ shape: 'square' }} paragraph={{ rows: 2 }} />
+        <Col xs={24} xl={14}>
+          <Card className="rounded-2xl shadow-xs" style={{ borderColor: token.colorBorderSecondary }} styles={{ body: { padding: 20 } }}>
+            <Skeleton active title={{ width: '45%' }} paragraph={{ rows: 6 }} />
+          </Card>
+        </Col>
+        <Col xs={24} xl={10}>
+          <Card className="rounded-2xl shadow-xs" style={{ borderColor: token.colorBorderSecondary }} styles={{ body: { padding: 20 } }}>
+            <Skeleton active title={{ width: '50%' }} paragraph={{ rows: 6 }} />
+          </Card>
+        </Col>
+      </Row>
+
+      {/* Row 2: 4 Summary KPI Cards with embedded mini-charts */}
+      <Row gutter={[16, 16]}>
+        {Array.from({ length: 4 }).map((_, index) => (
+          <Col key={`kpi-${index}`} xs={24} sm={12} xl={6}>
+            <Card className="rounded-2xl shadow-xs" style={{ borderColor: token.colorBorderSecondary }} styles={{ body: { padding: 18 } }}>
+              <Skeleton active title={{ width: '55%' }} paragraph={{ rows: 2 }} />
             </Card>
           </Col>
         ))}
       </Row>
-      <Row gutter={[16, 16]} className="mt-6">
-        <Col xs={24} lg={16}>
-          <Card>
-            <Skeleton active paragraph={{ rows: 8 }} />
-          </Card>
-        </Col>
-        <Col xs={24} lg={8}>
-          <Card>
-            <Skeleton active paragraph={{ rows: 8 }} />
-          </Card>
-        </Col>
-      </Row>
+
+      {/* Row 3: Highest Value Receipt + Products + Employees + Daily Store Stats */}
+      <Card className="rounded-2xl shadow-xs" style={{ borderColor: token.colorBorderSecondary }} styles={{ body: { padding: 20 } }}>
+        <Skeleton active title={{ width: '35%' }} paragraph={{ rows: 5 }} />
+      </Card>
+      <Card className="rounded-2xl shadow-xs" style={{ borderColor: token.colorBorderSecondary }} styles={{ body: { padding: 20 } }}>
+        <Skeleton active title={{ width: '35%' }} paragraph={{ rows: 6 }} />
+      </Card>
     </div>
   );
 };
