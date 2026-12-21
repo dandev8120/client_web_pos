@@ -1,13 +1,18 @@
 import readerWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 
-type DecodeImage = (image: ImageData | Blob) => Promise<string[]>;
+export interface BarcodeDetection {
+  text: string;
+  points: { x: number; y: number }[];
+}
+
+type DecodeImage = (image: ImageData | Blob, thorough?: boolean) => Promise<BarcodeDetection[]>;
 
 async function createJavaScriptReader(): Promise<DecodeImage> {
-  const { BinaryBitmap, HybridBinarizer, MultiFormatReader, RGBLuminanceSource, NotFoundException } =
+  const { BinaryBitmap, HybridBinarizer, MultiFormatReader, RGBLuminanceSource, NotFoundException, DecodeHintType } =
     await import('@zxing/library');
   const reader = new MultiFormatReader();
-  return async (image) => {
+  return async (image, thorough = false) => {
     let pixels: ImageData;
     if (image instanceof Blob) {
       const bitmap = await createImageBitmap(image);
@@ -33,7 +38,12 @@ async function createJavaScriptReader(): Promise<DecodeImage> {
     }
     try {
       const source = new RGBLuminanceSource(luminance, pixels.width, pixels.height);
-      return [reader.decode(new BinaryBitmap(new HybridBinarizer(source))).getText()];
+      const hints = thorough ? new Map([[DecodeHintType.TRY_HARDER, true]]) : undefined;
+      const result = reader.decode(new BinaryBitmap(new HybridBinarizer(source)), hints);
+      return [{
+        text: result.getText(),
+        points: (result.getResultPoints() ?? []).map((point) => ({ x: point.getX(), y: point.getY() })),
+      }];
     } catch (error) {
       if (error instanceof NotFoundException) return [];
       throw error;
@@ -53,8 +63,21 @@ export function getBarcodeReader(): Promise<DecodeImage> {
         overrides: { locateFile: (path, prefix) => (path.endsWith('.wasm') ? readerWasmUrl : prefix + path) },
         fireImmediately: true,
       });
-      return async (image: ImageData | Blob) =>
-        (await readBarcodes(image, { maxNumberOfSymbols: 8 })).map((result) => result.text).filter(Boolean);
+      return async (image: ImageData | Blob, thorough = false) =>
+        (await readBarcodes(image, {
+          maxNumberOfSymbols: 32,
+          tryHarder: thorough,
+          tryRotate: true,
+          tryInvert: true,
+          tryDownscale: true,
+          tryDenoise: thorough,
+          textMode: 'Plain',
+        }))
+          .filter((result) => result.isValid && result.text)
+          .map((result) => ({
+            text: result.text,
+            points: [result.position.topLeft, result.position.topRight, result.position.bottomRight, result.position.bottomLeft],
+          }));
     } catch {
       return createJavaScriptReader();
     }

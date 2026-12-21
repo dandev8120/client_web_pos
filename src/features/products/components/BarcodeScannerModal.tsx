@@ -2,23 +2,57 @@ import { PictureOutlined, SyncOutlined } from '@ant-design/icons';
 import { Alert, Button, Modal, Space, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBarcodeReader } from '@/services/barcodeReader';
+import { getBarcodeReader, type BarcodeDetection } from '@/services/barcodeReader';
 
 interface BarcodeScannerModalProps {
   onClose: () => void;
   onScan: (codes: string[]) => void;
 }
 
-const SCAN_INTERVAL_MS = 250;
-const REPEAT_DELAY_MS = 1800;
-const MAX_FRAME_EDGE = 1600;
+const SCAN_INTERVAL_MS = 180;
+const BOX_LINGER_MS = 650;
+const MAX_FRAME_EDGE = 1920;
+
+interface ScanBox { x: number; y: number; width: number; height: number }
+
+function detectionBox(points: BarcodeDetection['points'], width: number, height: number): ScanBox | null {
+  if (!points.length) return null;
+  const xs = points.map((point) => point.x / width);
+  const ys = points.map((point) => point.y / height);
+  const left = Math.max(0, Math.min(...xs) - 0.01);
+  const top = Math.max(0, Math.min(...ys) - 0.01);
+  const right = Math.min(1, Math.max(...xs) + 0.01);
+  const bottom = Math.min(1, Math.max(...ys) + 0.01);
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+function preferContinuousFocus(stream: MediaStream) {
+  const track = stream.getVideoTracks()[0];
+  try {
+    const capabilities = track?.getCapabilities?.() as (MediaTrackCapabilities & { focusMode?: string[] }) | undefined;
+    if (capabilities?.focusMode?.includes('continuous')) {
+      void track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => {});
+    }
+  } catch {
+    // Some browsers do not expose camera focus controls.
+  }
+}
+
+function signalScan() {
+  try {
+    navigator.vibrate?.(35);
+  } catch {
+    // The visual confirmation remains available on browsers without vibration.
+  }
+}
 
 export default function BarcodeScannerModal({ onClose, onScan }: Readonly<BarcodeScannerModalProps>) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const onScanRef = useRef(onScan);
-  const lastScan = useRef({ code: '', time: 0 });
+  const seenCodes = useRef(new Set<string>());
+  const lastDetection = useRef(0);
   const mounted = useRef(false);
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
   const [attempt, setAttempt] = useState(0);
@@ -29,6 +63,11 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
   const [lastCode, setLastCode] = useState('');
   const [fileBusy, setFileBusy] = useState(false);
   const [noCode, setNoCode] = useState(false);
+  const [boxes, setBoxes] = useState<ScanBox[]>([]);
+  const [videoRatio, setVideoRatio] = useState(16 / 9);
+  const updateVideoRatio = (video: HTMLVideoElement) => {
+    if (video.videoWidth && video.videoHeight) setVideoRatio(video.videoWidth / video.videoHeight);
+  };
 
   useEffect(() => {
     onScanRef.current = onScan;
@@ -62,6 +101,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
           stream.getTracks().forEach((track) => track.stop());
           return;
         }
+        preferContinuousFocus(stream);
         video.srcObject = stream;
         await video.play();
       } catch {
@@ -76,6 +116,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
         const decode = await getBarcodeReader();
         if (stopped) return;
         setLoading(false);
+        let missedFrames = 0;
         const scan = async () => {
           if (stopped) return;
           try {
@@ -88,12 +129,24 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
                 canvas.height = height;
               }
               context.drawImage(video, 0, 0, width, height);
-              const codes = await decode(context.getImageData(0, 0, width, height));
+              const results = await decode(context.getImageData(0, 0, width, height), missedFrames % 4 === 3);
               if (stopped) return;
-              const signature = JSON.stringify(codes);
               const now = Date.now();
-              if (codes.length && (signature !== lastScan.current.code || now - lastScan.current.time > REPEAT_DELAY_MS)) {
-                lastScan.current = { code: signature, time: now };
+              if (results.length) {
+                missedFrames = 0;
+                lastDetection.current = now;
+                setBoxes(results.map((result) => detectionBox(result.points, width, height)).filter((box): box is ScanBox => box !== null));
+              } else {
+                missedFrames++;
+                if (now - lastDetection.current > BOX_LINGER_MS) setBoxes((current) => current.length ? [] : current);
+              }
+              const codes = results.map((result) => result.text).filter((code) => {
+                if (seenCodes.current.has(code)) return false;
+                seenCodes.current.add(code);
+                return true;
+              });
+              if (codes.length) {
+                signalScan();
                 setLastCode(codes.join(', '));
                 setNoCode(false);
                 onScanRef.current(codes);
@@ -127,11 +180,19 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
     setNoCode(false);
     setScanError(false);
     try {
-      const codes = await (await getBarcodeReader())(file);
+      const codes = (await (await getBarcodeReader())(file, true)).map((result) => result.text);
       if (!mounted.current) return;
       if (codes.length) {
+        const newCodes = codes.filter((code) => {
+          if (seenCodes.current.has(code)) return false;
+          seenCodes.current.add(code);
+          return true;
+        });
         setLastCode(codes.join(', '));
-        onScanRef.current(codes);
+        if (newCodes.length) {
+          signalScan();
+          onScanRef.current(newCodes);
+        }
       } else {
         setNoCode(true);
       }
@@ -154,15 +215,25 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
       afterOpenChange={setDialogReady}
     >
       <Space orientation="vertical" size="middle" className="w-full">
-        <div className="overflow-hidden rounded-lg bg-black">
-          <video ref={videoRef} autoPlay playsInline muted className="block aspect-video w-full object-contain" />
+        <div className="relative mx-auto overflow-hidden rounded-lg" style={{ width: `min(100%, ${55 * videoRatio}dvh)` }}>
+          <video
+            ref={videoRef} autoPlay playsInline muted className="block h-auto w-full"
+            onLoadedMetadata={(event) => updateVideoRatio(event.currentTarget)}
+            onResize={(event) => updateVideoRatio(event.currentTarget)}
+          />
+          <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+            {boxes.map((box, index) => (
+              <rect key={index} x={box.x} y={box.y} width={box.width} height={box.height}
+                fill="rgba(34,197,94,0.12)" stroke="#22c55e" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+            ))}
+          </svg>
         </div>
         <Typography.Text type="secondary">{t('barcode_scan_hint')}</Typography.Text>
         {loading && <Typography.Text>{t('barcode_scan_loading')}</Typography.Text>}
         {cameraError && <Alert type="warning" showIcon title={t('barcode_scan_camera_error')} />}
         {scanError && <Alert type="error" showIcon title={t('barcode_scan_error')} />}
         {noCode && <Alert type="info" showIcon title={t('barcode_scan_not_found')} />}
-        {lastCode && <Typography.Text copyable>{t('barcode_scan_received')}: {lastCode}</Typography.Text>}
+        {lastCode && <Typography.Text type="success" copyable>{t('barcode_scan_received')}: {lastCode}</Typography.Text>}
         <Space wrap>
           <Button icon={<SyncOutlined />} onClick={() => {
             if (cameraError || scanError) setAttempt((value) => value + 1);
