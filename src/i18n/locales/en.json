@@ -1266,6 +1266,7 @@
     "sfb_product_ph": "Select or enter product code...",
     "sfb_barcode_ph": "Select or enter barcode...",
     "barcode_scan_title": "Scan code",
+    "barcode_scan_flash": "Camera light",
     "barcode_scan_hint": "Place the code in view. You can scan multiple codes in sequence.",
     "barcode_scan_loading": "Opening camera and reader…",
     "barcode_scan_camera_error": "Could not open the camera. Check camera permission and HTTPS, or select an image.",

@@ -1,0 +1,145 @@
+.container {
+  padding: 0;
+  overflow: hidden;
+  background: #111;
+}
+
+.body {
+  padding: 0;
+}
+
+.viewfinder {
+  position: relative;
+  width: 100%;
+  height: min(74dvh, 620px);
+  min-height: 320px;
+  overflow: hidden;
+  isolation: isolate;
+  background: #111;
+  color: white;
+}
+
+.video,
+.detected {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.video {
+  object-fit: cover;
+}
+
+.topBar,
+.bottomBar {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.topBar {
+  inset: 0 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) 16px 24px;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 55%), transparent);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.bottomBar {
+  inset: auto 0 0;
+  justify-content: center;
+  padding: 24px 16px max(20px, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgb(0 0 0 / 65%), transparent);
+}
+
+.control {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 50%;
+  background: rgb(20 20 20 / 60%);
+  color: white;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.control[aria-pressed='true'] {
+  background: #fff;
+  color: #171717;
+}
+
+.control:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.guide {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  width: min(80%, 340px);
+  aspect-ratio: 1.55;
+  transform: translate(-50%, -50%);
+  border-radius: 12px;
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 38%);
+  pointer-events: none;
+}
+
+.guide svg,
+.detected {
+  width: 100%;
+  height: 100%;
+}
+
+.guide path,
+.detected path {
+  fill: none;
+  stroke: white;
+  stroke-width: 3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 7 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.detected {
+  pointer-events: none;
+}
+
+.detected path {
+  stroke: #34e89e;
+  stroke-width: 4px;
+}
+
+.error {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  right: 16px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transform: translateY(-50%);
+}
+
+@media (max-width: 640px) {
+  .modalWrap :global(.ant-modal) {
+    margin: 0 auto;
+    max-width: 100%;
+  }
+
+  .container {
+    border-radius: 0;
+  }
+
+  .viewfinder {
+    height: 100dvh;
+    min-height: 0;
+  }
+}
