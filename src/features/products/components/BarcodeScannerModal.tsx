@@ -65,6 +65,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const viewfinderRef = useRef<HTMLDivElement>(null);
+  const guideRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const callbacks = useRef({ onClose, onScan });
@@ -158,14 +159,24 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
           if (stopped || completed.current) return;
           try {
             if (!document.hidden && video && context && video.readyState >= 2 && video.videoWidth) {
-              const view = viewfinderRef.current;
-              const cover = view?.clientWidth && view.clientHeight
-                ? Math.max(view.clientWidth / video.videoWidth, view.clientHeight / video.videoHeight)
-                : 1;
-              const sourceWidth = view?.clientWidth ? Math.min(video.videoWidth, view.clientWidth / cover) : video.videoWidth;
-              const sourceHeight = view?.clientHeight ? Math.min(video.videoHeight, view.clientHeight / cover) : video.videoHeight;
-              const sourceX = (video.videoWidth - sourceWidth) / 2;
-              const sourceY = (video.videoHeight - sourceHeight) / 2;
+              const view = viewfinderRef.current?.getBoundingClientRect();
+              const guide = guideRef.current?.getBoundingClientRect();
+              if (!view?.width || !view.height || !guide?.width || !guide.height) {
+                timer = setTimeout(() => void scan(), SCAN_INTERVAL_MS);
+                return;
+              }
+              // Map the visible guide through object-fit: cover into camera pixels.
+              const cover = Math.max(view.width / video.videoWidth, view.height / video.videoHeight);
+              const offsetX = (video.videoWidth * cover - view.width) / 2;
+              const offsetY = (video.videoHeight * cover - view.height) / 2;
+              const sourceX = Math.max(0, (guide.left - view.left + offsetX) / cover);
+              const sourceY = Math.max(0, (guide.top - view.top + offsetY) / cover);
+              const sourceWidth = Math.min(video.videoWidth - sourceX, guide.width / cover);
+              const sourceHeight = Math.min(video.videoHeight - sourceY, guide.height / cover);
+              if (sourceWidth <= 0 || sourceHeight <= 0) {
+                timer = setTimeout(() => void scan(), SCAN_INTERVAL_MS);
+                return;
+              }
               const scale = Math.min(1, MAX_FRAME_EDGE / Math.max(sourceWidth, sourceHeight));
               const width = Math.max(1, Math.round(sourceWidth * scale));
               const height = Math.max(1, Math.round(sourceHeight * scale));
@@ -249,17 +260,19 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
           <button type="button" className={styles.control} onClick={onClose} aria-label={t('close')}><X size={22} /></button>
           <span>{t('barcode_scan_title')}</span>
         </div>
-        {!cameraError && !scanError && !confirmed && (
-          <div className={styles.guide} aria-hidden="true">
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-              <path d={cornerPath({ x: 2, y: 2, width: 96, height: 96 })} />
-            </svg>
+        {!cameraError && !scanError && (
+          <div ref={guideRef} className={styles.guide}>
+            {confirmed && boxes.length > 0 ? (
+              <svg className={styles.detected} viewBox={`0 0 ${frame.width} ${frame.height}`} preserveAspectRatio="none" aria-hidden="true">
+                {boxes.map((box, index) => <path key={index} d={cornerPath(box)} vectorEffect="non-scaling-stroke" />)}
+              </svg>
+            ) : (
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <path d={cornerPath({ x: 2, y: 2, width: 96, height: 96 })} />
+              </svg>
+            )}
+            <span className={styles.guideHint}>{t('barcode_scan_hint')}</span>
           </div>
-        )}
-        {confirmed && boxes.length > 0 && (
-          <svg className={styles.detected} viewBox={`0 0 ${frame.width} ${frame.height}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-            {boxes.map((box, index) => <path key={index} d={cornerPath(box)} vectorEffect="non-scaling-stroke" />)}
-          </svg>
         )}
         {(cameraError || scanError || noCode) && (
           <div className={styles.error}>

@@ -80,14 +80,26 @@
 
 .guide {
   position: absolute;
-  top: 46%;
+  top: 48%;
   left: 50%;
-  width: min(80%, 340px);
-  aspect-ratio: 1.55;
+  width: 94%;
+  height: min(56%, 460px);
   transform: translate(-50%, -50%);
   border-radius: 12px;
-  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 38%);
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 20%);
   pointer-events: none;
+}
+
+.guideHint {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 0;
+  width: 100%;
+  color: white;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 85%);
 }
 
 .guide svg,

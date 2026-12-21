@@ -1267,7 +1267,7 @@
     "sfb_barcode_ph": "Chọn hoặc nhập barcode...",
     "barcode_scan_title": "Quét mã",
     "barcode_scan_flash": "Đèn camera",
-    "barcode_scan_hint": "Đưa mã vào khung hình. Bạn có thể quét liên tiếp nhiều mã.",
+    "barcode_scan_hint": "Đưa toàn bộ mã vào trong khung",
     "barcode_scan_loading": "Đang mở camera và bộ đọc…",
     "barcode_scan_camera_error": "Không mở được camera. Hãy kiểm tra quyền camera và mở bằng HTTPS, hoặc chọn ảnh.",
     "barcode_scan_error": "Không đọc được mã. Hãy thử lại hoặc chọn ảnh khác.",
