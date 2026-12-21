@@ -63,21 +63,29 @@ export function getBarcodeReader(): Promise<DecodeImage> {
         overrides: { locateFile: (path, prefix) => (path.endsWith('.wasm') ? readerWasmUrl : prefix + path) },
         fireImmediately: true,
       });
-      return async (image: ImageData | Blob, thorough = false) =>
-        (await readBarcodes(image, {
-          maxNumberOfSymbols: 32,
-          tryHarder: thorough,
-          tryRotate: true,
-          tryInvert: true,
-          tryDownscale: true,
-          tryDenoise: thorough,
-          textMode: 'Plain',
-        }))
-          .filter((result) => result.isValid && result.text)
-          .map((result) => ({
-            text: result.text,
-            points: [result.position.topLeft, result.position.topRight, result.position.bottomRight, result.position.bottomLeft],
-          }));
+      let fallback: Promise<DecodeImage> | undefined;
+      return async (image: ImageData | Blob, thorough = false) => {
+        if (fallback) return (await fallback)(image, thorough);
+        try {
+          return (await readBarcodes(image, {
+            maxNumberOfSymbols: 32,
+            tryHarder: thorough,
+            tryRotate: true,
+            tryInvert: true,
+            tryDownscale: true,
+            tryDenoise: thorough,
+            textMode: 'Plain',
+          }))
+            .filter((result) => result.isValid && result.text)
+            .map((result) => ({
+              text: result.text,
+              points: [result.position.topLeft, result.position.topRight, result.position.bottomRight, result.position.bottomLeft],
+            }));
+        } catch {
+          fallback = createJavaScriptReader();
+          return (await fallback)(image, thorough);
+        }
+      };
     } catch {
       return createJavaScriptReader();
     }

@@ -11,8 +11,7 @@
 .viewfinder {
   position: relative;
   width: 100%;
-  height: min(74dvh, 620px);
-  min-height: 320px;
+  height: 80dvh;
   overflow: hidden;
   isolation: isolate;
   background: #111;
@@ -43,7 +42,7 @@
 .topBar {
   inset: 0 0 auto;
   padding: max(16px, env(safe-area-inset-top)) 16px 24px;
-  background: linear-gradient(to bottom, rgb(0 0 0 / 55%), transparent);
+  background: linear-gradient(to bottom, rgb(0 0 0 / 25%), transparent);
   font-size: 16px;
   font-weight: 600;
 }
@@ -52,7 +51,7 @@
   inset: auto 0 0;
   justify-content: center;
   padding: 24px 16px max(20px, env(safe-area-inset-bottom));
-  background: linear-gradient(to top, rgb(0 0 0 / 65%), transparent);
+  background: linear-gradient(to top, rgb(0 0 0 / 30%), transparent);
 }
 
 .control {
@@ -86,7 +85,6 @@
   height: min(56%, 460px);
   transform: translate(-50%, -50%);
   border-radius: 12px;
-  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 20%);
   pointer-events: none;
 }
 
@@ -123,6 +121,11 @@
   pointer-events: none;
 }
 
+.tracked {
+  transform-origin: 0 0;
+  transition: transform 150ms linear;
+}
+
 .detected path {
   stroke: #34e89e;
   stroke-width: 4px;
@@ -140,18 +143,7 @@
   transform: translateY(-50%);
 }
 
-@media (max-width: 640px) {
-  .modalWrap :global(.ant-modal) {
-    margin: 0 auto;
-    max-width: 100%;
-  }
-
-  .container {
-    border-radius: 0;
-  }
-
-  .viewfinder {
-    height: 100dvh;
-    min-height: 0;
-  }
+.modalWrap :global(.ant-modal) {
+  margin: 0 auto;
+  max-width: 80vw;
 }
