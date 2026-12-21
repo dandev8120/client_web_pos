@@ -5,8 +5,8 @@ import {
 } from '@/features/catalogs/components/CatalogOptionContent';
 import { formatThousands } from '@/utils/text';
 import { PAGE_TOUR_TARGETS } from '@/constants/pageTours';
-import React, { useEffect, useMemo, useState } from 'react';
-import { Form, Row, Col, InputNumber, Select, Button, Tooltip } from 'antd';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Form, Row, Col, InputNumber, Select, Button, Tooltip, Spin } from 'antd';
 import {
   SearchOutlined,
   FilterOutlined,
@@ -41,6 +41,8 @@ import {
   StockMaHHBC,
 } from '@/services/stockMetaService';
 
+const BarcodeScannerModal = lazy(() => import('./BarcodeScannerModal'));
+
 interface StockFilterBarProps {
   form: any;
   isExpanded: boolean;
@@ -66,6 +68,13 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
   hiddenActions,
 }) => {
   const { t, i18n } = useTranslation();
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const addScannedCodes = useCallback((codes: string[]) => {
+    const current = form.getFieldValue('maBC') as string[] | undefined;
+    const values = current ?? [];
+    const next = [...new Set([...values, ...codes])];
+    if (next.length !== values.length) form.setFieldValue('maBC', next);
+  }, [form]);
   const isActionHidden = (code: string) => Boolean(hiddenActions?.includes(code));
 
   const [tenantBranches, setTenantBranches] = useState<TenantBranch[]>(() => siteService.getTenantBranches());
@@ -235,7 +244,25 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
         <Col data-tour={PAGE_TOUR_TARGETS.barcode} xs={24} sm={12} md={6} lg={6}>
           <Form.Item
             name="maBC"
-            label={labelWrap(<BarcodeOutlined className="mr-1 text-amber-500" />, t('ofb_barcode'))}
+            label={labelWrap(
+              <BarcodeOutlined
+                className="mr-1 pointer-events-auto cursor-pointer text-amber-500"
+                role="button"
+                tabIndex={0}
+                aria-label={t('barcode_scan_title')}
+                title={t('barcode_scan_title')}
+                onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
+                onClick={(event) => { event.preventDefault(); event.stopPropagation(); setScannerOpen(true); }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setScannerOpen(true);
+                  }
+                }}
+              />,
+              t('ofb_barcode'),
+            )}
             className="floating-label-wrap"
           >
             <Select
@@ -360,6 +387,11 @@ export const StockFilterBar: React.FC<StockFilterBarProps> = ({
           )}
         </div>
       </div>
+      {scannerOpen && (
+        <Suspense fallback={<Spin fullscreen />}>
+          <BarcodeScannerModal onClose={() => setScannerOpen(false)} onScan={addScannedCodes} />
+        </Suspense>
+      )}
     </Form>
   );
 };

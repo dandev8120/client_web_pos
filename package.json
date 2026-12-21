@@ -31,6 +31,7 @@
     "@tiptap/starter-kit": "^3.35.2",
     "@vitejs/plugin-react": "^6.1.2",
     "@xyflow/react": "^12.12.0",
+    "@zxing/library": "^0.23.0",
     "antd": "^6.6.5",
     "axios": "^1.20.0",
     "compression": "^1.8.2",
@@ -59,7 +60,8 @@
     "react-router-dom": "^7.18.4",
     "remark-gfm": "^4.0.1",
     "vite": "^8.3.3",
-    "write-excel-file": "4.1.1"
+    "write-excel-file": "4.1.1",
+    "zxing-wasm": "^3.1.9"
   },
   "devDependencies": {
     "@sonar/scan": "^5.1.0",
