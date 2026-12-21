@@ -1,5 +1,5 @@
 import { DATA_SCOPE_UPDATED_EVENT, STORAGE_KEYS } from '@/constants/storageKeys';
-import { SESSION_CACHE_RESET_EVENT, getSessionCacheEpoch } from '@/utils/authStorage';
+import { SESSION_CACHE_RESET_EVENT, getSessionCacheEpoch, type SessionCacheResetDetail } from '@/utils/authStorage';
 import { openDB, type IDBPDatabase } from 'idb';
 import { stockEndpoints } from '@/api/endpoints';
 import { accessControlService } from './accessControlService';
@@ -322,7 +322,16 @@ if (typeof window !== 'undefined') {
       })
       .catch((error) => console.warn('resetSessionCache: Không xóa được cache danh mục.', error));
   };
-  window.addEventListener(SESSION_CACHE_RESET_EVENT, resetReferences);
+  window.addEventListener(SESSION_CACHE_RESET_EVENT, (event) => {
+    const detail = (event as CustomEvent<SessionCacheResetDetail>).detail;
+    if (detail?.preserveReferences) {
+      maHHBCRefresh = null;
+      maKhoRefresh = null;
+      catalogMemory = null;
+      return;
+    }
+    resetReferences();
+  });
   window.addEventListener(DATA_SCOPE_UPDATED_EVENT, () => {
     scopeRevision++;
     try {

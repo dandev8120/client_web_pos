@@ -14,25 +14,26 @@ export function getAccessTokenSid(token?: string): string {
 }
 
 export const SESSION_CACHE_RESET_EVENT = 'session-cache-reset';
+export interface SessionCacheResetDetail {
+  preserveReferences: boolean;
+}
 let sessionCacheEpoch = 0;
 let activeSessionKey: string | null = null;
 export const getSessionCacheEpoch = () => sessionCacheEpoch;
 
 /** Only server-derived session data; never delete audit outbox, OIDC state or printer settings. */
-export function resetSessionCaches(): void {
+export function resetSessionCaches(preserveReferences = false): void {
   activeSessionKey = null;
   sessionCacheEpoch++;
   const keys = [
     STORAGE_KEYS.APP_CONFIG,
     STORAGE_KEYS.FUNCTION,
-    STORAGE_KEYS.TENANT_BRANCHES,
-    STORAGE_KEYS.STOCK_MAHH_BC,
-    STORAGE_KEYS.STOCK_MAKHO,
-    STORAGE_KEYS.VALUES_VUVIEC,
-    STORAGE_KEYS.VALUES_LHKD,
-    STORAGE_KEYS.VALUES_NHANVIEN,
-    'STOCK_MAHH_BC',
     'appPreferences',
+    ...(!preserveReferences ? [
+      STORAGE_KEYS.TENANT_BRANCHES, STORAGE_KEYS.STOCK_MAHH_BC, STORAGE_KEYS.STOCK_MAKHO,
+      STORAGE_KEYS.VALUES_VUVIEC, STORAGE_KEYS.VALUES_LHKD, STORAGE_KEYS.VALUES_NHANVIEN,
+      'STOCK_MAHH_BC',
+    ] : []),
   ];
   try {
     for (const key of Object.keys(localStorage)) {
@@ -48,12 +49,13 @@ export function resetSessionCaches(): void {
   } catch {
     /* Storage can be unavailable. */
   }
-  window.dispatchEvent(new Event(SESSION_CACHE_RESET_EVENT));
+  window.dispatchEvent(new CustomEvent<SessionCacheResetDetail>(SESSION_CACHE_RESET_EVENT, { detail: { preserveReferences } }));
 }
 
 export function beginSessionCache(key: string): boolean {
   if (activeSessionKey === key) return false;
-  resetSessionCaches();
+  const restoringSession = activeSessionKey === null;
+  resetSessionCaches(restoringSession);
   activeSessionKey = key;
   return true;
 }

@@ -126,7 +126,7 @@ export class OrderService {
   }
 
   /**
-   * Flow 2: GET /api/receipts-center/detail/{soCTu}/{maSite}?forceRefresh={forceRefresh}
+   * Flow 2: GET /api/receipts-center/detail/{maSite}/{soCTu}?forceRefresh={forceRefresh}
    */
   public async getReceiptDetail(
     site: string,
