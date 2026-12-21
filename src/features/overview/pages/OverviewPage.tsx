@@ -995,7 +995,7 @@ const OverviewPage: React.FC = () => {
         const siteName = branch.tenSite || t('ofb_no_store_name');
         return {
           value: branch.maSite,
-          label: `[${branch.maSite}] ${siteName}`,
+          label: `${branch.maSite}(${siteName})`,
           searchText: `${groupCode} ${branch.maSite} ${siteName} ${branch.nhomSite?.tenNhomSite || ''}`,
           branch: { ...branch, maNhomSite: groupCode, tenSite: siteName },
         };

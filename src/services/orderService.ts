@@ -67,7 +67,7 @@ export class OrderService {
     const json = result.data;
 
     if (!result.success || (json && (json.success === false || json.isSuccess === false))) {
-      const message = extractErrorMessage(json) ?? result.message ?? 'Tìm kiếm chứng từ thất bại từ máy chủ';
+      const message = extractErrorMessage(json) ?? result.message ?? 'Tìm kiếm chứng từ thất bại';
       throw toApiResponseError({ ...result, success: false, data: json, message });
     }
 
@@ -221,7 +221,7 @@ export class OrderService {
       const fileName = invoiceRepresentationFileName(result.data.fileName, siteNo, receiptNo);
       return { blob: result.data.blob, fileName };
     } catch (err: any) {
-      const axiosError = getAxiosErrorMessage(err, 'Lỗi kết nối API lấy hóa đơn VAT');
+      const axiosError = getAxiosErrorMessage(err, 'Lỗi kết nối hóa đơn VAT');
       throw new Error(axiosError.message || 'Tải hóa đơn VAT thất bại');
     }
   }
