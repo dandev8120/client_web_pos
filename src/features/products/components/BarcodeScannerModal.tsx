@@ -14,9 +14,10 @@ type Point = BarcodeDetection['points'][number];
 interface TrackedBox { text: string; points: Point[] }
 interface TorchCapabilities extends MediaTrackCapabilities { torch?: boolean }
 
-const SCAN_INTERVAL_MS = 45;
-const MAX_FRAME_EDGE = 1440;
-const DETAIL_FRAME_EDGE = 2200;
+const SCAN_INTERVAL_MS = 16;
+const MAX_FRAME_EDGE = 1280;
+const DETAIL_FRAME_EDGE = 1800;
+const SCAN_ROTATIONS = [0, 30, -30, 60, -60, 45, -45, 90];
 const CONFIRM_MS = 650;
 const TRACK_LINGER_MS = 450;
 
@@ -183,7 +184,8 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
                   timer = setTimeout(() => void scan(), SCAN_INTERVAL_MS);
                   return;
                 }
-                const thorough = missedFrames > 0 && missedFrames % 5 === 0;
+                const rotation = SCAN_ROTATIONS[missedFrames % SCAN_ROTATIONS.length];
+                const thorough = missedFrames > 0 && missedFrames % SCAN_ROTATIONS.length === SCAN_ROTATIONS.length - 1;
                 const edge = thorough ? DETAIL_FRAME_EDGE : MAX_FRAME_EDGE;
                 const scale = Math.min(1, edge / Math.max(sourceWidth, sourceHeight));
                 const width = Math.max(1, Math.round(sourceWidth * scale));
@@ -193,7 +195,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
                   canvas.height = height;
                 }
                 context.drawImage(video, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, width, height);
-                const results = await liveReader.decode(context.getImageData(0, 0, width, height), thorough);
+                const results = await liveReader.decode(context.getImageData(0, 0, width, height), thorough, rotation);
                 if (stopped) return;
                 readerFailures = 0;
                 if (results.length) {
