@@ -3,6 +3,7 @@ import { Flashlight, FlashlightOff, Image, RotateCcw, SwitchCamera, X } from 'lu
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBarcodeReader, type BarcodeDetection } from '@/services/barcodeReader';
+import { createLiveBarcodeReader } from '@/services/barcodeLiveReader';
 import styles from './BarcodeScannerModal.module.css';
 
 interface BarcodeScannerModalProps {
@@ -10,38 +11,27 @@ interface BarcodeScannerModalProps {
   onScan: (codes: string[]) => void;
 }
 
-interface ScanBox { x: number; y: number; width: number; height: number }
-interface TrackedBox extends ScanBox { text: string }
+type Point = BarcodeDetection['points'][number];
+interface TrackedBox { text: string; points: Point[] }
 interface TorchCapabilities extends MediaTrackCapabilities { torch?: boolean }
 
-const SCAN_INTERVAL_MS = 180;
-const MAX_FRAME_EDGE = 1920;
+const SCAN_INTERVAL_MS = 45;
+const MAX_FRAME_EDGE = 1440;
+const DETAIL_FRAME_EDGE = 2200;
 const CONFIRM_MS = 650;
 const TRACK_LINGER_MS = 450;
 
-function detectionBox(points: BarcodeDetection['points']): ScanBox | null {
-  if (!points.length) return null;
-  const x = Math.min(...points.map((point) => point.x));
-  const y = Math.min(...points.map((point) => point.y));
-  const width = Math.max(1, Math.max(...points.map((point) => point.x)) - x);
-  const height = Math.max(1, Math.max(...points.map((point) => point.y)) - y);
-  const paddingY = Math.max(0, (width * 0.12 - height) / 2);
-  return {
-    x, y: Math.max(0, y - paddingY),
-    width, height: height + paddingY * 2,
-  };
-}
-
-function cornerPath({ x, y, width, height }: ScanBox): string {
-  const right = x + width;
-  const bottom = y + height;
-  const length = Math.min(width, height) * 0.25;
-  return [
-    `M ${x} ${y + length} V ${y} H ${x + length}`,
-    `M ${right - length} ${y} H ${right} V ${y + length}`,
-    `M ${right} ${bottom - length} V ${bottom} H ${right - length}`,
-    `M ${x + length} ${bottom} H ${x} V ${bottom - length}`,
-  ].join(' ');
+function cornerPath(points: Point[]): string {
+  if (points.length !== 4) return '';
+  const interpolate = (from: Point, to: Point) => ({
+    x: from.x + (to.x - from.x) * 0.24,
+    y: from.y + (to.y - from.y) * 0.24,
+  });
+  return points.map((point, index) => {
+    const before = interpolate(point, points[(index + 3) % 4]);
+    const after = interpolate(point, points[(index + 1) % 4]);
+    return `M ${before.x} ${before.y} L ${point.x} ${point.y} L ${after.x} ${after.y}`;
+  }).join(' ');
 }
 
 function preferContinuousFocus(track: MediaStreamTrack) {
@@ -80,8 +70,6 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
   const [torchAvailable, setTorchAvailable] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [boxes, setBoxes] = useState<TrackedBox[]>([]);
-  const [frame, setFrame] = useState({ width: 1, height: 1 });
-  const frameRef = useRef({ width: 1, height: 1 });
 
   useEffect(() => { callbacks.current = { onClose, onScan }; }, [onClose, onScan]);
   useEffect(() => {
@@ -110,6 +98,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
     let stopped = false;
     let stream: MediaStream | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const liveReader = createLiveBarcodeReader();
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d', { willReadFrequently: true });
     setCameraError(false);
@@ -163,7 +152,6 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
 
       const startReader = async () => {
         try {
-          const decode = await getBarcodeReader();
           if (stopped) return;
           let missedFrames = 0;
           const scan = async () => {
@@ -187,7 +175,9 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
                   timer = setTimeout(() => void scan(), SCAN_INTERVAL_MS);
                   return;
                 }
-                const scale = Math.min(1, MAX_FRAME_EDGE / Math.max(sourceWidth, sourceHeight));
+                const thorough = missedFrames > 0 && missedFrames % 5 === 0;
+                const edge = thorough ? DETAIL_FRAME_EDGE : MAX_FRAME_EDGE;
+                const scale = Math.min(1, edge / Math.max(sourceWidth, sourceHeight));
                 const width = Math.max(1, Math.round(sourceWidth * scale));
                 const height = Math.max(1, Math.round(sourceHeight * scale));
                 if (canvas.width !== width || canvas.height !== height) {
@@ -195,24 +185,22 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
                   canvas.height = height;
                 }
                 context.drawImage(video, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, width, height);
-                const results = await decode(context.getImageData(0, 0, width, height), missedFrames % 4 === 3);
+                const results = await liveReader.decode(context.getImageData(0, 0, width, height), thorough);
                 if (stopped) return;
                 if (results.length) {
-                  const sameFrame = frameRef.current.width === width && frameRef.current.height === height;
-                  if (!sameFrame) {
-                    frameRef.current = { width, height };
-                    setFrame(frameRef.current);
-                  }
                   lastDetection.current = Date.now();
                   setBoxes((previous) => results.flatMap((result) => {
-                    const box = detectionBox(result.points);
-                    if (!box) return [];
-                    const old = sameFrame ? previous.find((item) => item.text === result.text) : undefined;
-                    const blend = (from: number, to: number) => from + (to - from) * 0.6;
-                    return [old ? {
-                      text: result.text, x: blend(old.x, box.x), y: blend(old.y, box.y),
-                      width: blend(old.width, box.width), height: blend(old.height, box.height),
-                    } : { ...box, text: result.text }];
+                    if (result.points.length !== 4) return [];
+                    const old = previous.find((item) => item.text === result.text);
+                    const points = result.points.map((raw, index) => {
+                      const point = { x: raw.x * 1000 / width, y: raw.y * 1000 / height };
+                      const prior = old?.points[index];
+                      return prior ? {
+                        x: prior.x + (point.x - prior.x) * 0.8,
+                        y: prior.y + (point.y - prior.y) * 0.8,
+                      } : point;
+                    });
+                    return [{ text: result.text, points }];
                   }));
                   accept(results.map((result) => result.text));
                   missedFrames = 0;
@@ -239,6 +227,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
     return () => {
       stopped = true;
       clearTimeout(timer);
+      liveReader.dispose();
       stream?.getTracks().forEach((track) => track.stop());
       trackRef.current = null;
       if (video) video.srcObject = null;
@@ -274,7 +263,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
 
   return (
     <Modal
-      open centered closable={false} footer={null} width="80vw"
+      open centered closable={false} footer={null} width="100vw"
       onCancel={onClose} destroyOnHidden
       classNames={{ container: styles.container, body: styles.body }}
       wrapClassName={styles.modalWrap}
@@ -287,21 +276,10 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
           <button type="button" className={styles.control} onClick={onClose} aria-label={t('close')}><X size={22} /></button>
           <span>{t('barcode_scan_title')}</span>
         </div>
-        {!cameraError && boxes.length === 0 && (
-          <div className={styles.guide}>
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <path d={cornerPath({ x: 2, y: 2, width: 96, height: 96 })} />
-              </svg>
-            <span className={styles.guideHint}>{t('barcode_scan_hint')}</span>
-          </div>
-        )}
         {boxes.length > 0 && (
-          <svg className={styles.detected} viewBox={`0 0 ${frame.width} ${frame.height}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <svg className={styles.detected} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
             {boxes.map((box) => (
-              <g key={box.text} className={styles.tracked}
-                style={{ transform: `translate(${box.x}px, ${box.y}px) scale(${box.width / 100}, ${box.height / 100})` }}>
-                <path d={cornerPath({ x: 0, y: 0, width: 100, height: 100 })} vectorEffect="non-scaling-stroke" />
-              </g>
+              <path key={box.text} d={cornerPath(box.points)} vectorEffect="non-scaling-stroke" />
             ))}
           </svg>
         )}

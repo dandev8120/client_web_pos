@@ -166,6 +166,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     worker: {
+      format: 'es',
       rollupOptions: {
         output: { entryFileNames: 'assets/[hash].js', chunkFileNames: 'assets/[hash].js' },
       },

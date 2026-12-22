@@ -6,7 +6,7 @@ export interface BarcodeDetection {
   points: { x: number; y: number }[];
 }
 
-type DecodeImage = (image: ImageData | Blob, thorough?: boolean) => Promise<BarcodeDetection[]>;
+type DecodeImage = (image: ImageData | Blob, thorough?: boolean, maxSymbols?: number) => Promise<BarcodeDetection[]>;
 
 async function createJavaScriptReader(): Promise<DecodeImage> {
   const { BinaryBitmap, HybridBinarizer, MultiFormatReader, RGBLuminanceSource, NotFoundException, DecodeHintType } =
@@ -40,10 +40,19 @@ async function createJavaScriptReader(): Promise<DecodeImage> {
       const source = new RGBLuminanceSource(luminance, pixels.width, pixels.height);
       const hints = thorough ? new Map([[DecodeHintType.TRY_HARDER, true]]) : undefined;
       const result = reader.decode(new BinaryBitmap(new HybridBinarizer(source)), hints);
-      return [{
-        text: result.getText(),
-        points: (result.getResultPoints() ?? []).map((point) => ({ x: point.getX(), y: point.getY() })),
-      }];
+      const points = (result.getResultPoints() ?? []).map((point) => ({ x: point.getX(), y: point.getY() }));
+      // QR finder centers arrive as bottom-left, top-left, top-right.
+      if (points.length === 3) {
+        const [bl, tl, tr] = points;
+        points.splice(0, 3, tl, tr, { x: tr.x + bl.x - tl.x, y: tr.y + bl.y - tl.y }, bl);
+      } else if (points.length === 2) {
+        const [a, b] = points;
+        const dx = (b.y - a.y) * 0.08;
+        const dy = (a.x - b.x) * 0.08;
+        points.splice(0, 2, { x: a.x + dx, y: a.y + dy }, { x: b.x + dx, y: b.y + dy },
+          { x: b.x - dx, y: b.y - dy }, { x: a.x - dx, y: a.y - dy });
+      }
+      return [{ text: result.getText(), points }];
     } catch (error) {
       if (error instanceof NotFoundException) return [];
       throw error;
@@ -64,14 +73,14 @@ export function getBarcodeReader(): Promise<DecodeImage> {
         fireImmediately: true,
       });
       let fallback: Promise<DecodeImage> | undefined;
-      return async (image: ImageData | Blob, thorough = false) => {
+      return async (image: ImageData | Blob, thorough = false, maxSymbols = 32) => {
         if (fallback) return (await fallback)(image, thorough);
         try {
           return (await readBarcodes(image, {
-            maxNumberOfSymbols: 32,
+            maxNumberOfSymbols: maxSymbols,
             tryHarder: thorough,
             tryRotate: true,
-            tryInvert: true,
+            tryInvert: thorough,
             tryDownscale: true,
             tryDenoise: thorough,
             textMode: 'Plain',

@@ -2,6 +2,7 @@
   padding: 0;
   overflow: hidden;
   background: #111;
+  border-radius: 0;
 }
 
 .body {
@@ -11,6 +12,7 @@
 .viewfinder {
   position: relative;
   width: 100%;
+  height: 80vh;
   height: 80dvh;
   overflow: hidden;
   isolation: isolate;
@@ -127,7 +129,7 @@
 }
 
 .detected path {
-  stroke: #34e89e;
+  stroke: #ffdd35;
   stroke-width: 4px;
 }
 
@@ -145,5 +147,7 @@
 
 .modalWrap :global(.ant-modal) {
   margin: 0 auto;
-  max-width: 80vw;
+  width: 100vw;
+  max-width: 100vw;
+  padding: 0;
 }
