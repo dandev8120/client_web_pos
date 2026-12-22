@@ -62,6 +62,16 @@ async function createJavaScriptReader(): Promise<DecodeImage> {
   };
 }
 
+let javascriptReaderPromise: Promise<DecodeImage> | undefined;
+
+export function getJavaScriptBarcodeReader(): Promise<DecodeImage> {
+  javascriptReaderPromise ??= createJavaScriptReader().catch((error) => {
+    javascriptReaderPromise = undefined;
+    throw error;
+  });
+  return javascriptReaderPromise;
+}
+
 let readerPromise: Promise<DecodeImage> | undefined;
 
 /** Load the decoder only when the scanner is opened. */

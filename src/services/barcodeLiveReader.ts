@@ -1,52 +1,69 @@
-import { getBarcodeReader, type BarcodeDetection } from './barcodeReader';
+import { getJavaScriptBarcodeReader, type BarcodeDetection } from './barcodeReader';
 
 interface WorkerResponse {
   results?: BarcodeDetection[];
   failed?: boolean;
 }
 
-/** Decode camera frames off the UI thread when module workers are available. */
+const WORKER_START_TIMEOUT_MS = 6000;
+const WORKER_FRAME_TIMEOUT_MS = 3000;
+
+/** Decode live frames in a worker, with a recoverable JavaScript fallback. */
 export function createLiveBarcodeReader() {
   let worker: Worker | undefined;
-  let pending: ((results: BarcodeDetection[]) => void) | undefined;
+  let pending: ((results: BarcodeDetection[] | null) => void) | undefined;
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  let ready = false;
   let disposed = false;
-  try {
-    worker = new Worker(new URL('./barcodeReader.worker.ts', import.meta.url), { type: 'module' });
-  } catch {
-    // The main-thread decoder remains available on older browsers.
-  }
 
+  const finish = (results: BarcodeDetection[] | null) => {
+    clearTimeout(watchdog);
+    watchdog = undefined;
+    const resolve = pending;
+    pending = undefined;
+    resolve?.(results);
+  };
   const stopWorker = () => {
     worker?.terminate();
     worker = undefined;
-    pending?.([]);
-    pending = undefined;
+    finish(null);
   };
-  if (worker) {
+
+  try {
+    worker = new Worker(new URL('./barcodeReader.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
       if (event.data.failed) {
         stopWorker();
         return;
       }
-      pending?.(event.data.results ?? []);
-      pending = undefined;
+      ready = true;
+      finish(event.data.results ?? []);
     };
     worker.onerror = stopWorker;
+    worker.onmessageerror = stopWorker;
+  } catch {
+    stopWorker();
   }
 
   return {
     async decode(image: ImageData, thorough: boolean): Promise<BarcodeDetection[]> {
+      if (disposed || pending) return [];
+      if (worker) {
+        const results = await new Promise<BarcodeDetection[] | null>((resolve) => {
+          pending = resolve;
+          watchdog = setTimeout(stopWorker, ready ? WORKER_FRAME_TIMEOUT_MS : WORKER_START_TIMEOUT_MS);
+          try {
+            // Keep the original frame available if the worker fails on this device.
+            const pixels = image.data.slice().buffer;
+            worker?.postMessage({ pixels, width: image.width, height: image.height, thorough }, [pixels]);
+          } catch {
+            stopWorker();
+          }
+        });
+        if (results !== null) return results;
+      }
       if (disposed) return [];
-      if (!worker) return (await getBarcodeReader())(image, thorough, 4);
-      if (pending) return [];
-      return new Promise((resolve) => {
-        pending = resolve;
-        try {
-          worker?.postMessage({ image, thorough }, [image.data.buffer as ArrayBuffer]);
-        } catch {
-          stopWorker();
-        }
-      });
+      return (await getJavaScriptBarcodeReader())(image, true, 4);
     },
     dispose() {
       disposed = true;

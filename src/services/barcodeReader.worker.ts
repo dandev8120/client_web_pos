@@ -1,9 +1,14 @@
-import { getBarcodeReader } from './barcodeReader';
+import { getBarcodeReader, getJavaScriptBarcodeReader } from './barcodeReader';
 
-self.onmessage = async (event: MessageEvent<{ image: ImageData; thorough: boolean }>) => {
+self.onmessage = async (event: MessageEvent<{ pixels: ArrayBuffer; width: number; height: number; thorough: boolean }>) => {
   try {
     const decode = await getBarcodeReader();
-    const results = await decode(event.data.image, event.data.thorough, 4);
+    const { pixels, width, height, thorough } = event.data;
+    const image = new ImageData(new Uint8ClampedArray(pixels), width, height);
+    let results = await decode(image, thorough, 4);
+    if (!results.length && thorough) {
+      results = await (await getJavaScriptBarcodeReader())(image, true, 4);
+    }
     self.postMessage({ results });
   } catch {
     self.postMessage({ failed: true });

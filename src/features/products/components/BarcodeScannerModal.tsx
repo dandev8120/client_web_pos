@@ -67,6 +67,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
   const [attempt, setAttempt] = useState(0);
   const [cameraError, setCameraError] = useState(false);
+  const [readerError, setReaderError] = useState(false);
   const [torchAvailable, setTorchAvailable] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [boxes, setBoxes] = useState<TrackedBox[]>([]);
@@ -102,6 +103,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d', { willReadFrequently: true });
     setCameraError(false);
+    setReaderError(false);
     setTorchAvailable(false);
     setTorchOn(false);
     setBoxes([]);
@@ -154,6 +156,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
         try {
           if (stopped) return;
           let missedFrames = 0;
+          let readerFailures = 0;
           const scan = async () => {
             if (stopped) return;
             try {
@@ -187,6 +190,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
                 context.drawImage(video, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, width, height);
                 const results = await liveReader.decode(context.getImageData(0, 0, width, height), thorough);
                 if (stopped) return;
+                readerFailures = 0;
                 if (results.length) {
                   lastDetection.current = Date.now();
                   setBoxes((previous) => results.flatMap((result) => {
@@ -212,7 +216,11 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
                 }
               }
             } catch {
-              // A camera frame can be unavailable during orientation changes.
+              // Brief frame failures can occur during orientation changes.
+              if (++readerFailures >= 3) {
+                setReaderError(true);
+                return;
+              }
             }
             if (!stopped) timer = setTimeout(() => void scan(), SCAN_INTERVAL_MS);
           };
@@ -283,9 +291,9 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
             ))}
           </svg>
         )}
-        {cameraError && (
+        {(cameraError || readerError) && (
           <div className={styles.error}>
-            <Alert type="warning" showIcon title={t('barcode_scan_camera_error')} />
+            <Alert type="warning" showIcon title={t(cameraError ? 'barcode_scan_camera_error' : 'barcode_scan_error')} />
             <button type="button" className={styles.control} aria-label={t('barcode_scan_retry')}
               onClick={() => setAttempt((value) => value + 1)}>
               <RotateCcw size={20} />
