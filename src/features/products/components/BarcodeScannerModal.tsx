@@ -2,8 +2,7 @@ import { Alert, Modal } from 'antd';
 import { Flashlight, FlashlightOff, Image, RotateCcw, SwitchCamera, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBarcodeReader, type BarcodeDetection } from '@/services/barcodeReader';
-import { createLiveBarcodeReader } from '@/services/barcodeLiveReader';
+import { createLiveBarcodeReader, getBarcodeReader, type BarcodeDetection } from '@/services/barcodeReader';
 import styles from './BarcodeScannerModal.module.css';
 
 interface BarcodeScannerModalProps {
@@ -34,20 +33,23 @@ function cornerPath(points: Point[]): string {
   }).join(' ');
 }
 
-function preferContinuousFocus(track: MediaStreamTrack) {
+function configureCamera(track: MediaStreamTrack) {
   try {
-    const capabilities = track.getCapabilities?.() as (MediaTrackCapabilities & { focusMode?: string[] }) | undefined;
-    if (capabilities?.focusMode?.includes('continuous')) {
-      void track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => {});
-    }
+    const capabilities = track.getCapabilities?.() as (MediaTrackCapabilities & {
+      focusMode?: string[]; zoom?: { min: number; max: number };
+    }) | undefined;
+    const settings: MediaTrackConstraintSet & { focusMode?: string; zoom?: number } = {};
+    if (capabilities?.focusMode?.includes('continuous')) settings.focusMode = 'continuous';
+    if (capabilities?.zoom && capabilities.zoom.min <= 1 && capabilities.zoom.max >= 1) settings.zoom = 1;
+    if (Object.keys(settings).length) void track.applyConstraints({ advanced: [settings] }).catch(() => {});
   } catch {
     // Camera controls vary by browser.
   }
 }
 
-function signalScan() {
+function signalScan(success: boolean) {
   try {
-    navigator.vibrate?.(35);
+    navigator.vibrate?.(success ? 35 : [70, 45, 70]);
   } catch {
     // The viewfinder still gives visual confirmation.
   }
@@ -68,6 +70,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
   const [attempt, setAttempt] = useState(0);
   const [cameraError, setCameraError] = useState(false);
   const [readerError, setReaderError] = useState(false);
+  const [imageError, setImageError] = useState(false);
   const [torchAvailable, setTorchAvailable] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [boxes, setBoxes] = useState<TrackedBox[]>([]);
@@ -88,7 +91,8 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
       return true;
     });
     if (!fresh.length) return;
-    signalScan();
+    setImageError(false);
+    signalScan(true);
     callbacks.current.onScan(fresh);
     finishTimer.current ??= setTimeout(() => callbacks.current.onClose(), CONFIRM_MS);
   };
@@ -99,11 +103,14 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
     let stopped = false;
     let stream: MediaStream | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const liveReader = createLiveBarcodeReader();
+    const liveReader = createLiveBarcodeReader(() => new Worker(
+      new URL('../../../workers/barcodeReader.worker.ts', import.meta.url), { type: 'module' },
+    ));
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d', { willReadFrequently: true });
     setCameraError(false);
     setReaderError(false);
+    setImageError(false);
     setTorchAvailable(false);
     setTorchOn(false);
     setBoxes([]);
@@ -111,12 +118,9 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
     async function start() {
       try {
         if (!navigator.mediaDevices?.getUserMedia || !context) throw new Error('Camera unavailable');
-        const portrait = window.matchMedia('(orientation: portrait)').matches;
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: facing },
-            width: { ideal: portrait ? 1080 : 1920 },
-            height: { ideal: portrait ? 1920 : 1080 },
           },
           audio: false,
         });
@@ -126,7 +130,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
         }
         const track = stream.getVideoTracks()[0];
         trackRef.current = track;
-        preferContinuousFocus(track);
+        configureCamera(track);
         try {
           setTorchAvailable(Boolean((track.getCapabilities?.() as TorchCapabilities | undefined)?.torch));
         } catch {
@@ -148,6 +152,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
         if (!stopped) {
           stream?.getTracks().forEach((track) => track.stop());
           setCameraError(true);
+          signalScan(false);
         }
         return;
       }
@@ -219,6 +224,7 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
               // Brief frame failures can occur during orientation changes.
               if (++readerFailures >= 3) {
                 setReaderError(true);
+                signalScan(false);
                 return;
               }
             }
@@ -258,12 +264,20 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
 
   const readFile = async (file?: File) => {
     if (!file) return;
+    setImageError(false);
     try {
       const results = await (await getBarcodeReader())(file, true);
       if (!mounted.current) return;
       if (results.length) accept(results.map((result) => result.text));
+      else {
+        setImageError(true);
+        signalScan(false);
+      }
     } catch {
-      // The live camera remains available if the selected image cannot be read.
+      if (mounted.current) {
+        setImageError(true);
+        signalScan(false);
+      }
     } finally {
       if (fileRef.current) fileRef.current.value = '';
     }
@@ -284,6 +298,12 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
           <button type="button" className={styles.control} onClick={onClose} aria-label={t('close')}><X size={22} /></button>
           <span>{t('barcode_scan_title')}</span>
         </div>
+        <div className={styles.guide} aria-hidden="true">
+          <span className={styles.cornerTopLeft} />
+          <span className={styles.cornerTopRight} />
+          <span className={styles.cornerBottomRight} />
+          <span className={styles.cornerBottomLeft} />
+        </div>
         {boxes.length > 0 && (
           <svg className={styles.detected} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
             {boxes.map((box) => (
@@ -291,13 +311,15 @@ export default function BarcodeScannerModal({ onClose, onScan }: Readonly<Barcod
             ))}
           </svg>
         )}
-        {(cameraError || readerError) && (
+        {(cameraError || readerError || imageError) && (
           <div className={styles.error}>
-            <Alert type="warning" showIcon title={t(cameraError ? 'barcode_scan_camera_error' : 'barcode_scan_error')} />
-            <button type="button" className={styles.control} aria-label={t('barcode_scan_retry')}
-              onClick={() => setAttempt((value) => value + 1)}>
-              <RotateCcw size={20} />
-            </button>
+            <Alert type="warning" showIcon title={t(cameraError ? 'barcode_scan_camera_error' : imageError ? 'barcode_scan_not_found' : 'barcode_scan_error')} />
+            {!imageError && (
+              <button type="button" className={styles.control} aria-label={t('barcode_scan_retry')}
+                onClick={() => setAttempt((value) => value + 1)}>
+                <RotateCcw size={20} />
+              </button>
+            )}
           </div>
         )}
         <div className={styles.bottomBar}>

@@ -1,4 +1,4 @@
-import { getBarcodeReader, getJavaScriptBarcodeReader } from './barcodeReader';
+import { getBarcodeReader, getJavaScriptBarcodeReader } from '../services/barcodeReader';
 
 self.onmessage = async (event: MessageEvent<{ pixels: ArrayBuffer; width: number; height: number; thorough: boolean }>) => {
   try {

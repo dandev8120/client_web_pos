@@ -81,56 +81,34 @@
 
 .guide {
   position: absolute;
-  top: 48%;
-  left: 50%;
-  width: 94%;
-  height: min(56%, 460px);
-  transform: translate(-50%, -50%);
-  border-radius: 12px;
+  inset: 15% 4%;
   pointer-events: none;
 }
 
-.guideHint {
+.guide span {
   position: absolute;
-  top: calc(100% + 12px);
-  left: 0;
-  width: 100%;
-  color: white;
-  font-size: 14px;
-  font-weight: 500;
-  text-align: center;
-  text-shadow: 0 1px 4px rgb(0 0 0 / 85%);
+  width: clamp(24px, 6vw, 40px);
+  height: clamp(24px, 6vw, 40px);
+  border: 0 solid rgb(255 255 255 / 90%);
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 65%));
 }
 
-.guide svg,
-.detected {
-  width: 100%;
-  height: 100%;
-}
+.cornerTopLeft { top: 0; left: 0; border-width: 3px 0 0 3px; border-radius: 10px 0 0 0; }
+.cornerTopRight { top: 0; right: 0; border-width: 3px 3px 0 0; border-radius: 0 10px 0 0; }
+.cornerBottomRight { bottom: 0; right: 0; border-width: 0 3px 3px 0; border-radius: 0 0 10px 0; }
+.cornerBottomLeft { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-radius: 0 0 0 10px; }
 
-.guide path,
 .detected path {
   fill: none;
-  stroke: white;
-  stroke-width: 3px;
+  stroke: #ffdd35;
+  stroke-width: 4px;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-dasharray: 7 4;
   vector-effect: non-scaling-stroke;
 }
 
 .detected {
   pointer-events: none;
-}
-
-.tracked {
-  transform-origin: 0 0;
-  transition: transform 150ms linear;
-}
-
-.detected path {
-  stroke: #ffdd35;
-  stroke-width: 4px;
 }
 
 .error {
