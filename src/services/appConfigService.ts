@@ -4,13 +4,13 @@ import { appConfigEndpoints } from '@/api/endpoints';
 import { toApiResponseError } from '@/api/apiResponse';
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import type {
-  RuntimeSettingsAdminDto,
-  RuntimeSettingsRequestDto,
-  AppConfigAdminDto,
-  AppConfigDto,
-  AppConfigRequestDto,
-  AppPreferencesDto,
-  UserAppearanceDto,
+  RuntimeSettingsAdminResponse,
+  RuntimeSettingsRequest,
+  AppConfigAdminResponse,
+  AppConfigResponse,
+  AppConfigRequest,
+  AppPreferencesRequest,
+  UserAppearanceResponse,
   UserAppearanceRequest,
 } from '@/types/appConfigContracts';
 import { APP_VERSION } from '@/generated/version';
@@ -20,7 +20,7 @@ export const APP_CONFIG_UPDATED_EVENT = 'app-config-updated';
 
 let featureFlags: Record<string, boolean> = {};
 let latestRequest = 0;
-let inFlightLoad: Promise<AppConfigDto | null> | null = null;
+let inFlightLoad: Promise<AppConfigResponse | null> | null = null;
 const CACHE_KEY = STORAGE_KEYS.APP_CONFIG;
 let currentUserId: string | null = null;
 let currentSessionKey: string | null = null;
@@ -61,7 +61,7 @@ function unwrap<T>(response: any): T | null {
   return (raw?.data ?? raw) as T;
 }
 
-function matchesTokenSession(config: AppConfigDto): boolean {
+function matchesTokenSession(config: AppConfigResponse): boolean {
   try {
     const sid = getAccessTokenSid(localStorage.getItem(TOKEN_STORAGE_KEY) ?? '');
     return !sid || config.deviceId === sid;
@@ -71,15 +71,15 @@ function matchesTokenSession(config: AppConfigDto): boolean {
 }
 
 export const appConfigService = {
-  async getRuntime(): Promise<RuntimeSettingsAdminDto> {
+  async getRuntime(): Promise<RuntimeSettingsAdminResponse> {
     const response = await appConfigEndpoints.getRuntime();
-    const value = unwrap<RuntimeSettingsAdminDto>(response);
+    const value = unwrap<RuntimeSettingsAdminResponse>(response);
     if (!value) throw new Error(response.message || 'Unable to load operational settings.');
     return value;
   },
-  async saveRuntime(request: RuntimeSettingsRequestDto): Promise<RuntimeSettingsAdminDto> {
+  async saveRuntime(request: RuntimeSettingsRequest): Promise<RuntimeSettingsAdminResponse> {
     const response = await appConfigEndpoints.saveRuntime(request);
-    const value = unwrap<RuntimeSettingsAdminDto>(response);
+    const value = unwrap<RuntimeSettingsAdminResponse>(response);
     if (!value) throw new Error(response.message || 'Unable to save operational settings.');
     return value;
   },
@@ -103,7 +103,7 @@ export const appConfigService = {
     }
   },
   clear(): void {
-    const cached = readCache<AppConfigDto>(CACHE_KEY);
+    const cached = readCache<AppConfigResponse>(CACHE_KEY);
     try {
       if (cached?.userId === currentUserId) localStorage.removeItem(CACHE_KEY);
     } catch {
@@ -111,25 +111,25 @@ export const appConfigService = {
     }
     this.setIdentity(null);
   },
-  async getAdmin(): Promise<AppConfigAdminDto> {
+  async getAdmin(): Promise<AppConfigAdminResponse> {
     const response = await appConfigEndpoints.getAdmin();
-    const result = unwrap<AppConfigAdminDto>(response);
+    const result = unwrap<AppConfigAdminResponse>(response);
     if (!result) throw new Error(response.message || 'Unable to load app configuration.');
     return result;
   },
-  async saveAdmin(value: AppConfigRequestDto): Promise<void> {
+  async saveAdmin(value: AppConfigRequest): Promise<void> {
     const response = await appConfigEndpoints.saveAdmin(value);
-    if (!unwrap<AppConfigDto>(response)) throw new Error(response.message || 'Unable to save app configuration.');
+    if (!unwrap<AppConfigResponse>(response)) throw new Error(response.message || 'Unable to save app configuration.');
     await this.load(true);
   },
   async resetAdmin(): Promise<void> {
     const response = await appConfigEndpoints.resetAdmin();
-    if (!unwrap<AppConfigDto>(response)) throw new Error(response.message || 'Unable to reset app configuration.');
+    if (!unwrap<AppConfigResponse>(response)) throw new Error(response.message || 'Unable to reset app configuration.');
     await this.load(true);
   },
-  getCached(): AppConfigDto | null {
+  getCached(): AppConfigResponse | null {
     removeLegacyCache();
-    const config = readCache<AppConfigDto>(CACHE_KEY);
+    const config = readCache<AppConfigResponse>(CACHE_KEY);
     if (
       !currentUserId ||
       config?.userId !== currentUserId ||
@@ -141,7 +141,7 @@ export const appConfigService = {
       return null;
     return config;
   },
-  subscribe(listener: (config: AppConfigDto | null) => void): () => void {
+  subscribe(listener: (config: AppConfigResponse | null) => void): () => void {
     return subscribeLocalStorage(
       [CACHE_KEY],
       () => {
@@ -152,7 +152,7 @@ export const appConfigService = {
       APP_CONFIG_UPDATED_EVENT,
     );
   },
-  load(force = false): Promise<AppConfigDto | null> {
+  load(force = false): Promise<AppConfigResponse | null> {
     if (!currentUserId) return Promise.resolve(null);
     if (force) {
       latestRequest++;
@@ -166,7 +166,7 @@ export const appConfigService = {
       const response = await appConfigEndpoints.get();
       if (requestId !== latestRequest || userId !== currentUserId) return null;
       if (!response.success) throw toApiResponseError(response);
-      const config = unwrap<AppConfigDto>(response);
+      const config = unwrap<AppConfigResponse>(response);
       if (
         requestId !== latestRequest ||
         userId !== currentUserId ||
@@ -187,7 +187,7 @@ export const appConfigService = {
       .catch(() => {});
     return task;
   },
-  async savePreferences(value: AppPreferencesDto): Promise<void> {
+  async savePreferences(value: AppPreferencesRequest): Promise<void> {
     const userId = currentUserId;
     const sessionKey = currentSessionKey;
     if (!userId) throw new Error('Authentication required.');
@@ -197,7 +197,7 @@ export const appConfigService = {
       .then(async () => {
         if (userId !== currentUserId || sessionKey !== currentSessionKey) return;
         const response = await appConfigEndpoints.saveAppearance(value);
-        const config = unwrap<AppConfigDto>(response);
+        const config = unwrap<AppConfigResponse>(response);
         if (!config) throw new Error(response.message || 'Unable to save appearance.');
         if (
           userId !== currentUserId ||
@@ -217,7 +217,7 @@ export const appConfigService = {
     keyword: string,
     pageIndex: number,
     pageSize: number,
-  ): Promise<{ items: UserAppearanceDto[]; total: number }> {
+  ): Promise<{ items: UserAppearanceResponse[]; total: number }> {
     const response = await appConfigEndpoints.searchUsers({
       keyword: keyword.trim() || undefined,
       pageIndex,
@@ -225,7 +225,7 @@ export const appConfigService = {
     });
     const data = unwrap<unknown>(response);
     if (!data) throw new Error(response.message || 'Unable to load user appearance.');
-    const envelope = response.data as unknown as { data?: UserAppearanceDto[]; totalItems?: number };
+    const envelope = response.data as unknown as { data?: UserAppearanceResponse[]; totalItems?: number };
     return { items: Array.isArray(data) ? data : [], total: envelope.totalItems ?? 0 };
   },
   async saveUserAppearance(value: UserAppearanceRequest): Promise<void> {
@@ -241,7 +241,7 @@ export const appConfigService = {
       throw new Error(response.message || 'Unable to save user appearance.');
     if (payload.userId === currentUserId) await this.load(true);
   },
-  async deleteUserAppearance(value: UserAppearanceDto): Promise<void> {
+  async deleteUserAppearance(value: UserAppearanceResponse): Promise<void> {
     const response = await appConfigEndpoints.deleteUserAppearance(value.key);
     if (!response.success || (response.data as { success?: boolean })?.success === false)
       throw new Error(response.message || 'Unable to delete user appearance.');
@@ -253,7 +253,7 @@ export const appConfigService = {
   isFeatureEnabled(code: string): boolean {
     return featureFlags[code] === true;
   },
-  isUpdateRequired(config: AppConfigDto): boolean {
+  isUpdateRequired(config: AppConfigResponse): boolean {
     const compare = (left: string, right: string) => {
       const current = left.replace(/^v/i, '').split('.').map(Number);
       const minimum = right.replace(/^v/i, '').split('.').map(Number);

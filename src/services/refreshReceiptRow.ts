@@ -1,15 +1,15 @@
-import type { OrderSearchPayloadDto } from '@/types/orderContracts';
+import type { AdvancedCrossSearchRequest } from '@/types/orderContracts';
 import type { OrderSummaryRow } from '@/types/orderModels';
 import { cleanSiteCode } from '@/utils/orderMapping';
 
 export interface ReceiptRefreshGateway {
   refreshDetail: (site: string, receipt: string) => Promise<void>;
-  search: (payload: OrderSearchPayloadDto) => Promise<readonly OrderSummaryRow[]>;
+  search: (payload: AdvancedCrossSearchRequest) => Promise<readonly OrderSummaryRow[]>;
 }
 
 export async function refreshReceiptRow(
   record: OrderSummaryRow,
-  payload: OrderSearchPayloadDto,
+  payload: AdvancedCrossSearchRequest,
   gateway: ReceiptRefreshGateway,
 ): Promise<OrderSummaryRow | null> {
   const site = cleanSiteCode(record.storeId);

@@ -1,10 +1,11 @@
 /**
- * Data Transfer Objects (DTO) and Mapper for Order Domain
+ * ReceiptsCenterController: ReceiptSearchRequest → AdvancedCrossSearchRequest.
+ * OrderDraft/OrderRow mô tả form và dữ liệu FE sau mapping.
  */
 
 import { cleanPayload } from '@/utils/cleanPayload';
 
-export interface OrderSearchPayloadDto {
+export interface ReceiptSearchRequest {
   pageIndex?: number;
   pageSize?: number;
   keyword?: string;
@@ -28,11 +29,14 @@ export interface OrderSearchPayloadDto {
   maNV?: string;
   mst?: string;
   forceRefresh?: boolean;
+}
+
+export interface AdvancedCrossSearchRequest extends ReceiptSearchRequest {
   paymentKeyword?: string[];
   invoiceKeyword?: string[];
 }
 
-export class OrderSearchPayloadRequest implements OrderSearchPayloadDto {
+export class AdvancedCrossSearchRequestModel implements AdvancedCrossSearchRequest {
   pageIndex?: number;
   pageSize?: number;
   keyword?: string;
@@ -59,18 +63,18 @@ export class OrderSearchPayloadRequest implements OrderSearchPayloadDto {
   paymentKeyword?: string[];
   invoiceKeyword?: string[];
 
-  constructor(init?: Partial<OrderSearchPayloadDto>) {
+  constructor(init?: Partial<AdvancedCrossSearchRequest>) {
     if (init) {
       Object.assign(this, init);
     }
   }
 
-  public toApiPayload(): OrderSearchPayloadDto {
-    return cleanPayload(this as unknown as Record<string, unknown>) as OrderSearchPayloadDto;
+  public toApiPayload(): AdvancedCrossSearchRequest {
+    return cleanPayload(this as unknown as Record<string, unknown>) as AdvancedCrossSearchRequest;
   }
 }
 
-export interface OrderRequestDto {
+export interface OrderDraft {
   siteCode?: string;
   receiptNumber?: string;
   customerName?: string;
@@ -85,7 +89,7 @@ export interface OrderRequestDto {
   }>;
 }
 
-export interface OrderLineItemDto {
+export interface OrderLineItem {
   productCode: string;
   barcode: string;
   productName: string;
@@ -100,7 +104,7 @@ export interface OrderLineItemDto {
   totalAmount: number;
 }
 
-export interface OrderPaymentDto {
+export interface OrderPayment {
   paymentMethodCode: string;
   paymentMethodName: string;
   transactionCode?: string;
@@ -109,7 +113,7 @@ export interface OrderPaymentDto {
   status: string;
 }
 
-export interface OrderResponseDto {
+export interface OrderRow {
   key: string;
   siteCode: string;
   receiptNumber: string;
@@ -123,8 +127,8 @@ export interface OrderResponseDto {
   transactionDateTime: string;
   statusSap: boolean;
   status: string;
-  lineItems: OrderLineItemDto[];
-  payments: OrderPaymentDto[];
+  lineItems: OrderLineItem[];
+  payments: OrderPayment[];
   rawBackendJson?: any;
 }
 
@@ -138,7 +142,7 @@ export class OrderMapper {
     return [backendPayload];
   }
 
-  static toResponseDto(raw: any, index?: number): OrderResponseDto {
+  static toResponseDto(raw: any, index?: number): OrderRow {
     const receiptNo = raw.receiptNumber || raw.id || `HD-${Math.floor(100000 + Math.random() * 900000)}`;
     const siteCode = raw.siteCode || raw.storeId || '1125';
     const invoiceNo = raw.invoiceNumber || raw.invoiceNo || 'Chưa xuất';
@@ -174,11 +178,11 @@ export class OrderMapper {
     };
   }
 
-  static fromRequestDto(dto: OrderRequestDto): OrderResponseDto {
+  static fromRequestDto(dto: OrderDraft): OrderRow {
     const receiptNo = dto.receiptNumber || `0008K7PX${Math.floor(1000000 + Math.random() * 9000000)}`;
     const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
 
-    const lineItems: OrderLineItemDto[] = dto.items.map((item) => ({
+    const lineItems: OrderLineItem[] = dto.items.map((item) => ({
       productCode: item.productCode,
       barcode: `893456${Math.floor(100000000000 + Math.random() * 900000000000)}`,
       productName: item.productName,

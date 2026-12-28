@@ -15,7 +15,7 @@ export interface AuditLogRawBodyDto {
   files?: { id: string; fileName: string; contentType: string; length: number; downloadUrl: string }[];
 }
 
-export interface AuditLogResponseDto {
+export interface AuditLogDto {
   id: string;
   source?: string;
   eventId?: string;

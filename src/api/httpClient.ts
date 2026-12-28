@@ -136,7 +136,7 @@ export function createHttpClient(config: AxiosRequestConfig = {}) {
   return client;
 }
 
-type BackendErrorResponse<T = unknown> = {
+type ApiErrorPayload<T = unknown> = {
   message?: unknown;
   data?: T;
   errors?: unknown;
@@ -165,7 +165,7 @@ export function getAxiosErrorMessage<T = unknown>(error: unknown, fallback = 'Ne
     return ApiResponse.error<T>(axiosError.message || fallback, statusCode);
   }
 
-  const responseBody = body as BackendErrorResponse<T>;
+  const responseBody = body as ApiErrorPayload<T>;
   const message = toMessage(responseBody.message, toMessage(responseBody.error, axiosError.message || fallback));
   let data: T | undefined;
   if (responseBody.data !== undefined) {

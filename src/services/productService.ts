@@ -1,5 +1,5 @@
 import seedProductsJson from '@/seed/seedProducts.json';
-import { StockItemDto, StockMapper, StockSearchPayload, StockStats } from '@/types/productContracts';
+import { StockRow, StockMapper, SearchStockRequest, StockStats } from '@/types/productContracts';
 import { cleanPayload } from '@/utils/cleanPayload';
 import { extractErrorMessage, toApiResponseError } from '@/api/apiResponse';
 import { stockEndpoints } from '@/api/endpoints';
@@ -7,22 +7,22 @@ import { accessControlService } from './accessControlService';
 import { SALES_PRODUCTS_LIST, SALES_PRODUCTS_DETAIL, SALES_PRODUCTS_SAP_SYNC } from '@/constants/functionCodes';
 
 export interface StockSearchResponse {
-  items: StockItemDto[];
+  items: StockRow[];
   total: number;
   rawResponse: any;
 }
 
-const mapStockItem = (raw: any, key: string): StockItemDto => {
+const mapStockItem = (raw: any, key: string): StockRow => {
   return StockMapper.fromBackendJsonb(raw, key);
 };
 
-const mapSeedItems = (): StockItemDto[] => {
+const mapSeedItems = (): StockRow[] => {
   const raw: any[] = Array.isArray((seedProductsJson as any)?.data) ? (seedProductsJson as any).data : [];
   return raw.map((item, idx) => StockMapper.fromBackendJsonb(item, `seed-${idx + 1}`));
 };
 
 export class ProductService {
-  public async refreshStockRow(record: StockItemDto): Promise<StockItemDto> {
+  public async refreshStockRow(record: StockRow): Promise<StockRow> {
     accessControlService.requireAccess(SALES_PRODUCTS_SAP_SYNC);
     const refreshed = await this.fetchStockDetail(record.maSite, record.maKho, record.maHH, record.maBC, true);
     if (!refreshed) throw new Error('Stock item was not found.');
@@ -41,11 +41,11 @@ export class ProductService {
    * Gọi API 100% — lỗi thì throw để UI báo, KHÔNG rớt seed.
    * (seedProducts.json chỉ là mẫu cấu trúc để dựng class/mapper.)
    */
-  public async searchStock(payloadDto: StockSearchPayload): Promise<StockSearchResponse> {
+  public async searchStock(payloadDto: SearchStockRequest): Promise<StockSearchResponse> {
     accessControlService.requireAccess(SALES_PRODUCTS_LIST);
     const cleanedPayload = cleanPayload(
       payloadDto as unknown as Record<string, unknown>,
-    ) as unknown as StockSearchPayload;
+    ) as unknown as SearchStockRequest;
 
     const result = await stockEndpoints.search(cleanedPayload);
     const json: any = result.data;
@@ -72,7 +72,7 @@ export class ProductService {
     maHH: string,
     maBC: string,
     forceRefresh: boolean = false,
-  ): Promise<StockItemDto | null> {
+  ): Promise<StockRow | null> {
     accessControlService.requireAccess(SALES_PRODUCTS_DETAIL);
     return this.fetchStockDetail(maSite, maKho, maHH, maBC, forceRefresh);
   }
@@ -83,7 +83,7 @@ export class ProductService {
     maHH: string,
     maBC: string,
     forceRefresh: boolean,
-  ): Promise<StockItemDto | null> {
+  ): Promise<StockRow | null> {
     const result = await stockEndpoints.getStock({ maSites: maSite, maKho, maHH, maBC, forceRefresh });
     const json: any = result.data ?? null;
     if (!result.success || json?.success === false || json?.isSuccess === false)
@@ -101,14 +101,14 @@ export class ProductService {
   /**
    * Danh sách seed đồng bộ (giữ tương thích trang khác đang dùng, vd Promotions).
    */
-  public getProducts(): StockItemDto[] {
+  public getProducts(): StockRow[] {
     return mapSeedItems();
   }
 
   /**
    * Calculate Stock Stats (client-side từ dữ liệu trang hiện tại).
    */
-  public getStats(items?: StockItemDto[]): StockStats {
+  public getStats(items?: StockRow[]): StockStats {
     return StockMapper.calculateStats(items || mapSeedItems());
   }
 }

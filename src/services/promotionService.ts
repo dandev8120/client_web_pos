@@ -1,9 +1,9 @@
 import seedPromotionsJson from '@/seed/seedPromotions.json';
 import {
-  VisualPresetDto,
-  ConsoleMenuDto,
-  PromotionRequestDto,
-  PromotionResponseDto,
+  PromotionVisualPreset,
+  PromotionConsoleMenu,
+  PromotionDraft,
+  PromotionRow,
   PromotionMapper,
 } from '@/types/promotionContracts';
 import { STORAGE_KEYS } from '@/constants/storageKeys';
@@ -16,7 +16,7 @@ export class PromotionService {
   /**
    * Get visual presets
    */
-  public getVisualPresets(): VisualPresetDto[] {
+  public getVisualPresets(): PromotionVisualPreset[] {
     try {
       const saved = localStorage.getItem(PRESETS_STORAGE_KEY);
       if (saved) return JSON.parse(saved);
@@ -28,33 +28,33 @@ export class PromotionService {
     return presets;
   }
 
-  public saveVisualPresets(presets: VisualPresetDto[]): void {
+  public saveVisualPresets(presets: PromotionVisualPreset[]): void {
     localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(presets));
   }
 
   /**
    * Get console menus
    */
-  public getConsoleMenus(): ConsoleMenuDto[] {
+  public getConsoleMenus(): PromotionConsoleMenu[] {
     try {
       const saved = localStorage.getItem(MENUS_STORAGE_KEY);
       if (saved) return JSON.parse(saved);
     } catch (e) {
       console.warn('Failed to parse cached console menus', e);
     }
-    const menus = seedPromotionsJson.consoleMenus as ConsoleMenuDto[];
+    const menus = seedPromotionsJson.consoleMenus as PromotionConsoleMenu[];
     this.saveConsoleMenus(menus);
     return menus;
   }
 
-  public saveConsoleMenus(menus: ConsoleMenuDto[]): void {
+  public saveConsoleMenus(menus: PromotionConsoleMenu[]): void {
     localStorage.setItem(MENUS_STORAGE_KEY, JSON.stringify(menus));
   }
 
   /**
    * Get promotions list
    */
-  public getPromotions(): PromotionResponseDto[] {
+  public getPromotions(): PromotionRow[] {
     try {
       const saved = localStorage.getItem(PROMOS_STORAGE_KEY);
       if (saved) {
@@ -72,11 +72,11 @@ export class PromotionService {
     return list;
   }
 
-  public savePromotions(promotions: PromotionResponseDto[]): void {
+  public savePromotions(promotions: PromotionRow[]): void {
     localStorage.setItem(PROMOS_STORAGE_KEY, JSON.stringify(promotions));
   }
 
-  public createPromotion(dto: PromotionRequestDto): PromotionResponseDto {
+  public createPromotion(dto: PromotionDraft): PromotionRow {
     const list = this.getPromotions();
     const newPromo = PromotionMapper.fromRequestDto(dto);
     const updated = [newPromo, ...list];

@@ -49,7 +49,7 @@ import {
   SALES_ORDERS_TABLE_SAP_SYNC,
   SALES_ORDERS_TABLE_VIEW,
 } from '@/constants/functionCodes';
-import { OrderSearchPayloadRequest, type OrderSearchPayloadDto } from '@/types/orderContracts';
+import { AdvancedCrossSearchRequestModel, type AdvancedCrossSearchRequest } from '@/types/orderContracts';
 import { accessControlService } from '@/services/accessControlService';
 import { orderService } from '@/services/orderService';
 import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
@@ -272,7 +272,7 @@ export const OrdersPage: React.FC = () => {
 
   const [postSearchSignatureUsed, setPostSearchSignatureUsed] = useState<string>('');
   const tableGeneration = useRef(0);
-  const currentTablePayload = useRef<OrderSearchPayloadDto | null>(null);
+  const currentTablePayload = useRef<AdvancedCrossSearchRequest | null>(null);
   useEffect(
     () => () => {
       tableGeneration.current += 1;
@@ -393,7 +393,7 @@ export const OrdersPage: React.FC = () => {
     }
 
     // Build POST payload DTO request cleanly
-    const payloadReq = new OrderSearchPayloadRequest({
+    const payloadReq = new AdvancedCrossSearchRequestModel({
       pageIndex: Math.max(1, curPage),
       pageSize: curPageSize,
       keyword,
@@ -456,11 +456,29 @@ export const OrdersPage: React.FC = () => {
   // Detail View API State & Fetching
   const [detailOrder, setDetailOrder] = useState<OrderSummaryRow | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
+  const [detailReloadKey, setDetailReloadKey] = useState(0);
   const showDetailLoadingSkeleton = useDelayedLoading(isLoadingDetail, 400);
   const [detailLoadingStatus, setDetailLoadingStatus] = useState<string>(t('ord_detail_status_init'));
   const [detailElapsedSeconds, setDetailElapsedSeconds] = useState<number>(0);
 
   const forceRefreshParam = searchParams.get('forceRefresh') ?? 'true';
+
+  const handleRetryDetail = useCallback(() => {
+    if (isLoadingDetail) return;
+    setDetailReloadKey((previous) => previous + 1);
+  }, [isLoadingDetail]);
+
+  const handleSyncDetail = useCallback(() => {
+    if (isLoadingDetail) return;
+    if (searchParams.get('forceRefresh') === 'true') {
+      setDetailReloadKey((previous) => previous + 1);
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.set('forceRefresh', 'true');
+    setSearchParams(next);
+    if (forceRefreshParam === 'true') setDetailReloadKey((previous) => previous + 1);
+  }, [isLoadingDetail, searchParams, setSearchParams, forceRefreshParam]);
 
   useEffect(() => {
     if (!siteParam || !receiptParam) {
@@ -552,7 +570,7 @@ export const OrdersPage: React.FC = () => {
       clearTimeout(timer10s);
       clearTimeout(timer30s);
     };
-  }, [siteParam, receiptParam, forceRefreshParam, t]);
+  }, [siteParam, receiptParam, forceRefreshParam, detailReloadKey, t]);
 
   const handleOpenDetail = useCallback(
     (record: OrderSummaryRow) => {
@@ -616,7 +634,7 @@ export const OrdersPage: React.FC = () => {
       }
       setDownloadingVatKey(record.key);
       orderService
-        .downLoadVAT(String(record.storeId), String(record.id))
+        .downLoadVAT(String(record.storeId), String(record.id), record.invoiceNo)
         .then(({ blob, fileName }) => {
           setVatPreviewBlob(blob);
           setVatPreviewFileName(fileName || `VAT_${record.invoiceNo}.pdf`);
@@ -885,6 +903,7 @@ export const OrdersPage: React.FC = () => {
           <>
             <OrderDetailView
               order={detailOrder}
+              onSync={handleSyncDetail}
               onPrint={(ord) => {
                 setPrintOrder(ord);
                 setIsPrintModalOpen(true);
@@ -911,9 +930,14 @@ export const OrdersPage: React.FC = () => {
               receipt: receiptParam,
             })}
           />
-          <Button type="primary" onClick={handleCloseDetail}>
-            {t('ord_back')}
-          </Button>
+          <Space wrap>
+            <Button onClick={handleCloseDetail}>
+              {t('ord_back')}
+            </Button>
+            <Button type="primary" icon={<ReloadOutlined />} onClick={handleRetryDetail}>
+              {t('ord_retry')}
+            </Button>
+          </Space>
         </div>
       );
     };

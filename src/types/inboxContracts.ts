@@ -1,3 +1,4 @@
+/** InboxController → InboxNotificationQuery, SaveInboxNotification và Inbox* DTO. */
 export interface InboxMessageDto {
   id: number;
   user: string;
@@ -21,7 +22,7 @@ export interface InboxNotificationDto {
 export type InboxValidity = 'All' | 'Upcoming' | 'Active' | 'Expired' | 'ActiveOrUpcoming';
 export type InboxReading = 'All' | 'Unread' | 'Read' | 'Starred';
 
-export interface InboxQuery {
+export interface InboxNotificationQuery {
   validity?: InboxValidity;
   reading?: InboxReading;
   page?: number;
@@ -51,7 +52,7 @@ export interface InboxViewer {
   lastViewedAt: string;
 }
 
-export interface InboxNotificationDraft {
+export interface SaveInboxNotification {
   title: string;
   content: string;
   preview?: string | null;
@@ -63,7 +64,7 @@ export interface InboxNotificationDraft {
   isVisible: boolean;
 }
 
-export interface ManagedInboxNotification extends InboxNotificationDraft {
+export interface ManagedInboxNotification extends SaveInboxNotification {
   id: string;
   modifiedBy: string;
 }

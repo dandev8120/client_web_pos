@@ -1,5 +1,5 @@
 import seedCustomersJson from '@/seed/seedCustomers.json';
-import { CustomerRequestDto, CustomerResponseDto, CustomerMapper } from '@/types/customerContracts';
+import { CustomerDraft, CustomerRow, CustomerMapper } from '@/types/customerContracts';
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 
 const LOCAL_STORAGE_KEY = STORAGE_KEYS.CUSTOMERS;
@@ -8,7 +8,7 @@ export class CustomerService {
   /**
    * Load customer list from localStorage or initialize from JSON seed file
    */
-  public getCustomers(): CustomerResponseDto[] {
+  public getCustomers(): CustomerRow[] {
     try {
       const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
       if (saved) {
@@ -29,7 +29,7 @@ export class CustomerService {
   /**
    * Save customer array into localStorage
    */
-  public saveCustomers(customers: CustomerResponseDto[]): void {
+  public saveCustomers(customers: CustomerRow[]): void {
     try {
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(customers));
     } catch (e) {
@@ -40,7 +40,7 @@ export class CustomerService {
   /**
    * Create a new customer from Request DTO
    */
-  public createCustomer(dto: CustomerRequestDto): CustomerResponseDto {
+  public createCustomer(dto: CustomerDraft): CustomerRow {
     const customers = this.getCustomers();
     const newCust = CustomerMapper.fromRequestDto(dto);
     const updated = [newCust, ...customers];
@@ -51,9 +51,9 @@ export class CustomerService {
   /**
    * Update an existing customer
    */
-  public updateCustomer(key: string, updates: Partial<CustomerResponseDto>): CustomerResponseDto | null {
+  public updateCustomer(key: string, updates: Partial<CustomerRow>): CustomerRow | null {
     const customers = this.getCustomers();
-    let updatedCust: CustomerResponseDto | null = null;
+    let updatedCust: CustomerRow | null = null;
 
     const newList = customers.map((c) => {
       if (c.key === key || c.id === key) {
@@ -85,7 +85,7 @@ export class CustomerService {
   /**
    * Reset data back to JSON seed file
    */
-  public resetToSeed(): CustomerResponseDto[] {
+  public resetToSeed(): CustomerRow[] {
     localStorage.removeItem(LOCAL_STORAGE_KEY);
     return this.getCustomers();
   }

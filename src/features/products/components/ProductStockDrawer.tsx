@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Drawer, Empty, Grid } from 'antd';
 import { BoxPlotOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import type { StockItemDto } from '@/types/productContracts';
+import type { StockRow } from '@/types/productContracts';
 import { productService } from '@/services/productService';
 import { DataSectionSkeleton } from '@/components/feedback/DataSectionSkeleton';
 import { ProductStockDetail } from './ProductStockDetail';
 
-type StockTarget = Pick<StockItemDto, 'maSite' | 'maKho' | 'maHH' | 'maBC'>;
+type StockTarget = Pick<StockRow, 'maSite' | 'maKho' | 'maHH' | 'maBC'>;
 const formatMoney = (value: number) => `${(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 const formatQuantity = (value: number | null | undefined) =>
   value == null ? '—' : Number(value).toLocaleString('vi-VN');
@@ -17,7 +17,7 @@ export function useProductStockDetail() {
   const generation = useRef(0);
   const targetRef = useRef<StockTarget | null>(null);
   const [target, setTarget] = useState<StockTarget | null>(null);
-  const [stock, setStock] = useState<StockItemDto | null>(null);
+  const [stock, setStock] = useState<StockRow | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(

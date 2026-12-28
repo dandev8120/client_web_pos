@@ -92,7 +92,7 @@ export interface RoleResponseDto {
 }
 
 /** Payload tìm kiếm roles (POST roles/search) — mẫu SearchStockRequest. */
-export interface RoleSearchPayload {
+export interface RoleSearchRequest {
   keyword?: string;
   status?: string;
   codes?: string[];
@@ -102,7 +102,7 @@ export interface RoleSearchPayload {
 }
 
 /** Payload tìm kiếm user grants (POST users/search). */
-export interface UserGrantSearchPayload {
+export interface UserGrantSearchRequest {
   keyword?: string;
   usernames?: string[];
   hasGrants?: boolean;

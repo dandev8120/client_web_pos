@@ -278,7 +278,7 @@ const OrderActionCell: React.FC<OrderActionCellProps> = React.memo(
           }
           setDownloadingVatKey(record.key);
           orderService
-            .downLoadVAT(String(record.storeId), String(record.id))
+            .downLoadVAT(String(record.storeId), String(record.id), record.invoiceNo)
             .then(({ blob, fileName }) => {
               downloadBlob(blob, fileName);
               message.success(i18n.t('otm_vat_downloaded', { id: record.id }));
@@ -488,9 +488,10 @@ export const createOrderColumns = ({
       width: 190,
       align: 'center' as const,
       searchable: true,
-      searchFields: ['invoiceNo', 'statusVAT'],
+      searchFields: ['invoiceNo', 'statusInvoice', 'statusVAT'],
       searchText: (record: OrderSummaryRow) => [
         record.invoiceNo && record.invoiceNo !== 'Chưa xuất' ? record.invoiceNo : i18n.t('otc_not_issued'),
+        record.statusInvoice ?? '',
         record.statusVAT == null ? [] : ['VAT: ', record.statusVAT ? 'True' : 'False'],
       ],
       resizable: true,
@@ -499,6 +500,9 @@ export const createOrderColumns = ({
         const vatTitle = record.statusVAT == null ? undefined : String(record.statusVAT);
         return (
           <OrderCell>
+            {record.statusInvoice && (
+              <Tag color="orange" className="select-text">{record.statusInvoice}</Tag>
+            )}
             {!hasInvoice ? (
               <Tooltip title={vatTitle}>
                 <Tag color={record.statusVAT ? 'success' : 'default'} variant="outlined" title={vatTitle}>
@@ -508,21 +512,30 @@ export const createOrderColumns = ({
             ) : (
               <Flex justify="center" align="center" gap={4} wrap={false}>
                 <Tooltip title={vatTitle}>
-                  <Button
-                    type="link"
-                    size="small"
-                    loading={downloadingVatKey === record.key}
-                    disabled={downloadingVatKey !== null}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onPreviewVat?.(record);
+                  <span
+                    role="link"
+                    tabIndex={0}
+                    className="inline-flex cursor-text select-text items-center"
+                    aria-label={text}
+                    aria-disabled={downloadingVatKey !== null}
+                    aria-busy={downloadingVatKey === record.key}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (event.detail === 3 && downloadingVatKey === null) onPreviewVat?.(record);
                     }}
-                    title={vatTitle}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.repeat && downloadingVatKey === null) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onPreviewVat?.(record);
+                      }
+                    }}
                   >
-                    <Tag color={record.statusVAT ? 'success' : 'default'} variant="outlined">
+                    <Tag color={record.statusVAT ? 'success' : 'default'} variant="outlined" style={{ userSelect: 'text' }}>
                       {text}
                     </Tag>
-                  </Button>
+                    {downloadingVatKey === record.key && <SyncOutlined spin />}
+                  </span>
                 </Tooltip>
                 <QuickCopy value={text} />
               </Flex>

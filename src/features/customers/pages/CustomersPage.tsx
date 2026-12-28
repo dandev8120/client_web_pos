@@ -24,7 +24,7 @@ const { Title, Text } = Typography;
 
 import { useFunctionAccess } from '@/features/access-control/components/FunctionGate';
 import { SmartTable } from '@/components/tables/SmartTable';
-import { CustomerResponseDto } from '@/types/customerContracts';
+import { CustomerRow } from '@/types/customerContracts';
 import { customerService } from '@/services/customerService';
 import { message } from '@/components/feedback/toastMessage';
 import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
@@ -34,7 +34,7 @@ const CUSTOMER_PLAN_COLORS = new Map<unknown, 'gold' | 'purple'>([
   ['Professional', 'purple'],
 ]);
 
-export type CustomerRecord = CustomerResponseDto;
+export type CustomerRecord = CustomerRow;
 
 const CustomersPage: React.FC = () => {
   const { t, i18n } = useTranslation();

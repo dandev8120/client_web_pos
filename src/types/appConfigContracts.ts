@@ -1,8 +1,9 @@
+/** AppConfigController / RuntimeSettingsController: tên contract theo class BE. */
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type AppLayout = 'sidebar' | 'top';
 export type AppLanguage = 'vi' | 'en';
 
-export interface AppConfigDto {
+export interface AppConfigResponse {
   configVersion: number;
   clientVersion: string;
   deviceId: string;
@@ -18,7 +19,7 @@ export interface AppConfigDto {
   hasCustomAppearance: boolean;
 }
 
-export interface AppPreferencesDto {
+export interface AppPreferencesRequest {
   themeMode: ThemeMode;
   layout: AppLayout;
   language: AppLanguage;
@@ -29,16 +30,16 @@ export interface UserAppearanceRequest {
   username: string;
   displayName: string;
   email: string;
-  appearance: AppPreferencesDto;
+  appearance: AppPreferencesRequest;
 }
 
-export interface UserAppearanceDto extends UserAppearanceRequest {
+export interface UserAppearanceResponse extends UserAppearanceRequest {
   key: string;
   modifiedAt: string;
   modifiedBy: string | null;
 }
 
-export interface AppFeatureFlagDto {
+export interface AppFeatureFlag {
   enabled: boolean;
   platforms?: string[] | null;
   minimumVersion?: string | null;
@@ -46,24 +47,24 @@ export interface AppFeatureFlagDto {
   deviceIds?: string[] | null;
 }
 
-export interface AppConfigRequestDto {
+export interface AppConfigRequest {
   currentVersion: string;
   minimumSupportedVersion: string;
   forceUpdate: boolean;
   themeMode: ThemeMode;
   layout: AppLayout;
   defaultLanguage: AppLanguage;
-  featureFlags: Record<string, AppFeatureFlagDto>;
+  featureFlags: Record<string, AppFeatureFlag>;
 }
 
-export interface AppConfigAdminDto {
+export interface AppConfigAdminResponse {
   configVersion: number;
   clientVersion: string;
   deviceId: string;
-  config: AppConfigRequestDto;
+  config: AppConfigRequest;
 }
 
-export interface RuntimeSettingsDto {
+export interface RuntimeSettings {
   emailMail: {
     pollIntervalSeconds: number;
     batchSize: number;
@@ -81,14 +82,14 @@ export interface RuntimeSettingsDto {
   };
   vatRegistration: { signingSecret: string; keyId: string; linkExpireHours: number };
 }
-export interface RuntimeSettingsAdminDto {
+export interface RuntimeSettingsAdminResponse {
   version: number;
-  settings: RuntimeSettingsDto;
+  settings: RuntimeSettings;
   hasSigningSecret: boolean;
   modifiedAt: string | null;
   modifiedBy: string | null;
 }
-export interface RuntimeSettingsRequestDto {
+export interface RuntimeSettingsRequest {
   version: number;
-  settings: RuntimeSettingsDto;
+  settings: RuntimeSettings;
 }

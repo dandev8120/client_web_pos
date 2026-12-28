@@ -20,7 +20,7 @@ import {
   SALES_PRODUCTS_TABLE_COPY,
   SALES_PRODUCTS_TABLE_EXPORT,
 } from '@/constants/functionCodes';
-import { StockItemDto } from '@/types/productContracts';
+import { StockRow } from '@/types/productContracts';
 import { message } from '@/components/feedback/toastMessage';
 import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -32,22 +32,22 @@ export const fmtQty = (val: number | null | undefined) =>
 export interface ProductColumnsOptions {
   compact?: boolean;
   productsUiAccess: Record<string, boolean>;
-  openDetail: (record: StockItemDto) => void;
-  handleExportRowCsv: (record: StockItemDto) => void;
-  handleSyncSap: (record: StockItemDto) => Promise<void>;
-  setItems: React.Dispatch<React.SetStateAction<StockItemDto[]>>;
+  openDetail: (record: StockRow) => void;
+  handleExportRowCsv: (record: StockRow) => void;
+  handleSyncSap: (record: StockRow) => Promise<void>;
+  setItems: React.Dispatch<React.SetStateAction<StockRow[]>>;
   setTotalCount: React.Dispatch<React.SetStateAction<number>>;
   modal: ReturnType<typeof App.useApp>['modal'];
   i18n: I18n;
 }
 
 interface ProductActionCellProps {
-  record: StockItemDto;
+  record: StockRow;
   productsUiAccess: Record<string, boolean>;
-  openDetail: (record: StockItemDto) => void;
-  handleExportRowCsv: (record: StockItemDto) => void;
-  handleSyncSap: (record: StockItemDto) => Promise<void>;
-  setItems: React.Dispatch<React.SetStateAction<StockItemDto[]>>;
+  openDetail: (record: StockRow) => void;
+  handleExportRowCsv: (record: StockRow) => void;
+  handleSyncSap: (record: StockRow) => Promise<void>;
+  setItems: React.Dispatch<React.SetStateAction<StockRow[]>>;
   setTotalCount: React.Dispatch<React.SetStateAction<number>>;
   modal: ReturnType<typeof App.useApp>['modal'];
   i18n: I18n;
@@ -182,7 +182,7 @@ export const createProductColumns = ({
   setTotalCount,
   modal,
   i18n,
-}: ProductColumnsOptions): SmartTableColumn<StockItemDto>[] => {
+}: ProductColumnsOptions): SmartTableColumn<StockRow>[] => {
   return [
     {
       title: i18n.t('sp_col_site'),
@@ -193,8 +193,8 @@ export const createProductColumns = ({
       align: 'center' as const,
       searchable: true,
       searchFields: ['maSite'],
-      searchText: (record: StockItemDto) => [record.maKho || '—', '/', record.maSite || '—'],
-      render: (text: string, record: StockItemDto) => (
+      searchText: (record: StockRow) => [record.maKho || '—', '/', record.maSite || '—'],
+      render: (text: string, record: StockRow) => (
         <span className="whitespace-nowrap sales-cell-primary">
           {text || '—'}/{record.maSite || '—'}
         </span>
@@ -209,8 +209,8 @@ export const createProductColumns = ({
       align: 'center' as const,
       searchable: true,
       searchFields: ['maBC', 'tenHH'],
-      searchText: (record: StockItemDto) => [record.maHH, record.maBC],
-      render: (text: string, record: StockItemDto) => (
+      searchText: (record: StockRow) => [record.maHH, record.maBC],
+      render: (text: string, record: StockRow) => (
         <div className="space-y-1 py-0.5">
           <div className="flex items-center justify-center gap-1">
             <button
@@ -261,7 +261,7 @@ export const createProductColumns = ({
       align: 'center' as const,
       searchable: true,
       searchFields: ['tenNhom', 'maNhom'],
-      searchText: (record: StockItemDto) => [
+      searchText: (record: StockRow) => [
         record.tenHH,
         record.tenNhom || record.maNhom,
         ' • ',
@@ -269,7 +269,7 @@ export const createProductColumns = ({
         ' ',
         record.tenDVT || record.dvt,
       ],
-      render: (text: string, record: StockItemDto) => (
+      render: (text: string, record: StockRow) => (
         <div className="overflow-hidden py-1 text-center">
           <div className="truncate sales-cell-primary" title={text}>
             {text}
@@ -288,8 +288,8 @@ export const createProductColumns = ({
       responsive: ['md'],
       width: 110,
       align: 'center' as const,
-      sorter: (a: StockItemDto, b: StockItemDto) => (a.luongSap ?? 0) - (b.luongSap ?? 0),
-      render: (val: number | null, record: StockItemDto) => (
+      sorter: (a: StockRow, b: StockRow) => (a.luongSap ?? 0) - (b.luongSap ?? 0),
+      render: (val: number | null, record: StockRow) => (
         <span className="sales-cell-primary">{`${fmtQty(val ?? 0)} ${record.tenDVT}`}</span>
       ),
     },
@@ -300,7 +300,7 @@ export const createProductColumns = ({
       responsive: ['md'],
       width: 130,
       align: 'center' as const,
-      sorter: (a: StockItemDto, b: StockItemDto) => a.donGia - b.donGia,
+      sorter: (a: StockRow, b: StockRow) => a.donGia - b.donGia,
       render: (val: number) => <span className="sales-cell-primary">{fmtMoney(val)}</span>,
     },
     {
@@ -309,7 +309,7 @@ export const createProductColumns = ({
       width: compact ? 48 : 90,
       align: 'center' as const,
       fixed: 'right' as const,
-      render: (_: unknown, record: StockItemDto) => (
+      render: (_: unknown, record: StockRow) => (
         <ProductActionCell
           record={record}
           productsUiAccess={productsUiAccess}

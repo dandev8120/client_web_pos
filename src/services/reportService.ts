@@ -10,11 +10,11 @@ import {
   REPORTS_SUMMARY_VOUCHER,
 } from '@/constants/functionCodes';
 import {
-  ReceiptReportPayload,
-  InvoiceReportPayload,
-  PaymentReportPayload,
-  VoucherReportPayload,
-  ReportResponseType,
+  ReceiptReportRequest,
+  InvoiceReportRequest,
+  PaymentReportRequest,
+  VoucherReportRequest,
+  ResponseReportType,
   cleanReportPayload,
 } from '@/types/reportContracts';
 
@@ -49,40 +49,40 @@ function extractReportFile(json: any, fallbackPrefix: string): { blob: Blob; fil
 }
 
 class ReportService {
-  public async downloadReceiptExcel(payload: ReceiptReportPayload): Promise<void> {
+  public async downloadReceiptExcel(payload: ReceiptReportRequest): Promise<void> {
     accessControlService.requireAccess(REPORTS_SUMMARY_RECEIPT);
     accessControlService.requireAccess(REPORTS_SUMMARY_EXPORT);
-    const cleaned = cleanReportPayload({ ...payload, reportType: ReportResponseType.Excel });
+    const cleaned = cleanReportPayload({ ...payload, reportType: ResponseReportType.Excel });
     const result = await reportEndpoints.receipt(cleaned, { timeout: REPORT_REQUEST_TIMEOUT });
     const json = ensureJsonSuccess(result, 'Xuất Excel biên nhận thất bại');
     const file = extractReportFile(json, 'receipt-report');
     downloadBlob(file.blob, file.fileName, { revokeDelayMs: DOWNLOAD_REVOKE_DELAY_MS.DOCUMENT });
   }
 
-  public async downloadInvoiceExcel(payload: InvoiceReportPayload): Promise<void> {
+  public async downloadInvoiceExcel(payload: InvoiceReportRequest): Promise<void> {
     accessControlService.requireAccess(REPORTS_SUMMARY_INVOICE);
     accessControlService.requireAccess(REPORTS_SUMMARY_EXPORT);
-    const cleaned = cleanReportPayload({ ...payload, reportType: ReportResponseType.Excel });
+    const cleaned = cleanReportPayload({ ...payload, reportType: ResponseReportType.Excel });
     const result = await reportEndpoints.invoice(cleaned, { timeout: REPORT_REQUEST_TIMEOUT });
     const json = ensureJsonSuccess(result, 'Xuất Excel hóa đơn thất bại');
     const file = extractReportFile(json, 'invoice-report');
     downloadBlob(file.blob, file.fileName, { revokeDelayMs: DOWNLOAD_REVOKE_DELAY_MS.DOCUMENT });
   }
 
-  public async downloadPaymentExcel(payload: PaymentReportPayload): Promise<void> {
+  public async downloadPaymentExcel(payload: PaymentReportRequest): Promise<void> {
     accessControlService.requireAccess(REPORTS_SUMMARY_PAYMENT);
     accessControlService.requireAccess(REPORTS_SUMMARY_EXPORT);
-    const cleaned = cleanReportPayload({ ...payload, reportType: ReportResponseType.Excel });
+    const cleaned = cleanReportPayload({ ...payload, reportType: ResponseReportType.Excel });
     const result = await reportEndpoints.payment(cleaned, { timeout: REPORT_REQUEST_TIMEOUT });
     const json = ensureJsonSuccess(result, 'Xuất Excel giao dịch thất bại');
     const file = extractReportFile(json, 'payment-report');
     downloadBlob(file.blob, file.fileName, { revokeDelayMs: DOWNLOAD_REVOKE_DELAY_MS.DOCUMENT });
   }
 
-  public async downloadVoucherExcel(payload: VoucherReportPayload): Promise<void> {
+  public async downloadVoucherExcel(payload: VoucherReportRequest): Promise<void> {
     accessControlService.requireAccess(REPORTS_SUMMARY_VOUCHER);
     accessControlService.requireAccess(REPORTS_SUMMARY_EXPORT);
-    const cleaned = cleanReportPayload({ ...payload, reportType: ReportResponseType.Excel });
+    const cleaned = cleanReportPayload({ ...payload, reportType: ResponseReportType.Excel });
     const result = await reportEndpoints.voucher(cleaned, { timeout: REPORT_REQUEST_TIMEOUT });
     const json = ensureJsonSuccess(result, 'Xuất Excel khuyến mãi thất bại');
     const file = extractReportFile(json, 'voucher-report');

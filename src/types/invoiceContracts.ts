@@ -5,6 +5,7 @@
 export interface InvoiceRepresentationRequestDto {
   siteNo: string;
   receiptNo: string;
+  invoiceNumber: string;
 }
 
 export interface InvoiceRepresentationResponseDto {

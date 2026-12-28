@@ -1,8 +1,8 @@
 /**
- * Data Transfer Objects (DTO) and Mapper for Promotion Domain
+ * PromotionDraft/PromotionRow: dữ liệu form và bảng khuyến mãi trên FE.
  */
 
-export interface VisualPresetDto {
+export interface PromotionVisualPreset {
   id: string;
   name: string;
   icon: string;
@@ -11,7 +11,7 @@ export interface VisualPresetDto {
   color: string;
 }
 
-export interface ConsoleMenuDto {
+export interface PromotionConsoleMenu {
   key: string;
   title: string;
   icon: string;
@@ -21,10 +21,10 @@ export interface ConsoleMenuDto {
   description: string;
   type: 'action' | 'folder';
   actionView?: string;
-  children?: ConsoleMenuDto[];
+  children?: PromotionConsoleMenu[];
 }
 
-export interface PromotionRequestDto {
+export interface PromotionDraft {
   code: string;
   title: string;
   type: string;
@@ -36,7 +36,7 @@ export interface PromotionRequestDto {
   description?: string;
 }
 
-export interface PromotionResponseDto {
+export interface PromotionRow {
   key: string;
   code: string;
   title: string;
@@ -51,7 +51,7 @@ export interface PromotionResponseDto {
 }
 
 export class PromotionMapper {
-  static toResponseDto(raw: any, index?: number): PromotionResponseDto {
+  static toResponseDto(raw: any, index?: number): PromotionRow {
     return {
       key: String(raw.key || `promo-${index || Date.now()}`),
       code: String(raw.code || `KM-${Math.floor(1000 + Math.random() * 9000)}`),
@@ -67,7 +67,7 @@ export class PromotionMapper {
     };
   }
 
-  static fromRequestDto(dto: PromotionRequestDto): PromotionResponseDto {
+  static fromRequestDto(dto: PromotionDraft): PromotionRow {
     return {
       key: `promo-${Date.now()}`,
       code: dto.code.toUpperCase(),

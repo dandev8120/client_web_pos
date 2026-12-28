@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { App, Button, Form, Input, Modal, Popconfirm, Select, Space, Typography } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import type { AppPreferencesDto, UserAppearanceDto, UserAppearanceRequest } from '@/types/appConfigContracts';
+import type { AppPreferencesRequest, UserAppearanceResponse, UserAppearanceRequest } from '@/types/appConfigContracts';
 import { appConfigService } from '@/services/appConfigService';
 
 export default function UserAppearancePanel({
@@ -11,18 +11,18 @@ export default function UserAppearancePanel({
   canEdit,
   canDelete,
   defaults,
-}: Readonly<{ canCreate: boolean; canEdit: boolean; canDelete: boolean; defaults: AppPreferencesDto }>) {
+}: Readonly<{ canCreate: boolean; canEdit: boolean; canDelete: boolean; defaults: AppPreferencesRequest }>) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [form] = Form.useForm<UserAppearanceRequest>();
-  const [rows, setRows] = useState<UserAppearanceDto[]>([]);
+  const [rows, setRows] = useState<UserAppearanceResponse[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [keyword, setKeyword] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [editing, setEditing] = useState<UserAppearanceDto | null>(null);
+  const [editing, setEditing] = useState<UserAppearanceResponse | null>(null);
   const [open, setOpen] = useState(false);
   const request = useRef(0);
   const load = useCallback(async () => {
@@ -48,7 +48,7 @@ export default function UserAppearancePanel({
     };
   }, [load]);
 
-  const show = (row: UserAppearanceDto | null) => {
+  const show = (row: UserAppearanceResponse | null) => {
     if (row ? !canEdit : !canCreate) return;
     setEditing(row);
     form.resetFields();
@@ -69,7 +69,7 @@ export default function UserAppearancePanel({
       setSaving(false);
     }
   };
-  const remove = async (row: UserAppearanceDto) => {
+  const remove = async (row: UserAppearanceResponse) => {
     if (!canDelete) return;
     try {
       await appConfigService.deleteUserAppearance(row);
@@ -105,7 +105,7 @@ export default function UserAppearancePanel({
           )}
         </Space>
       </div>
-      <SmartTable<UserAppearanceDto>
+      <SmartTable<UserAppearanceResponse>
         rowKey="key"
         dataSource={rows}
         loading={loading}

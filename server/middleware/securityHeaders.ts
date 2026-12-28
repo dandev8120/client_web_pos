@@ -81,7 +81,7 @@ export function buildContentSecurityPolicy(isHttps = true) {
       .join(' ');
     const directives = [
       "default-src 'self'",
-      "script-src 'self'",
+      "script-src 'self' 'wasm-unsafe-eval'",
       // antd/goey-toast inject <style> runtime → bắt buộc unsafe-inline cho style.
       "style-src 'self' 'unsafe-inline'",
       `img-src ${imageOrigins}`,
@@ -108,7 +108,7 @@ export function setSecurityHeaders(req: express.Request, res: express.Response, 
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   }
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
   // HSTS chỉ khi production + đang HTTPS (kể cả sau proxy TLS, qua x-forwarded-proto).
   // Không bật ở dev để tránh kẹt localhost.
   const isHttps =

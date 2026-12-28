@@ -1,10 +1,10 @@
 import { getAxiosErrorMessage } from '@/api/httpClient';
 import {
-  OrderRequestDto,
-  OrderResponseDto,
+  OrderDraft,
+  OrderRow,
   OrderMapper,
-  OrderSearchPayloadRequest,
-  OrderSearchPayloadDto,
+  AdvancedCrossSearchRequestModel,
+  AdvancedCrossSearchRequest,
 } from '@/types/orderContracts';
 import { OrderSummaryRow } from '@/types/orderModels';
 import { OrderMapper as OrderHelperMapper, cleanSiteCode } from '@/utils/orderMapping';
@@ -35,7 +35,7 @@ export interface ReceiptSearchResponse {
 export class OrderService {
   public async refreshReceiptSummary(
     record: OrderSummaryRow,
-    payload: OrderSearchPayloadDto,
+    payload: AdvancedCrossSearchRequest,
     permission: typeof SALES_ORDERS_TABLE_RECEIPT_SYNC | typeof SALES_ORDERS_TABLE_SAP_SYNC,
   ): Promise<OrderSummaryRow | null> {
     accessControlService.requireAccess(permission);
@@ -59,7 +59,7 @@ export class OrderService {
   /**
    * Flow 1: POST /api/receipts-center/summary-search
    */
-  public async searchReceipts(payloadDto: OrderSearchPayloadDto): Promise<ReceiptSearchResponse> {
+  public async searchReceipts(payloadDto: AdvancedCrossSearchRequest): Promise<ReceiptSearchResponse> {
     accessControlService.requireAccess(SALES_ORDERS_LIST);
     const cleanedPayload = cleanPayload(payloadDto as Record<string, unknown>);
 
@@ -181,13 +181,13 @@ export class OrderService {
   /**
    * Search method compatible with OrderSearchPayloadRequest
    */
-  public async searchOrdersPost(payloadReq: OrderSearchPayloadRequest): Promise<{
+  public async searchOrdersPost(payloadReq: AdvancedCrossSearchRequestModel): Promise<{
     items: OrderSummaryRow[];
     total: number;
     allFilteredCount: number;
-    payload: OrderSearchPayloadDto;
+    payload: AdvancedCrossSearchRequest;
   }> {
-    const payload = payloadReq.toApiPayload ? payloadReq.toApiPayload() : (payloadReq as OrderSearchPayloadDto);
+    const payload = payloadReq.toApiPayload ? payloadReq.toApiPayload() : (payloadReq as AdvancedCrossSearchRequest);
     const result = await this.searchReceipts(payload);
     return {
       items: result.items,
@@ -197,7 +197,7 @@ export class OrderService {
     };
   }
 
-  public createOrder(requestDto: OrderRequestDto): OrderResponseDto {
+  public createOrder(requestDto: OrderDraft): OrderRow {
     return OrderMapper.fromRequestDto(requestDto);
   }
 
@@ -207,12 +207,13 @@ export class OrderService {
   public async downLoadVAT(
     siteNo: string,
     receiptNo: string,
+    invoiceNumber: string,
     permission:
       | typeof SALES_ORDERS_TABLE_VAT_DOWNLOAD
       | typeof SALES_ORDERS_DETAIL_VAT_DOWNLOAD = SALES_ORDERS_TABLE_VAT_DOWNLOAD,
   ): Promise<InvoiceRepresentationFile> {
     accessControlService.requireAccess(permission);
-    const payload: InvoiceRepresentationRequestDto = { siteNo, receiptNo };
+    const payload: InvoiceRepresentationRequestDto = { siteNo, receiptNo, invoiceNumber };
     try {
       const result = await invoiceEndpoints.getRepresentationFile(payload);
       if (!result.success || !result.data) {
@@ -226,17 +227,17 @@ export class OrderService {
     }
   }
 
-  public async downloadVatByReference(reference: string): Promise<InvoiceRepresentationFile> {
+  public async downloadVatByReference(reference: string, invoiceNumber: string): Promise<InvoiceRepresentationFile> {
     const payload = parseInvoiceReference(reference);
     if (!payload) throw new Error('Mã chứng từ hóa đơn không hợp lệ.');
-    return this.downLoadVAT(payload.siteNo, payload.receiptNo, SALES_ORDERS_DETAIL_VAT_DOWNLOAD);
+    return this.downLoadVAT(payload.siteNo, payload.receiptNo, invoiceNumber, SALES_ORDERS_DETAIL_VAT_DOWNLOAD);
   }
 
-  public getOrders(): OrderResponseDto[] {
+  public getOrders(): OrderRow[] {
     return [];
   }
 
-  public getOrderByReceiptNo(_receiptNo: string): OrderResponseDto | undefined {
+  public getOrderByReceiptNo(_receiptNo: string): OrderRow | undefined {
     return undefined;
   }
 
@@ -244,7 +245,7 @@ export class OrderService {
     return true;
   }
 
-  public resetToSeed(): OrderResponseDto[] {
+  public resetToSeed(): OrderRow[] {
     return [];
   }
 }

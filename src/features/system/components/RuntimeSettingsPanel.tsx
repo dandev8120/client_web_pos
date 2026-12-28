@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { App, Button, Card, Form, Input, InputNumber, Space, Switch, Typography } from 'antd';
 import { ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import type { RuntimeSettingsAdminDto, RuntimeSettingsDto } from '@/types/appConfigContracts';
+import type { RuntimeSettingsAdminResponse, RuntimeSettings } from '@/types/appConfigContracts';
 import { appConfigService } from '@/services/appConfigService';
 import { message } from '@/components/feedback/toastMessage';
 
@@ -15,8 +15,8 @@ export default function RuntimeSettingsPanel({
 }: Readonly<{ canCreate: boolean; canEdit: boolean }>) {
   const { t } = useTranslation();
   const { modal } = App.useApp();
-  const [form] = Form.useForm<RuntimeSettingsDto>();
-  const [record, setRecord] = useState<RuntimeSettingsAdminDto>();
+  const [form] = Form.useForm<RuntimeSettings>();
+  const [record, setRecord] = useState<RuntimeSettingsAdminResponse>();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
@@ -25,7 +25,7 @@ export default function RuntimeSettingsPanel({
   const allowed = record?.version === 0 ? canCreate : canEdit;
 
   const apply = useCallback(
-    (value: RuntimeSettingsAdminDto) => {
+    (value: RuntimeSettingsAdminResponse) => {
       setRecord(value);
       form.setFieldsValue(value.settings);
       setDirty(false);
@@ -56,7 +56,7 @@ export default function RuntimeSettingsPanel({
     };
   }, [load]);
 
-  async function save(settings: RuntimeSettingsDto) {
+  async function save(settings: RuntimeSettings) {
     if (!record || !allowed || saving) return;
     const current = generation.current;
     setSaving(true);

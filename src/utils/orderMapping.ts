@@ -1,12 +1,11 @@
+import type { ReceiptSummary, ReceiptDetailPayment } from '@/types/receiptContracts';
 import metadata from '../../metadata.json';
 import { scalarText } from './text';
 import {
-  BackendOrderItemJsonb,
-  BackendPaymentDetailItem,
   OrderSummaryRow,
-  OrderDetailFull,
-  OrderItem,
-  PaymentSplit,
+  OrderDetailViewModel,
+  OrderLineItemViewModel,
+  OrderPaymentSplit,
 } from '@/types/orderModels';
 
 const ORDER_STATUS_LABELS = new Map<unknown, 'Đã hoàn thành' | 'Đã hủy'>([
@@ -54,7 +53,11 @@ function mapReceiptIdentity(raw: any) {
   const invoiceNo = readReceiptText([raw.invoiceNumber, raw.receiptInfo?.invoiceNumber, raw.invoiceNo]) ?? 'Chưa xuất';
   const invoiceId =
     readReceiptText([raw.originalInvoiceId, raw.receiptInfo?.originalInvoiceId, raw.invoiceNo]) ?? 'null';
-  return { storeId, id, invoiceNo, invoiceId };
+  const statusInvoice = toDisplayText(raw.statusInvoice ?? raw.StatusInvoice ?? raw.receiptInfo?.statusInvoice);
+  const statusOriginalInvoiceId = toDisplayText(
+    raw.statusOriginalInvoiceId ?? raw.StatusOriginalInvoiceId ?? raw.receiptInfo?.statusOriginalInvoiceId,
+  );
+  return { storeId, id, invoiceNo, invoiceId, statusInvoice, statusOriginalInvoiceId };
 }
 
 function mapReceiptPayment(raw: any) {
@@ -238,7 +241,7 @@ export class OrderMapper {
    * 3. Trực tiếp mảng: [ {...}, {...} ]
    * 4. Trực tiếp object: { siteCode: ... }
    */
-  static extractOrderItems(parsed: any): BackendOrderItemJsonb[] {
+  static extractOrderItems(parsed: any): ReceiptSummary[] {
     if (!parsed) return [];
 
     if (typeof parsed === 'object' && parsed !== null && 'data' in parsed && parsed.data !== undefined) {
@@ -283,7 +286,7 @@ export class OrderMapper {
       };
     }
 
-    const { storeId, id, invoiceNo, invoiceId } = mapReceiptIdentity(raw);
+    const { storeId, id, invoiceNo, invoiceId, statusInvoice, statusOriginalInvoiceId } = mapReceiptIdentity(raw);
 
     const { paymentInfo, qrDetails } = mapReceiptPayment(raw);
 
@@ -318,6 +321,8 @@ export class OrderMapper {
       storeId,
       invoiceNo,
       invoiceId,
+      statusInvoice,
+      statusOriginalInvoiceId,
       caseCode: raw.receiptInfo?.businessType || raw.transactionType || raw.caseCode || 'PXHH',
       customer,
       customerCode,
@@ -590,7 +595,7 @@ export function renderValue(val: unknown, fallback = 'Không có dữ liệu'): 
   return scalarText(val, fallback);
 }
 
-function mapReceiptItem(item: any, orderId: string): OrderItem {
+function mapReceiptItem(item: any, orderId: string): OrderLineItemViewModel {
   return {
     productName: renderValue(item.productName || item.name || item.title || item.product || `Sản phẩm (${orderId})`),
     sku: renderValue(item.productCode || item.sku || item.code),
@@ -610,8 +615,8 @@ function mapReceiptItem(item: any, orderId: string): OrderItem {
   };
 }
 
-function readReceiptItems(raw: any, order: OrderSummaryRow): OrderItem[] {
-  let itemsList: OrderItem[];
+function readReceiptItems(raw: any, order: OrderSummaryRow): OrderLineItemViewModel[] {
+  let itemsList: OrderLineItemViewModel[];
   const rawItems =
     [raw.lineItems, raw.items, raw.products, raw.details].find((value) => Array.isArray(value) && value.length > 0) ??
     [];
@@ -641,12 +646,12 @@ function readReceiptItems(raw: any, order: OrderSummaryRow): OrderItem[] {
 
 function readReceiptPaymentSplits(raw: any, order: OrderSummaryRow) {
   // Payments
-  let paymentSplits: PaymentSplit[] = [];
+  let paymentSplits: OrderPaymentSplit[] = [];
   let paymentMethodStr = 'Khác';
   let transactionIdStr = 'Không có dữ liệu';
 
   if (Array.isArray(raw.payments) && raw.payments.length > 0) {
-    paymentSplits = raw.payments.map((p: BackendPaymentDetailItem) => {
+    paymentSplits = raw.payments.map((p: ReceiptDetailPayment) => {
       const pm = renderValue(p.paymentMethodName || p.paymentMethodCode);
       const bc = renderValue(p.bankCode, '');
       const tc = renderValue(p.transactionCode, '');
@@ -673,7 +678,7 @@ function receiptValueOr<T>(value: T, fallback: T): T {
   return value === 'Không có dữ liệu' ? fallback : value;
 }
 
-export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
+export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailViewModel {
   if (!order) {
     order = {} as OrderSummaryRow;
   }
@@ -826,6 +831,8 @@ export function getOrderDetailFull(order: OrderSummaryRow): OrderDetailFull {
       orderId: receiptNumber,
       invoiceId: originalInvoiceId,
       invoiceNo: invoiceNumber,
+      statusInvoice: toDisplayText(receiptInfo.statusInvoice ?? order.statusInvoice),
+      statusOriginalInvoiceId: toDisplayText(receiptInfo.statusOriginalInvoiceId ?? order.statusOriginalInvoiceId),
       createdAt: receiptTime,
       paidAt: receiptValueOr(paymentCreated, receiptTime),
       status: ORDER_STATUS_LABELS.get(order.status) ?? 'Hoàn tất',

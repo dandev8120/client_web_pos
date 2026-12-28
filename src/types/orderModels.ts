@@ -1,185 +1,22 @@
-export interface BackendPayment {
-  paymentMethod?: string;
-  PaymentMethod?: string;
-  bankCode?: string;
-  BankCode?: string;
-  transactionCode?: string;
-  TransactionCode?: string;
-  transactionStatus?: string;
-  TransactionStatus?: string;
-}
+/**
+ * Model hiển thị: bảng đơn hàng → trang chi tiết → thống kê.
+ * Contract API: xem receiptContracts.ts (ReceiptSummary, ReceiptDetail).
+ * Các nhóm Order*ViewModel là dữ liệu sau mapping, không phải response API.
+ */
 
-export interface BackendCustomer {
-  customerCode?: string;
-  customerName?: string;
-  phoneNumber?: string;
-}
-
-export interface BackendEmployee {
-  employeeCode?: string;
-  employeeName?: string;
-}
-
-export interface BackendOrderItemJsonb {
-  siteCode?: string;
-  receiptNumber?: string;
-  invoiceNumber?: string;
-  payment?: BackendPayment;
-  customer?: BackendCustomer | string;
-  employee?: BackendEmployee | string;
-  quantity?: number;
-  totalDiscount?: number;
-  discountPercentage?: number;
-  promotionNote?: string;
-  totalAmount?: number;
-  shiftName?: string | null;
-  transactionType?: string;
-  transactionDateTime?: string;
-  statusSap?: boolean;
-  statusVAT?: boolean;
-  StatusVAT?: boolean;
-  status?: 'pending' | 'completed' | 'cancelled' | null;
-  [key: string]: any;
-}
-
-// Full Backend JSONB Detail Interfaces
-export interface BackendSellerInfo {
-  sellerLegalName?: string | null;
-  sellerTaxCode?: string | null;
-  sellerAddressLine?: string | null;
-  sellerWebsite?: string | null;
-  storeName?: string | null;
-  storeAddress?: string | null;
-  invoiceSeries?: string | null;
-}
-
-export interface BackendReceiptInfo {
-  businessType?: string | null;
-  transactionName?: string | null;
-  receiptNumber?: string | null;
-  uuid?: string | null;
-  invoiceNumber?: string | null;
-  salesChannel?: string | null;
-  receiptTime?: string | null;
-}
-
-export interface BackendCustomerDetail {
-  customerCode?: string | null;
-  phoneNumber?: string | null;
-  customerName?: string | null;
-  email?: string | null;
-  district?: string | null;
-  registrationDate?: string | null;
-  membershipTier?: string | null;
-}
-
-export interface BackendInvoiceInfo {
-  buyerName?: string | null;
-  buyerLegalName?: string | null;
-  buyerTaxCode?: string | null;
-  buyerAddressLine?: string | null;
-  buyerPhoneNumber?: string | null;
-  buyerEmail?: string | null;
-  buyerCode?: string | null;
-}
-
-export interface BackendLineItem {
-  productCode?: string | null;
-  barcode?: string | null;
-  productName?: string | null;
-  categoryCode?: string | null;
-  categoryName?: string | null;
-  unit?: string | null;
-  quantity?: number | null;
-  unitPrice?: number | null;
-  discountPercentage?: number | null;
-  discountAmount?: number | null;
-  vatAmount?: number | null;
-  totalAmount?: number | null;
-}
-
-export interface BackendReceiptTotals {
-  customerPaidAmount?: number | null;
-  changeAmount?: number | null;
-  cardAmount?: number | null;
-  voucherAmount?: number | null;
-  totalAmount?: number | null;
-  totalAmountWithTaxInWords?: string | null;
-  TotalItemAmount?: number | null;
-  TotalDiscountAmount?: number | null;
-  TotalVatAmount?: number | null;
-  totalItemAmount?: number | null;
-  totalDiscountAmount?: number | null;
-  totalVatAmount?: number | null;
-}
-
-export interface BackendPromotions {
-  promotionNote?: string | null;
-}
-
-export interface BackendPaymentDetailItem {
-  paymentMethodCode?: string | null;
-  paymentMethodName?: string | null;
-  transactionCode?: string | null;
-  amount?: number | null;
-  bankCode?: string | null;
-  status?: string | null;
-}
-
-export interface BackendEmployeeDetail {
-  employeeCode?: string | null;
-  employeeName?: string | null;
-  receiptDate?: string | null;
-  shiftName?: string | null;
-}
-
-export interface BackendActivityLog {
-  receipt?: { createdAt?: string | null };
-  payment?: { createdAt?: string | null; lastUpdatedAt?: string | null };
-  invoice?: { entryDate?: string | null; createdAt?: string | null; lastUpdatedAt?: string | null };
-  billPrinting?: { printedDate?: string | null };
-  sapSync?: { status?: boolean | null; createdTime?: string | null };
-}
-
-export interface BackendFullDetailJson {
-  sellerInfo?: BackendSellerInfo;
-  receiptInfo?: BackendReceiptInfo;
-  customer?: BackendCustomerDetail;
-  invoiceInfo?: BackendInvoiceInfo;
-  lineItems?: BackendLineItem[];
-  receiptTotals?: BackendReceiptTotals;
-  promotions?: BackendPromotions;
-  payments?: BackendPaymentDetailItem[];
-  employee?: BackendEmployeeDetail;
-  activityLog?: BackendActivityLog;
-}
-
-export interface BackendApiResponse<T = BackendOrderItemJsonb> {
-  pageIndex?: number;
-  pageSize?: number;
-  totalPages?: number;
-  totalItems?: number;
-  data: T[] | T;
-  success?: boolean;
-  code?: string | number | null;
-  message?: string | null;
-}
-
-export interface ParsedPaymentInfo {
-  paymentMethod?: string;
-  bankCode?: string;
-  transactionCode?: string;
-  transactionStatus?: string;
-}
+/* Dữ liệu bảng đơn hàng sau mapping */
 
 export interface OrderSummaryRow extends ParsedPaymentInfo {
-  paymentStatus?: string;
+  // Định danh chứng từ và hóa đơn
   key: string;
   id: string; // Số chứng từ
   storeId: string; // Mã cửa hàng
   invoiceNo: string; // Số hóa đơn
   invoiceId: string; // Số hóa đơn gốc
+  statusInvoice?: string; // Trạng thái hóa đơn do BE trả về
+  statusOriginalInvoiceId?: string; // Trạng thái hóa đơn gốc do BE trả về
   caseCode: string; // Mã vụ việc
+  // Khách hàng và nhân viên
   customer: string; // Tên khách hàng
   customerCode: string; // Mã khách hàng
   phone: string; // Số điện thoại
@@ -187,6 +24,7 @@ export interface OrderSummaryRow extends ParsedPaymentInfo {
   employee: string; // Tên nhân viên
   employeeCode?: string; // Mã nhân viên
   shiftName?: string | null; // Tên ca
+  // Số lượng, thành tiền và khuyến mãi
   total: number; // Thực thu
   cardPayment?: number; // Tiền thẻ
   quantity: number; // Lượng hàng
@@ -199,9 +37,12 @@ export interface OrderSummaryRow extends ParsedPaymentInfo {
   promotion?: string; // Khuyến mãi
   promotionNote?: string; // Mã giảm giá (từ field promotionNote)
   time: string; // Giờ chứng từ
+  // Thanh toán
+  paymentStatus?: string;
   qrTransactionId?: string; // Mã thanh toán QR
   qrDetails?: string[]; // Danh sách mã QR e.g. ["VNPay: 88492042", "ZaLoPay: 99402123"]
   paymentInfo?: ParsedPaymentInfo; // Chi tiết thông tin thanh toán đã parse
+  // Hàng hóa, đồng bộ và dữ liệu nguồn
   sku?: string; // Mã hàng hóa
   barcode?: string; // Mã barcode
   sapStatus?: number | boolean | string; // 0/false (Chờ), 1/true (Đã đồng bộ)
@@ -221,7 +62,33 @@ export interface OrderSummaryRow extends ParsedPaymentInfo {
   };
 }
 
-export interface StoreInfo {
+export interface ParsedPaymentInfo {
+  paymentMethod?: string;
+  bankCode?: string;
+  transactionCode?: string;
+  transactionStatus?: string;
+}
+
+/* Dữ liệu trang chi tiết sau mapping */
+
+export interface OrderDetailViewModel {
+  store: OrderStoreViewModel;
+  order: OrderInvoiceViewModel;
+  customer: OrderCustomerViewModel;
+  vat: OrderVatViewModel;
+  discount: OrderDiscountViewModel;
+  payment: OrderPaymentViewModel;
+  items: OrderLineItemViewModel[];
+  totals: OrderTotalsViewModel;
+  delivery: OrderDeliveryViewModel;
+  employees: OrderEmployeeViewModel;
+  history: OrderHistoryViewModel;
+  receiptVoucher: OrderReceiptVoucherViewModel;
+  rawJsonb?: any;
+  lastError: string;
+}
+
+export interface OrderStoreViewModel {
   name: string;
   code: string;
   site: string;
@@ -240,10 +107,12 @@ export interface StoreInfo {
   seller: string;
 }
 
-export interface InvoiceOrderInfo {
+export interface OrderInvoiceViewModel {
   orderId: string;
   invoiceId: string;
   invoiceNo: string;
+  statusInvoice?: string;
+  statusOriginalInvoiceId?: string;
   createdAt: string;
   paidAt: string;
   status: string;
@@ -253,7 +122,17 @@ export interface InvoiceOrderInfo {
   notes: string;
 }
 
-export interface CustomerInfo {
+export interface OrderReceiptVoucherViewModel {
+  voucherType: string;
+  caseCode: string;
+  documentNo: string;
+  uuid: string;
+  originalUuid: string;
+  salesChannel: string;
+  createdAt: string;
+}
+
+export interface OrderCustomerViewModel {
   customerId: string;
   fullName: string;
   phone: string;
@@ -263,7 +142,7 @@ export interface CustomerInfo {
   taxCode: string;
 }
 
-export interface VatInfo {
+export interface OrderVatViewModel {
   hasVat: string;
   companyName: string;
   taxCode: string;
@@ -281,7 +160,7 @@ export interface VatInfo {
   enterpriseRelCode?: string;
 }
 
-export interface DiscountInfo {
+export interface OrderDiscountViewModel {
   discountCode: string;
   voucher: string;
   coupon: string;
@@ -293,13 +172,7 @@ export interface DiscountInfo {
   gift: string;
 }
 
-export interface PaymentSplit {
-  method: string;
-  amount: number;
-  reference: string;
-}
-
-export interface PaymentInfo {
+export interface OrderPaymentViewModel {
   method: string;
   transactionId: string;
   amountPaid: string;
@@ -307,10 +180,16 @@ export interface PaymentInfo {
   changeAmount: string;
   paymentStatus: string;
   paymentTime: string;
-  splits?: PaymentSplit[];
+  splits?: OrderPaymentSplit[];
 }
 
-export interface OrderItem {
+export interface OrderPaymentSplit {
+  method: string;
+  amount: number;
+  reference: string;
+}
+
+export interface OrderLineItemViewModel {
   productName: string;
   sku: string;
   barcode: string;
@@ -324,7 +203,7 @@ export interface OrderItem {
   total: number;
 }
 
-export interface TotalSummary {
+export interface OrderTotalsViewModel {
   subtotal: string;
   productDiscountTotal: string;
   orderDiscountTotal: string;
@@ -339,7 +218,7 @@ export interface TotalSummary {
   totalQuantity: string;
 }
 
-export interface DeliveryInfo {
+export interface OrderDeliveryViewModel {
   recipientName: string;
   recipientPhone: string;
   deliveryAddress: string;
@@ -349,7 +228,7 @@ export interface DeliveryInfo {
   deliveryStatus: string;
 }
 
-export interface EmployeeInfo {
+export interface OrderEmployeeViewModel {
   cashier: string;
   salesStaff: string;
   consultant: string;
@@ -358,13 +237,25 @@ export interface EmployeeInfo {
   workShift: string;
 }
 
-export interface OperationLog {
+export interface OrderHistoryViewModel {
+  createdAt: string;
+  updatedAt: string;
+  creator: string;
+  updater: string;
+  canceller: string;
+  cancelReason: string;
+  refundInfo: string;
+  operationLogs: OrderOperationLog[];
+  systemLogs: OrderSystemLogs;
+}
+
+export interface OrderOperationLog {
   time: string;
   action: string;
   user: string;
 }
 
-export interface SystemLogs {
+export interface OrderSystemLogs {
   createdTime: string;
   paymentTime: string;
   qrCreatedTime: string;
@@ -374,44 +265,7 @@ export interface SystemLogs {
   sapSyncTime: string;
 }
 
-export interface HistoryInfo {
-  createdAt: string;
-  updatedAt: string;
-  creator: string;
-  updater: string;
-  canceller: string;
-  cancelReason: string;
-  refundInfo: string;
-  operationLogs: OperationLog[];
-  systemLogs: SystemLogs;
-}
-
-export interface ReceiptVoucherInfo {
-  voucherType: string;
-  caseCode: string;
-  documentNo: string;
-  uuid: string;
-  originalUuid: string;
-  salesChannel: string;
-  createdAt: string;
-}
-
-export interface OrderDetailFull {
-  store: StoreInfo;
-  order: InvoiceOrderInfo;
-  customer: CustomerInfo;
-  vat: VatInfo;
-  discount: DiscountInfo;
-  payment: PaymentInfo;
-  items: OrderItem[];
-  totals: TotalSummary;
-  delivery: DeliveryInfo;
-  employees: EmployeeInfo;
-  history: HistoryInfo;
-  receiptVoucher: ReceiptVoucherInfo;
-  rawJsonb?: any;
-  lastError: string;
-}
+/* Thống kê đơn hàng */
 
 export interface OrderStats {
   totalOrders: number;

@@ -6,7 +6,7 @@ import { scalarText } from '@/utils/text';
  * Khác với `src/vat-invoice-portal/service.ts` (public, fetch độc lập):
  * file này ĐƯỢC PHÉP dùng API adapter quản trị `./api/vatApi` và contract dùng chung.
  */
-import { VatRegistrationLinkRequest } from '@/types/vatContracts';
+import { RequestRegistrationLinkDto } from '@/types/vatContracts';
 import { vatRegistrationEndpoints } from '@/api/endpoints';
 
 function beError(code: unknown, message: unknown, fallback: string): Error {
@@ -15,7 +15,7 @@ function beError(code: unknown, message: unknown, fallback: string): Error {
   return err;
 }
 
-export async function buildRegistrationUrl(req: VatRegistrationLinkRequest): Promise<string> {
+export async function buildRegistrationUrl(req: RequestRegistrationLinkDto): Promise<string> {
   const result = await vatRegistrationEndpoints.requestRegistrationLink(req);
   const json: any = (result as any)?.data ?? null;
   const ok = (result as any)?.success && json && json.success !== false;

@@ -180,6 +180,7 @@ export default defineConfig(({ mode }) => {
       dedupe: ['react', 'react-dom'],
     },
     optimizeDeps: {
+      exclude: ['highcharts'],
       entries: ['index.html', 'vat.html'],
       include: [
         'react',

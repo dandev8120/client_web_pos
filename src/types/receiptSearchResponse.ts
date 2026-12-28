@@ -1,8 +1,8 @@
 import { ApiResponse, toApiResponseError } from '@/api/apiResponse';
-import type { BackendOrderItemJsonb } from './orderModels';
+import type { ReceiptSummary } from './receiptContracts';
 
 export interface ReceiptSearchWireResponse {
-  data: BackendOrderItemJsonb[];
+  data: ReceiptSummary[];
   totalItems: number;
   success?: boolean;
   isSuccess?: boolean;

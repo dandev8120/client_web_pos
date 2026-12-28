@@ -21,7 +21,7 @@ import {
 import enUS from 'antd/locale/en_US';
 import { useTranslation, I18nextProvider } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { VatFormFieldDto, VatLinkVerifyResult } from '@/types/vatContracts';
+import { VatFormFieldDto, RegistrationVerifyDataDto } from '@/types/vatContracts';
 import { message } from '../components/toast';
 import { vatInvoicePortalService } from '@/services/vatInvoicePortalService';
 import vatInvoicePortalI18n, { setVatInvoicePortalLanguage } from '../i18n';
@@ -61,13 +61,13 @@ type LinkState =
   | { phase: 'checking' }
   | { phase: 'load-error'; code?: string | number; message: string }
   | { phase: 'invalid'; reason: string; code?: string | number; message?: string }
-  | { phase: 'issued'; issued: NonNullable<VatLinkVerifyResult['issued']>; downloadUrl?: string }
+  | { phase: 'issued'; issued: NonNullable<RegistrationVerifyDataDto['issued']>; downloadUrl?: string }
   | {
       phase: 'form';
       linkKey: string;
-      bill: NonNullable<VatLinkVerifyResult['bill']>;
-      store: NonNullable<VatLinkVerifyResult['store']>;
-      formConfig: NonNullable<VatLinkVerifyResult['formConfig']>;
+      bill: NonNullable<RegistrationVerifyDataDto['bill']>;
+      store: NonNullable<RegistrationVerifyDataDto['store']>;
+      formConfig: NonNullable<RegistrationVerifyDataDto['formConfig']>;
       version?: string;
     };
 

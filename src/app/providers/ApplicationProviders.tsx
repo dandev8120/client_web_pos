@@ -11,7 +11,7 @@ import { AppUpdateNotifier } from '@/components/feedback/AppUpdateNotifier';
 import { NetworkStatusNotifier } from '@/components/feedback/NetworkStatusNotifier';
 import { accessControlService } from '@/services/accessControlService';
 import { appConfigService } from '@/services/appConfigService';
-import type { AppPreferencesDto } from '@/types/appConfigContracts';
+import type { AppPreferencesRequest } from '@/types/appConfigContracts';
 import { AuthenticatedApplication } from '@/app/providers/AuthenticatedApplication';
 import { AppErrorBoundary } from '@/app/guards/AppErrorBoundary';
 import { normalizeReturnPath, AUTH_RETURN_URL_KEY, REDIRECT_LOCK_KEY } from '@/utils/session';
@@ -22,7 +22,7 @@ export function ApplicationProviders() {
   const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>('system');
   const [layout, setLayout] = useState<'sidebar' | 'top'>('sidebar');
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const applyPreferences = useCallback((value: AppPreferencesDto) => {
+  const applyPreferences = useCallback((value: AppPreferencesRequest) => {
     setThemeMode(value.themeMode);
     setLayout(value.layout);
     setLanguage(value.language);
@@ -40,8 +40,8 @@ export function ApplicationProviders() {
     return () => media.removeEventListener('change', sync);
   }, []);
 
-  const updatePreferences = (patch: Partial<AppPreferencesDto>) => {
-    const next: AppPreferencesDto = {
+  const updatePreferences = (patch: Partial<AppPreferencesRequest>) => {
+    const next: AppPreferencesRequest = {
       themeMode: patch.themeMode ?? themeMode,
       layout: patch.layout ?? layout,
       language: patch.language ?? (i18n.language.startsWith('en') ? 'en' : 'vi'),
@@ -132,10 +132,10 @@ export function ApplicationProviders() {
           <AppErrorBoundary>
             <AuthenticatedApplication
               themeMode={themeMode}
-              setThemeMode={(value: AppPreferencesDto['themeMode']) => updatePreferences({ themeMode: value })}
+              setThemeMode={(value: AppPreferencesRequest['themeMode']) => updatePreferences({ themeMode: value })}
               layout={layout}
-              setLayout={(value: AppPreferencesDto['layout']) => updatePreferences({ layout: value })}
-              setLanguage={(value: AppPreferencesDto['language']) => updatePreferences({ language: value })}
+              setLayout={(value: AppPreferencesRequest['layout']) => updatePreferences({ layout: value })}
+              setLanguage={(value: AppPreferencesRequest['language']) => updatePreferences({ language: value })}
               applyPreferences={applyPreferences}
             />
           </AppErrorBoundary>

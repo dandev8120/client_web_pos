@@ -20,13 +20,13 @@ import {
   COMMUNICATION_NOTIFICATION_RESEND, COMMUNICATION_NOTIFICATION_RESET_VIEWER,
   COMMUNICATION_NOTIFICATION_OPEN, COMMUNICATION_NOTIFICATION_STATE,
 } from '@/constants/functionCodes';
-import type { InboxMark, InboxNotificationDraft, InboxNotificationDto, InboxViewer, ManagedInboxNotification } from '@/types/inboxContracts';
+import type { InboxMark, SaveInboxNotification, InboxNotificationDto, InboxViewer, ManagedInboxNotification } from '@/types/inboxContracts';
 import NotificationContentEditor from '../components/NotificationContentEditor';
 import { NotificationSearch, NOTIFICATION_PAGE_SIZES, useNotificationQuery } from '../components/NotificationSearch';
 
 type NotificationRow = InboxNotificationDto | ManagedInboxNotification;
 type ViewerRow = InboxViewer & { key: string };
-type DraftFields = Omit<InboxNotificationDraft, 'startsAt' | 'endsAt'> & { startsAt: Dayjs; endsAt?: Dayjs };
+type DraftFields = Omit<SaveInboxNotification, 'startsAt' | 'endsAt'> & { startsAt: Dayjs; endsAt?: Dayjs };
 const VIEWER_PAGE_SIZE = 20;
 const dateText = (date: string | null) => date ? dayjs(date).format('DD/MM/YYYY HH:mm:ss') : '—';
 const isManaged = (item: NotificationRow): item is ManagedInboxNotification => 'content' in item;

@@ -2,10 +2,10 @@ import { scalarText } from '@/utils/text';
 import {
   VatInvoiceMapper,
   VatLinkSessionCache,
-  VatLinkVerifyResult,
+  RegistrationVerifyDataDto,
   VatRegistrationLinkParams,
-  VatRegistrationLinkRequest,
-  VatRegistrationSubmitEnvelope,
+  RequestRegistrationLinkDto,
+  SubmitRegistrationDto,
 } from '@/types/vatContracts';
 import { vatInvoicePortalApi } from './vatInvoicePortalApi';
 
@@ -74,7 +74,7 @@ async function sha256Hex(input: string): Promise<string> {
   return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
 }
 
-export async function buildRegistrationUrl(req: VatRegistrationLinkRequest): Promise<string> {
+export async function buildRegistrationUrl(req: RequestRegistrationLinkDto): Promise<string> {
   const result = await vatInvoicePortalApi.requestRegistrationLink(req);
   const { ok, json, payload } = readPayload(result);
   if (!ok || !payload || payload.success === false) {
@@ -86,7 +86,7 @@ export async function buildRegistrationUrl(req: VatRegistrationLinkRequest): Pro
   return url;
 }
 
-export async function verifyRegistrationLink(params: Partial<VatRegistrationLinkParams>): Promise<VatLinkVerifyResult> {
+export async function verifyRegistrationLink(params: Partial<VatRegistrationLinkParams>): Promise<RegistrationVerifyDataDto> {
   const site = (params.site || '').trim();
   const receipt = (params.receipt || '').trim();
   const amount = (params.amount || '').trim();
@@ -183,7 +183,7 @@ export async function submitVatRegistration(input: {
     invoiceType: input.invoiceType,
     formData: input.values,
     mac,
-  } as VatRegistrationSubmitEnvelope;
+  } as SubmitRegistrationDto;
 
   const result = await vatInvoicePortalApi.submitRegistration({
     ...envelope,

@@ -17,7 +17,7 @@ import { StockStatsOverview } from '../components/StockStatsOverview';
 import { ProductStockDrawer, useProductStockDetail } from '../components/ProductStockDrawer';
 import { StockFilterBar } from '../components/StockFilterBar';
 import { productService } from '@/services/productService';
-import { StockItemDto, StockMapper, StockSearchPayload } from '@/types/productContracts';
+import { StockRow, StockMapper, SearchStockRequest } from '@/types/productContracts';
 import { message } from '@/components/feedback/toastMessage';
 import {
   SALES_PRODUCTS_STATS,
@@ -38,7 +38,7 @@ import {
 } from '@/constants/functionCodes';
 import { createProductColumns } from '../components/productColumns';
 
-const buildRowCsv = (record: StockItemDto) => [
+const buildRowCsv = (record: StockRow) => [
   ['Site', 'Kho', 'MaHH', 'TenHH', 'MaBC', 'Nhom', 'DonGia', 'LuongSap', 'TienDau', 'KhuyenMai', 'DVT'],
   [
     record.maSite,
@@ -90,7 +90,7 @@ export const ProductsPage: React.FC = () => {
   }, [isSearchOpen, isTableOpen]);
   const pageTour = <PageTour scopeRef={tourScopeRef} steps={PRODUCT_TOUR_STEPS} prepare={prepareTour} />;
 
-  const [items, setItems] = useState<StockItemDto[]>([]);
+  const [items, setItems] = useState<StockRow[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -188,7 +188,7 @@ export const ProductsPage: React.FC = () => {
       setTotalCount(0);
       return;
     }
-    const payload: StockSearchPayload = {
+    const payload: SearchStockRequest = {
       pageIndex: Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10)),
       pageSize: Number.parseInt(searchParams.get('pageSize') || '10', 10),
       keyword: searchParams.get('q') || searchParams.get('keyword') || undefined,
@@ -314,7 +314,7 @@ export const ProductsPage: React.FC = () => {
   );
 
   const handleExportRowCsv = useCallback(
-    (record: StockItemDto) => {
+    (record: StockRow) => {
       downloadCsv(
         buildRowCsv(record),
         `Stock_${record.maHH}_${record.maBC}.csv`,
@@ -325,7 +325,7 @@ export const ProductsPage: React.FC = () => {
   );
 
   const handleSyncSap = useCallback(
-    async (record: StockItemDto) => {
+    async (record: StockRow) => {
       const generation = tableGeneration.current;
       try {
         const refreshed = await productService.refreshStockRow(record);
@@ -366,7 +366,7 @@ export const ProductsPage: React.FC = () => {
     [productsUiAccess, openDetail, handleExportRowCsv, handleSyncSap, setItems, setTotalCount, modal, i18n, screens.md],
   );
 
-  const tableRowSelection = useMemo<TableProps<StockItemDto>['rowSelection']>(
+  const tableRowSelection = useMemo<TableProps<StockRow>['rowSelection']>(
     () => ({
       selectedRowKeys,
       onChange: setSelectedRowKeys,
@@ -392,7 +392,7 @@ export const ProductsPage: React.FC = () => {
     [pageSize, t, handleApplyCustomPageSize],
   );
 
-  const tablePagination = useMemo<NonNullable<Exclude<TableProps<StockItemDto>['pagination'], false>>>(
+  const tablePagination = useMemo<NonNullable<Exclude<TableProps<StockRow>['pagination'], false>>>(
     () => ({
       placement: screens.md ? ['bottomEnd'] : ['bottomCenter'],
       current: page,

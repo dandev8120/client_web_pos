@@ -2,7 +2,7 @@ import { notificationSummary } from '@/utils/notificationRichText';
 import type { InboxNotificationDto } from '@/types/inboxContracts';
 import { inboxEndpoints } from '@/api/endpoints';
 import type { ApiResponse } from '@/api/apiResponse';
-import type { InboxEnvelope, InboxMark, InboxNotificationDraft, InboxQuery } from '@/types/inboxContracts';
+import type { InboxEnvelope, InboxMark, SaveInboxNotification, InboxNotificationQuery } from '@/types/inboxContracts';
 import { accessControlService } from './accessControlService';
 import {
   COMMUNICATION_MESSAGE,
@@ -43,7 +43,7 @@ export const inboxService = {
     accessControlService.requireAccess(COMMUNICATION_MESSAGE);
     return checked(await inboxEndpoints.getMessages()).data;
   },
-  async getNotifications(query?: InboxQuery) {
+  async getNotifications(query?: InboxNotificationQuery) {
     accessControlService.requireAccess(COMMUNICATION_NOTIFICATION_INBOX);
     const result = checked(await inboxEndpoints.getNotifications(query));
     return { ...result, data: result.data.map(withLegacySummary) };
@@ -63,15 +63,15 @@ export const inboxService = {
     checked(await inboxEndpoints.mark(id, mark));
     inboxChanged();
   },
-  async listAdmin(query: InboxQuery) {
+  async listAdmin(query: InboxNotificationQuery) {
     accessControlService.requireAccess(COMMUNICATION_NOTIFICATION_VIEW);
     return checked(await inboxEndpoints.listAdmin(query));
   },
-  async viewers(id: string, query: InboxQuery) {
+  async viewers(id: string, query: InboxNotificationQuery) {
     accessControlService.requireAccess(COMMUNICATION_NOTIFICATION_VIEW);
     return checked(await inboxEndpoints.viewers(id, query));
   },
-  async save(draft: InboxNotificationDraft, id?: string) {
+  async save(draft: SaveInboxNotification, id?: string) {
     accessControlService.requireAccess(id ? COMMUNICATION_NOTIFICATION_EDIT : COMMUNICATION_NOTIFICATION_CREATE);
     return checked(await (id ? inboxEndpoints.update(id, draft) : inboxEndpoints.create(draft))).data;
   },

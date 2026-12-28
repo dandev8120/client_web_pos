@@ -15,13 +15,13 @@ import {
   SYSTEM_APP_CONFIG_EDIT,
   SYSTEM_APP_CONFIG_VIEW,
 } from '@/constants/functionCodes';
-import type { AppConfigAdminDto, AppConfigRequestDto } from '@/types/appConfigContracts';
+import type { AppConfigAdminResponse, AppConfigRequest } from '@/types/appConfigContracts';
 import { appConfigService } from '@/services/appConfigService';
 import { APP_VERSION } from '@/generated/version';
 import { errorPath } from '@/utils/errorRoutes';
 
 const { Text } = Typography;
-type FormValues = Omit<AppConfigRequestDto, 'featureFlags'> & {
+type FormValues = Omit<AppConfigRequest, 'featureFlags'> & {
   featureFlags: Array<{
     code: string;
     enabled: boolean;
@@ -32,7 +32,7 @@ type FormValues = Omit<AppConfigRequestDto, 'featureFlags'> & {
   }>;
 };
 
-function fromDto(dto: AppConfigAdminDto): FormValues {
+function fromDto(dto: AppConfigAdminResponse): FormValues {
   return {
     ...dto.config,
     currentVersion: APP_VERSION.display,
@@ -47,8 +47,8 @@ function fromDto(dto: AppConfigAdminDto): FormValues {
   };
 }
 
-function toDto(values: FormValues): AppConfigRequestDto {
-  const featureFlags: AppConfigRequestDto['featureFlags'] = {};
+function toDto(values: FormValues): AppConfigRequest {
+  const featureFlags: AppConfigRequest['featureFlags'] = {};
   for (const row of values.featureFlags || []) {
     const code = row.code.trim();
     if (!code) continue;
@@ -88,7 +88,7 @@ export default function AppConfigPage() {
     themeMode: 'system',
     layout: 'sidebar',
     language: 'vi',
-  } as import('@/types/appConfigContracts').AppPreferencesDto);
+  } as import('@/types/appConfigContracts').AppPreferencesRequest);
   const [version, setVersion] = useState<number>();
   const [deviceId, setDeviceId] = useState('');
   const [error, setError] = useState('');

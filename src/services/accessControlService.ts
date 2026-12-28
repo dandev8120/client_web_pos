@@ -8,8 +8,8 @@ import {
   OidcIdentity,
   PermissionNodeDto,
   RoleResponseDto,
-  RoleSearchPayload,
-  UserGrantSearchPayload,
+  RoleSearchRequest,
+  UserGrantSearchRequest,
   UserGrantRowDto,
   UserGrantTransferRow,
   RoleOwnerUpgradeResponseDto,
@@ -305,7 +305,7 @@ export class AccessControlService {
   }
 
   public async exportUserGrants(
-    filters: Omit<UserGrantSearchPayload, 'pageIndex' | 'pageSize'>,
+    filters: Omit<UserGrantSearchRequest, 'pageIndex' | 'pageSize'>,
   ): Promise<UserGrantTransferRow[]> {
     this.requireAccess(SYSTEM_ACCESS_CONTROL_CONFIG_EXPORT);
     const rows: UserGrantTransferRow[] = [];
@@ -563,7 +563,7 @@ export class AccessControlService {
    * BE PageResult: { success, data:[rows], totalItems, pageIndex, pageSize,
    * totalPages } — rows gọn (count, KHÔNG kèm functionCodes).
    */
-  public async searchRoles(payload: RoleSearchPayload): Promise<SearchPage<RoleResponseDto>> {
+  public async searchRoles(payload: RoleSearchRequest): Promise<SearchPage<RoleResponseDto>> {
     this.requireAccess(SYSTEM_ACCESS_CONTROL_ROLE_VIEW);
     const clean = cleanPayload({
       keyword: payload.keyword,
@@ -573,7 +573,7 @@ export class AccessControlService {
       pageIndex: Math.max(1, Number(payload.pageIndex) || 1),
       pageSize: Math.max(1, Number(payload.pageSize) || 6),
     });
-    const response = await accessControlEndpoints.searchRoles(clean as RoleSearchPayload);
+    const response = await accessControlEndpoints.searchRoles(clean as RoleSearchRequest);
     // Envelope BE nằm nguyên ở response.data (ApiClient không bóc PageResult).
     const envelope: any = (response as any)?.data ?? null;
     if (!response.success || !envelope) {
@@ -594,7 +594,7 @@ export class AccessControlService {
    * Tìm kiếm user grants phân trang qua BE (POST users/search).
    * Dòng gọn { username, grantsCount } — click mới fetch codes chi tiết.
    */
-  public async searchUsers(payload: UserGrantSearchPayload): Promise<SearchPage<UserGrantRowDto>> {
+  public async searchUsers(payload: UserGrantSearchRequest): Promise<SearchPage<UserGrantRowDto>> {
     this.requireAccess(SYSTEM_ACCESS_CONTROL_USER_VIEW);
     const clean = cleanPayload({
       keyword: payload.keyword,
@@ -603,7 +603,7 @@ export class AccessControlService {
       pageIndex: Math.max(1, Number(payload.pageIndex) || 1),
       pageSize: Math.max(1, Number(payload.pageSize) || 6),
     });
-    const response = await accessControlEndpoints.searchUsers(clean as UserGrantSearchPayload);
+    const response = await accessControlEndpoints.searchUsers(clean as UserGrantSearchRequest);
     const envelope: any = (response as any)?.data ?? null;
     if (!response.success || !envelope) {
       throw new Error(response.message || 'Tìm kiếm user thất bại.');

@@ -30,7 +30,6 @@ import type { InvoiceRepresentationFile } from '@/types/invoiceContracts';
 import { cleanSiteCode, getOrderDetailFull, parseDiscountCodesToLines } from '@/utils/orderMapping';
 import { openVatPortal, copyVatPortalLink } from '@/services/vatPortalService';
 import { StatusIndicator } from './StatusIndicator';
-import { useSearchParams } from 'react-router-dom';
 import { FunctionGate, useFunctionAccessSet } from '@/features/access-control/components/FunctionGate';
 import { message } from '@/components/feedback/toastMessage';
 import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
@@ -52,6 +51,7 @@ import {
 
 interface OrderDetailViewProps {
   order: OrderSummaryRow;
+  onSync: () => void;
   onPrint: (order: OrderSummaryRow) => void;
 }
 
@@ -86,8 +86,7 @@ function workflowCardClass(isExecuting: boolean, isDone: boolean): string {
   return isDone ? 'border-emerald-300' : 'border-slate-200/90';
 }
 
-export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint }) => {
-  const [searchParams, setSearchParams] = useSearchParams();
+export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onSync, onPrint }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n?.language;
   const detail = getOrderDetailFull(order);
@@ -127,9 +126,10 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
     if (invoiceLoading) return;
     const requestId = ++invoiceRequest.current;
     const reference = action === 'original' ? detail.receiptVoucher.originalUuid : detail.receiptVoucher.uuid;
+    const invoiceNumber = action === 'original' ? detail.order.invoiceId : detail.order.invoiceNo;
     setInvoiceLoading(action);
     try {
-      const file = await orderService.downloadVatByReference(reference);
+      const file = await orderService.downloadVatByReference(reference, invoiceNumber);
       if (requestId !== invoiceRequest.current) return;
       setInvoicePreview(file);
     } catch (error) {
@@ -144,26 +144,32 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
 
   const invoiceValue = (value: string, action: 'current' | 'original') => {
     const reference = action === 'original' ? detail.receiptVoucher.originalUuid : detail.receiptVoucher.uuid;
-    const content = <span className="font-mono font-bold text-slate-800">{value}</span>;
+    const content = <span className="select-text font-mono font-bold text-slate-800">{value}</span>;
     return detailAccess[SALES_ORDERS_DETAIL_VAT_DOWNLOAD] && parseInvoiceReference(reference) ? (
-      <Button
-        type="link"
-        size="small"
-        style={{ padding: 0, height: 'auto', border: 0, fontSize: 'inherit', lineHeight: 'inherit' }}
-        loading={invoiceLoading === action}
-        disabled={invoiceLoading !== null && invoiceLoading !== action}
-        onClick={() => void handleVatInvoice(action)}
+      <span
+        role="link"
+        tabIndex={0}
+        className="inline-flex cursor-text select-text items-center gap-1"
+        aria-label={value}
+        aria-busy={invoiceLoading === action}
+        aria-disabled={invoiceLoading !== null}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (event.detail === 3) void handleVatInvoice(action);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.repeat) {
+            event.preventDefault();
+            void handleVatInvoice(action);
+          }
+        }}
       >
         {content}
-      </Button>
+        {invoiceLoading === action && <SyncOutlined spin />}
+      </span>
     ) : (
       content
     );
-  };
-
-  const handleSyncData = () => {
-    searchParams.set('forceRefresh', 'true');
-    setSearchParams(searchParams);
   };
 
   const promoLines = useMemo(() => {
@@ -609,7 +615,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                 size="small"
                 type="text"
                 icon={<SyncOutlined className="text-blue-500" />}
-                onClick={handleSyncData}
+                onClick={onSync}
               >
                 {getFunctionTitleByCode(SALES_ORDERS_DETAIL_SYNC, t('od_sync'), lang)}
               </Button>
@@ -802,11 +808,21 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({ order, onPrint
                           </div>
                           <div className="flex justify-between text-xs">
                             <span className="text-slate-500">{t('od_inv_out')}</span>
-                            {invoiceValue(detail.order.invoiceNo || t('od_not_issued'), 'current')}
+                            <div className="min-w-0 text-right">
+                              {invoiceValue(detail.order.invoiceNo || t('od_not_issued'), 'current')}
+                              {detail.order.statusInvoice && (
+                                <div className="select-text text-slate-500">{detail.order.statusInvoice}</div>
+                              )}
+                            </div>
                           </div>
                           <div className="flex justify-between text-xs">
                             <span className="text-slate-500">{t('od_inv_in')}</span>
-                            {invoiceValue(detail.order.invoiceId, 'original')}
+                            <div className="min-w-0 text-right">
+                              {invoiceValue(detail.order.invoiceId, 'original')}
+                              {detail.order.statusOriginalInvoiceId && (
+                                <div className="select-text text-slate-500">{detail.order.statusOriginalInvoiceId}</div>
+                              )}
+                            </div>
                           </div>
                           <div className="flex justify-between text-xs">
                             <span className="text-slate-500">{t('od_channel')}</span>

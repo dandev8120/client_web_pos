@@ -2,7 +2,7 @@ import { serializeQueryParams } from '@/api/queryParams';
 import type { HealthCheckResult } from '@/types/monitoringTypes';
 import { apiPosPortal } from '@/api/apiClient';
 import { ApiResponse } from '@/api/apiResponse';
-import type { AuditLogExportResponseDto, AuditLogResponseDto } from '@/types/auditLogContracts';
+import type { AuditLogExportResponseDto, AuditLogDto } from '@/types/auditLogContracts';
 
 const AUDIT_LOGS_API_PATH = '/api/v1/audit-logs';
 const HEALTH_CHECKS_API_PATH = '/api/health-checks';
@@ -33,12 +33,12 @@ export const auditEndpoints = {
     const accepted = typeof payload === 'number' ? payload : Number(payload?.accepted);
     return new ApiResponse(response.success, Number.isFinite(accepted) ? accepted : 0, response.message, response.code);
   },
-  getAuditDetail: async (id: string): Promise<ApiResponse<AuditLogResponseDto>> => {
-    const response = await apiPosPortal.get<{ data: AuditLogResponseDto }>(AUDIT_LOGS_API_PATH + '/' + encodeURIComponent(id));
+  getAuditDetail: async (id: string): Promise<ApiResponse<AuditLogDto>> => {
+    const response = await apiPosPortal.get<{ data: AuditLogDto }>(AUDIT_LOGS_API_PATH + '/' + encodeURIComponent(id));
     return new ApiResponse(response.success, response.data?.data, response.message, response.code);
   },
-  getAuditLogs: async (params?: Record<string, any>): Promise<ApiResponse<AuditLogResponseDto[]>> =>
-    auditLogPage<AuditLogResponseDto>(await apiPosPortal.get<any>(AUDIT_LOGS_API_PATH, params)),
+  getAuditLogs: async (params?: Record<string, any>): Promise<ApiResponse<AuditLogDto[]>> =>
+    auditLogPage<AuditLogDto>(await apiPosPortal.get<any>(AUDIT_LOGS_API_PATH, params)),
   exportAuditLogs: (
     params?: Record<string, any>,
     eventIds?: string[],

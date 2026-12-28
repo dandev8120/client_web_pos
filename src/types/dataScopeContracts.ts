@@ -1,4 +1,5 @@
-export interface DataScopeRuleDto {
+/** MeController / AccessControlController → DataScopesRequest và DataScopeCatalog. */
+export interface DataScopeRule {
   requestType?: string;
   excludedPaths: string[];
   all: boolean;
@@ -9,13 +10,13 @@ export interface DataScopeRuleDto {
   dateRanges: { from: string; to: string }[];
 }
 
-export interface DataScopesDto {
+export interface DataScopesRequest {
   mode: 'full' | 'limited';
   inherit: boolean;
-  scopes: Record<string, DataScopeRuleDto>;
+  scopes: Record<string, DataScopeRule>;
 }
 
-export interface DataScopeFieldDto {
+export interface DataScopeFieldDescriptor {
   name: string;
   clrType: string;
   valueType: 'string' | 'number' | 'boolean' | 'guid' | 'enum' | 'date';
@@ -24,6 +25,6 @@ export interface DataScopeFieldDto {
   paths: string[];
 }
 
-export interface DataScopeCatalogDto {
-  requests: { name: string; label: string; fields: DataScopeFieldDto[] }[];
+export interface DataScopeCatalog {
+  requests: { name: string; label: string; fields: DataScopeFieldDescriptor[] }[];
 }

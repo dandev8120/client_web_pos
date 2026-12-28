@@ -74,29 +74,29 @@ export interface VatInvoiceResponseDto {
  * security (pkce verifier, public key hash MAC) để toàn vẹn dữ liệu.
  * ------------------------------------------------------------------ */
 
-export interface VatRegistrationLinkRequest {
+export interface RequestRegistrationLinkDto {
   site: string;
   receipt: string;
   amount: string;
 }
 
-export interface VatRegistrationLinkParams extends VatRegistrationLinkRequest {
+export interface VatRegistrationLinkParams extends RequestRegistrationLinkDto {
   o: string; // orderId do BE cấp
   sig: string; // chữ ký mã hóa toàn bộ para
 }
 
-export interface VatLinkStoreInfo {
+export interface RegistrationStoreDto {
   maSite: string;
   tenSite: string;
 }
 
-export interface VatLinkBillInfo {
+export interface RegistrationBillDto {
   receipt: string;
   amount: string;
   orderId: string;
 }
 
-export interface VatLinkSecurity {
+export interface RegistrationSecurityDto {
   pkceVerifier: string;
   pkceChallenge: string;
   publicKey: string;
@@ -119,7 +119,7 @@ export interface VatLinkCompanyInfo {
   taxCode: string;
 }
 
-export interface VatLinkVerifyResult {
+export interface RegistrationVerifyDataDto {
   status: VatLinkStatus;
   reason?: string;
   /** Mã UPPER_SNAKE cho FE i18next (VD: INVOICE_ALREADY_CREATED) */
@@ -128,13 +128,13 @@ export interface VatLinkVerifyResult {
   message?: string;
   /** URL tải hóa đơn (case xuất thành công / đã xuất) */
   downloadUrl?: string;
-  store?: VatLinkStoreInfo;
-  bill?: VatLinkBillInfo;
+  store?: RegistrationStoreDto;
+  bill?: RegistrationBillDto;
   company?: VatLinkCompanyInfo;
   formConfig?: VatFormConfigDto;
   version?: string;
   lang?: string;
-  security?: VatLinkSecurity;
+  security?: RegistrationSecurityDto;
   issued?: VatLinkIssuedInfo;
 }
 
@@ -147,7 +147,7 @@ export interface VatLinkSessionCache {
   verifiedAt: string;
 }
 
-export interface VatRegistrationSubmitEnvelope {
+export interface SubmitRegistrationDto {
   /** Phần bill CỐ ĐỊNH (định danh chứng từ + chữ ký link) */
   bill: {
     site: string;

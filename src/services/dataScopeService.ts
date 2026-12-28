@@ -1,6 +1,6 @@
 import { accessControlEndpoints } from '@/api/endpoints';
 import type { ApiResponse } from '@/api/apiResponse';
-import type { DataScopesDto } from '@/types/dataScopeContracts';
+import type { DataScopesRequest } from '@/types/dataScopeContracts';
 import { accessControlService } from './accessControlService';
 import {
   SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_VIEW,
@@ -33,7 +33,7 @@ export const dataScopeService = {
         : accessControlEndpoints.getUserDataScopes(subject)),
     );
   },
-  async save(kind: ScopeSubjectKind, subject: string, policy: DataScopesDto) {
+  async save(kind: ScopeSubjectKind, subject: string, policy: DataScopesRequest) {
     accessControlService.requireAccess(
       kind === 'role' ? SYSTEM_ACCESS_CONTROL_SCOPE_ROLE_SAVE : SYSTEM_ACCESS_CONTROL_SCOPE_USER_SAVE,
     );

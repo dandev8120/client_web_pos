@@ -1,8 +1,8 @@
 /**
- * Data Transfer Objects (DTO) and Mapper for Customer Domain
+ * CustomerDraft/CustomerRow: dữ liệu form và bảng khách hàng trên FE.
  */
 
-export interface CustomerRequestDto {
+export interface CustomerDraft {
   id?: string;
   name: string;
   email: string;
@@ -11,7 +11,7 @@ export interface CustomerRequestDto {
   status?: string;
 }
 
-export interface CustomerResponseDto {
+export interface CustomerRow {
   key: string;
   id: string;
   name: string;
@@ -24,7 +24,7 @@ export interface CustomerResponseDto {
 }
 
 export class CustomerMapper {
-  static toResponseDto(raw: any, index?: number): CustomerResponseDto {
+  static toResponseDto(raw: any, index?: number): CustomerRow {
     const colors = ['#1677ff', '#722ed1', '#eb2f96', '#fa8c16', '#52c41a', '#f5222d', '#13c2c2'];
     return {
       key: String(raw.key || `cust-${index || Math.random()}`),
@@ -39,7 +39,7 @@ export class CustomerMapper {
     };
   }
 
-  static fromRequestDto(dto: CustomerRequestDto): CustomerResponseDto {
+  static fromRequestDto(dto: CustomerDraft): CustomerRow {
     const id = dto.id || `CUST-00${Math.floor(10 + Math.random() * 90)}`;
     return {
       key: `cust-${Date.now()}`,

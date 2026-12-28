@@ -3,13 +3,13 @@ import { Avatar, Tag, theme } from 'antd';
 import { BoxPlotOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
-import type { StockItemDto } from '@/types/productContracts';
+import type { StockRow } from '@/types/productContracts';
 import { ProductImageGallery } from './ProductImageGallery';
 import './ProductStockDetail.css';
 import { useStockImages } from '../hooks/useStockImages';
 
 interface ProductStockDetailProps {
-  stock: StockItemDto;
+  stock: StockRow;
   formatMoney: (value: number) => string;
   formatQuantity: (value: number | null | undefined) => string;
 }

@@ -1,6 +1,6 @@
 import { apiPosPortal, apiSap, apiSf } from '@/api/apiClient';
 import { ApiResponse } from '@/api/apiResponse';
-import { OrderResponseDto, OrderRequestDto, OrderSearchPayloadDto } from '@/types/orderContracts';
+import { OrderRow, OrderDraft, AdvancedCrossSearchRequest } from '@/types/orderContracts';
 import type { InvoiceRepresentationFile, InvoiceRepresentationRequestDto } from '@/types/invoiceContracts';
 import { readInvoiceRepresentation } from '@/utils/invoiceRepresentation';
 import type { ReceiptSearchWireResponse } from '@/types/receiptSearchResponse';
@@ -10,8 +10,8 @@ const ORDERS_API_PATH = '/api/v1/orders';
 const INVOICE_REPRESENTATION_PATH = '/api/v2/invoice/getinvoicerepresentation';
 
 export const receiptEndpoints = {
-  search: (payload: OrderSearchPayloadDto): Promise<ApiResponse<ReceiptSearchWireResponse>> => {
-    return apiPosPortal.post<ReceiptSearchWireResponse, OrderSearchPayloadDto>(
+  search: (payload: AdvancedCrossSearchRequest): Promise<ApiResponse<ReceiptSearchWireResponse>> => {
+    return apiPosPortal.post<ReceiptSearchWireResponse, AdvancedCrossSearchRequest>(
       `${RECEIPTS_API_PATH}/summary-search`,
       payload,
     );
@@ -24,11 +24,11 @@ export const receiptEndpoints = {
 };
 
 export const orderEndpoints = {
-  getOrders: (params?: Record<string, any>): Promise<ApiResponse<OrderResponseDto[]>> => {
-    return apiPosPortal.get<OrderResponseDto[]>(ORDERS_API_PATH, params);
+  getOrders: (params?: Record<string, any>): Promise<ApiResponse<OrderRow[]>> => {
+    return apiPosPortal.get<OrderRow[]>(ORDERS_API_PATH, params);
   },
-  createOrder: (payload: OrderRequestDto): Promise<ApiResponse<OrderResponseDto>> => {
-    return apiPosPortal.post<OrderResponseDto, OrderRequestDto>(ORDERS_API_PATH, payload);
+  createOrder: (payload: OrderDraft): Promise<ApiResponse<OrderRow>> => {
+    return apiPosPortal.post<OrderRow, OrderDraft>(ORDERS_API_PATH, payload);
   },
   cancelOrder: (receiptNumber: string, payload?: { reason?: string }): Promise<ApiResponse<boolean>> => {
     return apiPosPortal.post<boolean, { reason?: string } | undefined>(`${ORDERS_API_PATH}/${receiptNumber}/cancel`, payload);

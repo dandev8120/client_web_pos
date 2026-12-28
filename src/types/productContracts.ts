@@ -1,24 +1,28 @@
 /**
- * Data Transfer Objects (DTO) and Mapper for Stock Domain (sales/products).
+ * StockCenterController: SearchStockRequest, GetStockRequest.
+ * StockRow là StockDto đã chuẩn hóa và thêm key cho bảng FE.
  * Shape khớp BE PageResult<StockDto>: GET/POST /api/stock-center/* trả
  * { success, data[], pageIndex, pageSize, totalPages, totalItems, ... }.
  */
 
-export interface StockSearchPayload {
+export interface StockSearchRequest<T> {
   pageIndex: number;
   pageSize: number;
-  maKho?: string[];
-  maSites?: string[];
-  maHH?: string[];
-  maBC?: string[];
-  maNhom?: string[];
+  maKho?: T;
+  maSites?: T;
+  maHH?: T;
+  maBC?: T;
+  maNhom?: T;
   donGiaMin?: number;
   donGiaMax?: number;
-  keyword?: string;
   forceRefresh?: boolean;
 }
 
-export interface StockDetailPayload {
+export interface SearchStockRequest extends StockSearchRequest<string[]> {
+  keyword?: string;
+}
+
+export interface GetStockRequest {
   maSites?: string;
   maKho?: string;
   maHH?: string;
@@ -26,7 +30,7 @@ export interface StockDetailPayload {
   forceRefresh?: boolean;
 }
 
-export interface StockItemDto {
+export interface StockRow {
   key: string; // `${maSite}|${maKho}|${maHH}|${maBC}`
   maSite: string;
   maKho: string;
@@ -72,7 +76,7 @@ function normalizeStockImages(raw: any): string[] {
 }
 
 export class StockMapper {
-  static fromBackendJsonb(raw: any, defaultKey?: string): StockItemDto {
+  static fromBackendJsonb(raw: any, defaultKey?: string): StockRow {
     const maSite = String(raw.maSite ?? '');
     const maKho = String(raw.maKho ?? '');
     const maHH = String(raw.maHH ?? '');
@@ -101,7 +105,7 @@ export class StockMapper {
     };
   }
 
-  static calculateStats(items: StockItemDto[]): StockStats {
+  static calculateStats(items: StockRow[]): StockStats {
     const distinctHH = new Set<string>();
     let totalRows = 0;
     let totalValue = 0;

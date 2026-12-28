@@ -1,5 +1,5 @@
 import type { SearchPage } from '@/types/pagination';
-import type { DataScopesDto, DataScopeCatalogDto } from '@/types/dataScopeContracts';
+import type { DataScopesRequest, DataScopeCatalog } from '@/types/dataScopeContracts';
 import { apiPosPortal } from '@/api/apiClient';
 import { ApiResponse } from '@/api/apiResponse';
 import {
@@ -11,8 +11,8 @@ import {
   PermissionNodeDto,
   MeAuthorizationResponseDto,
   FunctionNodeDto,
-  RoleSearchPayload,
-  UserGrantSearchPayload,
+  RoleSearchRequest,
+  UserGrantSearchRequest,
   UserGrantRowDto,
 } from '@/types/accessControlContracts';
 
@@ -20,18 +20,18 @@ const AUTHORIZATION_API_PATH = '/api/v1/authorization';
 const CURRENT_USER_API_PATH = '/api/v1/me';
 
 export const accessControlEndpoints = {
-  getDataScopeCatalog: () => apiPosPortal.get<DataScopeCatalogDto>(`${AUTHORIZATION_API_PATH}/data-scopes/catalog`),
+  getDataScopeCatalog: () => apiPosPortal.get<DataScopeCatalog>(`${AUTHORIZATION_API_PATH}/data-scopes/catalog`),
   getRoleDataScopes: (code: string) =>
-    apiPosPortal.get<DataScopesDto>(`${AUTHORIZATION_API_PATH}/roles/${encodeURIComponent(code)}/data-scopes`),
-  saveRoleDataScopes: (code: string, payload: DataScopesDto) =>
-    apiPosPortal.put<DataScopesDto, DataScopesDto>(
+    apiPosPortal.get<DataScopesRequest>(`${AUTHORIZATION_API_PATH}/roles/${encodeURIComponent(code)}/data-scopes`),
+  saveRoleDataScopes: (code: string, payload: DataScopesRequest) =>
+    apiPosPortal.put<DataScopesRequest, DataScopesRequest>(
       `${AUTHORIZATION_API_PATH}/roles/${encodeURIComponent(code)}/data-scopes`,
       payload,
     ),
   getUserDataScopes: (username: string) =>
-    apiPosPortal.get<DataScopesDto>(`${AUTHORIZATION_API_PATH}/users/${encodeURIComponent(username)}/data-scopes`),
-  saveUserDataScopes: (username: string, payload: DataScopesDto) =>
-    apiPosPortal.put<DataScopesDto, DataScopesDto>(
+    apiPosPortal.get<DataScopesRequest>(`${AUTHORIZATION_API_PATH}/users/${encodeURIComponent(username)}/data-scopes`),
+  saveUserDataScopes: (username: string, payload: DataScopesRequest) =>
+    apiPosPortal.put<DataScopesRequest, DataScopesRequest>(
       `${AUTHORIZATION_API_PATH}/users/${encodeURIComponent(username)}/data-scopes`,
       payload,
     ),
@@ -133,14 +133,14 @@ export const accessControlEndpoints = {
   //   POST /api/v1/authorization/users/search { keyword, usernames, hasGrants, pageIndex, pageSize }
   // POST không cần ?access_token=: header Authorization (httpClient) + session
   // proxy đã đủ, gắn query chỉ lộ token vào log.
-  searchRoles: (payload: RoleSearchPayload): Promise<ApiResponse<SearchPage<RoleResponseDto>>> => {
-    return apiPosPortal.post<SearchPage<RoleResponseDto>, RoleSearchPayload>(
+  searchRoles: (payload: RoleSearchRequest): Promise<ApiResponse<SearchPage<RoleResponseDto>>> => {
+    return apiPosPortal.post<SearchPage<RoleResponseDto>, RoleSearchRequest>(
       `${AUTHORIZATION_API_PATH}/roles/search`,
       payload,
     );
   },
-  searchUsers: (payload: UserGrantSearchPayload): Promise<ApiResponse<SearchPage<UserGrantRowDto>>> => {
-    return apiPosPortal.post<SearchPage<UserGrantRowDto>, UserGrantSearchPayload>(
+  searchUsers: (payload: UserGrantSearchRequest): Promise<ApiResponse<SearchPage<UserGrantRowDto>>> => {
+    return apiPosPortal.post<SearchPage<UserGrantRowDto>, UserGrantSearchRequest>(
       `${AUTHORIZATION_API_PATH}/users/search`,
       payload,
     );

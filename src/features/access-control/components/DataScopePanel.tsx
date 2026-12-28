@@ -29,7 +29,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DataScopeCatalogDto, DataScopesDto } from '@/types/dataScopeContracts';
+import type { DataScopeCatalog, DataScopesRequest } from '@/types/dataScopeContracts';
 import { message } from '@/components/feedback/toastMessage';
 import { dataScopeService, type ScopeSubjectKind } from '@/services/dataScopeService';
 
@@ -75,8 +75,8 @@ function AddScopeRows({ label, onAdd }: Readonly<{ label: string; onAdd: (count:
   );
 }
 
-function buildScopes(values: ScopeForm): DataScopesDto['scopes'] | null {
-  const scopes: DataScopesDto['scopes'] = {};
+function buildScopes(values: ScopeForm): DataScopesRequest['scopes'] | null {
+  const scopes: DataScopesRequest['scopes'] = {};
   const rows = values.mode === 'limited' && !values.inherit ? (values.rules ?? []) : [];
   for (const row of rows) {
     const field = `${row.requestType}::${row.field.trim()}`;
@@ -93,7 +93,7 @@ function buildScopes(values: ScopeForm): DataScopesDto['scopes'] | null {
   return scopes;
 }
 
-function serializeScopeRow(row: ScopeRow): DataScopesDto['scopes'][string] {
+function serializeScopeRow(row: ScopeRow): DataScopesRequest['scopes'][string] {
   return {
     requestType: row.requestType,
     excludedPaths: row.excludedPaths ?? [],
@@ -153,7 +153,7 @@ function ScopeRuleFields({
   name,
   form,
   catalog,
-}: Readonly<{ name: number; form: FormInstance<ScopeForm>; catalog: DataScopeCatalogDto }>) {
+}: Readonly<{ name: number; form: FormInstance<ScopeForm>; catalog: DataScopeCatalog }>) {
   const { t } = useTranslation();
   return (
     <Form.Item noStyle shouldUpdate>
@@ -256,7 +256,7 @@ export function DataScopePanel({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [catalog, setCatalog] = useState<DataScopeCatalogDto>({ requests: [] });
+  const [catalog, setCatalog] = useState<DataScopeCatalog>({ requests: [] });
   const generation = useRef(0);
 
   useEffect(

@@ -6,71 +6,6 @@ export interface BarcodeDetection {
   points: { x: number; y: number }[];
 }
 
-type Point = BarcodeDetection['points'][number];
-
-/** Rotate a camera frame and map decoded corners back to the original preview. */
-function rotateFrame(image: ImageData, degrees: number) {
-  const radians = degrees * Math.PI / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  const boundsWidth = Math.abs(image.width * cos) + Math.abs(image.height * sin);
-  const boundsHeight = Math.abs(image.width * sin) + Math.abs(image.height * cos);
-  const scale = Math.min(1, 1800 / Math.max(boundsWidth, boundsHeight));
-  const width = Math.ceil(boundsWidth * scale);
-  const height = Math.ceil(boundsHeight * scale);
-  const restore = (point: Point): Point => {
-    const x = (point.x - width / 2) / scale;
-    const y = (point.y - height / 2) / scale;
-    return { x: cos * x + sin * y + image.width / 2, y: -sin * x + cos * y + image.height / 2 };
-  };
-
-  if (typeof OffscreenCanvas !== 'undefined') {
-    try {
-      const source = new OffscreenCanvas(image.width, image.height);
-      const target = new OffscreenCanvas(width, height);
-      const sourceContext = source.getContext('2d');
-      const targetContext = target.getContext('2d', { willReadFrequently: true });
-      if (sourceContext && targetContext) {
-        sourceContext.putImageData(image, 0, 0);
-        targetContext.fillStyle = 'white';
-        targetContext.fillRect(0, 0, width, height);
-        targetContext.setTransform(scale * cos, scale * sin, -scale * sin, scale * cos,
-          width / 2 - scale * cos * image.width / 2 + scale * sin * image.height / 2,
-          height / 2 - scale * sin * image.width / 2 - scale * cos * image.height / 2);
-        targetContext.drawImage(source, 0, 0);
-        return { image: targetContext.getImageData(0, 0, width, height), restore };
-      }
-    } catch {
-      // Use the pixel path when the browser cannot create a canvas in a worker.
-    }
-  }
-  const pixels = new Uint8ClampedArray(width * height * 4);
-  pixels.fill(255);
-  // Inverse mapping also works in browsers without OffscreenCanvas.
-  for (let y = 0; y < height; y++) {
-    const ry = (y - height / 2) / scale;
-    for (let x = 0; x < width; x++) {
-      const rx = (x - width / 2) / scale;
-      const sx = Math.round(cos * rx + sin * ry + image.width / 2);
-      const sy = Math.round(-sin * rx + cos * ry + image.height / 2);
-      if (sx < 0 || sy < 0 || sx >= image.width || sy >= image.height) continue;
-      const from = (sy * image.width + sx) * 4;
-      const to = (y * width + x) * 4;
-      pixels[to] = image.data[from];
-      pixels[to + 1] = image.data[from + 1];
-      pixels[to + 2] = image.data[from + 2];
-    }
-  }
-  return { image: new ImageData(pixels, width, height), restore };
-}
-
-export async function decodeCameraFrame(image: ImageData, thorough: boolean, rotation: number, javascriptOnly = false) {
-  const rotated = rotation ? rotateFrame(image, rotation) : undefined;
-  const decode = await (javascriptOnly ? getJavaScriptBarcodeReader() : getBarcodeReader());
-  const results = await decode(rotated?.image ?? image, thorough, 4);
-  return rotated ? results.map((result) => ({ ...result, points: result.points.map(rotated.restore) })) : results;
-}
-
 type DecodeImage = (image: ImageData | Blob, thorough?: boolean, maxSymbols?: number) => Promise<BarcodeDetection[]>;
 
 async function createJavaScriptReader(): Promise<DecodeImage> {
@@ -78,7 +13,7 @@ async function createJavaScriptReader(): Promise<DecodeImage> {
   const library = (module as unknown as { default?: typeof module }).default ?? module;
   const { BinaryBitmap, HybridBinarizer, RGBLuminanceSource, NotFoundException, ChecksumException,
     FormatException, DecodeHintType, QRCodeReader, MultiFormatOneDReader, DataMatrixReader, AztecCodeReader, PDF417Reader } = library;
-  const readers = [new QRCodeReader(), new MultiFormatOneDReader(), new DataMatrixReader(), new AztecCodeReader(), new PDF417Reader()];
+  const readers = [new MultiFormatOneDReader(), new QRCodeReader(), new DataMatrixReader(), new AztecCodeReader(), new PDF417Reader()];
   const thoroughHints = new Map([[DecodeHintType.TRY_HARDER, true]]);
   return async (image, thorough = false) => {
     let pixels: ImageData;
@@ -171,12 +106,12 @@ export function getBarcodeReader(): Promise<DecodeImage> {
               points: [result.position.topLeft, result.position.topRight, result.position.bottomRight, result.position.bottomLeft],
             }));
         } catch {
-          fallback = createJavaScriptReader();
+          fallback = getJavaScriptBarcodeReader();
           return (await fallback)(image, thorough);
         }
       };
     } catch {
-      return createJavaScriptReader();
+      return getJavaScriptBarcodeReader();
     }
   })().catch((error) => {
     readerPromise = undefined;
@@ -193,7 +128,7 @@ interface WorkerResponse {
 const WORKER_START_TIMEOUT_MS = 6000;
 const WORKER_FRAME_TIMEOUT_MS = 3000;
 
-/** Decode camera frames off the UI thread, falling back to JavaScript if needed. */
+/** Decode camera frames off the UI thread, falling back to the local decoder if the worker is unavailable. */
 export function createLiveBarcodeReader(createWorker: () => Worker) {
   let worker: Worker | undefined;
   let pending: ((results: BarcodeDetection[] | null) => void) | undefined;
@@ -231,23 +166,24 @@ export function createLiveBarcodeReader(createWorker: () => Worker) {
   }
 
   return {
-    async decode(image: ImageData, thorough: boolean, rotation: number): Promise<BarcodeDetection[]> {
+    async decode(image: ImageData, thorough: boolean): Promise<BarcodeDetection[]> {
       if (disposed || pending) return [];
       if (worker) {
         const results = await new Promise<BarcodeDetection[] | null>((resolve) => {
           pending = resolve;
           watchdog = setTimeout(stopWorker, ready ? WORKER_FRAME_TIMEOUT_MS : WORKER_START_TIMEOUT_MS);
           try {
-            const pixels = image.data.slice().buffer;
-            worker?.postMessage({ pixels, width: image.width, height: image.height, thorough, rotation }, [pixels]);
+            const pixels = image.data.buffer as ArrayBuffer;
+            worker?.postMessage({ pixels, width: image.width, height: image.height, thorough }, [pixels]);
           } catch {
             stopWorker();
           }
         });
-        if (results !== null) return results;
+        // A transferred buffer belongs to the worker. Use a fresh frame after a worker failure.
+        if (results !== null || !image.data.byteLength) return results ?? [];
       }
       if (disposed) return [];
-      return decodeCameraFrame(image, thorough, rotation, true);
+      return (await getBarcodeReader())(image, thorough, 4);
     },
     dispose() {
       disposed = true;

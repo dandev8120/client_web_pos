@@ -1,4 +1,5 @@
-export interface OverviewRequestDto {
+/** OverviewController → OverviewRequest / OverviewResponse (Domain.Models). */
+export interface OverviewRequest {
   fromDate?: string;
   toDate?: string;
   maSite?: string[];
@@ -96,7 +97,7 @@ export interface DailyStoreOverviewResponse {
   totalDiscount: number;
 }
 
-export interface OverviewData {
+export interface OverviewResponse {
   fromDate: string;
   toDate: string;
   summary: OverviewSummaryResponse;
@@ -111,5 +112,5 @@ export interface OverviewApiResponse {
   isSuccess?: boolean;
   code: number;
   message: string | null;
-  data: OverviewData;
+  data: OverviewResponse;
 }

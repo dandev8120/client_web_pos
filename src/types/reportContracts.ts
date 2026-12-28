@@ -7,7 +7,7 @@
 
 import { cleanPayload } from '@/utils/cleanPayload';
 
-export enum ReportResponseType {
+export enum ResponseReportType {
   Jsonb = 0,
   Excel = 1,
 }
@@ -27,15 +27,15 @@ export type ReportTabKey = 'receipt' | 'invoice' | 'payment' | 'voucher';
 // URL dùng tab số (?tab=1..4) cho gọn
 export const REPORT_TAB_ORDER: ReportTabKey[] = ['receipt', 'invoice', 'payment', 'voucher'];
 
-export interface BaseReportPayload {
+export interface BaseReportRequest {
   fromDate?: string;
   toDate?: string;
   maSites?: string[];
   recipientEmail?: string[];
-  reportType?: ReportResponseType;
+  reportType?: ResponseReportType;
 }
 
-export interface ReceiptReportPayload extends BaseReportPayload {
+export interface ReceiptReportRequest extends BaseReportRequest {
   receiptReportType?: ReceiptReportType;
   maLH?: string;
   maVV?: string;
@@ -47,19 +47,19 @@ export interface ReceiptReportPayload extends BaseReportPayload {
   chietKhauMax?: number;
 }
 
-export interface InvoiceReportPayload extends BaseReportPayload {
+export interface InvoiceReportRequest extends BaseReportRequest {
   invoiceReportType?: InvoiceReportType;
 }
 
 // PaymentReportRequest hiện chỉ có các trường của BaseReportPayload.
-export type PaymentReportPayload = BaseReportPayload;
+export type PaymentReportRequest = BaseReportRequest;
 
-export interface VoucherReportPayload extends BaseReportPayload {
+export interface VoucherReportRequest extends BaseReportRequest {
   // VoucherReportRequest chỉ thêm List<string>? Codes so với BaseReportRequest
   codes?: string[];
 }
 
-export interface VoucherReportRow {
+export interface VoucherReportDtos {
   soCTu: string;
   maSite: string;
   ngCtu?: string | null;
@@ -84,7 +84,7 @@ export interface VoucherReportRow {
   voucherHoTen?: string | null;
 }
 
-export interface ReceiptReportRow {
+export interface ReceiptReportDtos {
   soCTu: string;
   maSite: string;
   ngCtu?: string | null;
@@ -108,10 +108,10 @@ export interface ReceiptReportRow {
   mst?: string | null;
   loaiHD?: string | null;
   status?: number | null;
-  details?: ReceiptReportDetailRow[];
+  details?: ReceiptReportDetailDtos[];
 }
 
-export interface ReceiptReportDetailRow {
+export interface ReceiptReportDetailDtos {
   soCTu: string;
   maSite: string;
   maHH: string;
@@ -129,7 +129,7 @@ export interface ReceiptReportDetailRow {
   sapStatus?: boolean;
 }
 
-export interface InvoiceReceiptReportRow {
+export interface InvoiceReceiptReportDtos {
   receiptNo?: string | null;
   siteNo?: string | null;
   transactionID?: string | null;
@@ -148,7 +148,7 @@ export interface InvoiceReceiptReportRow {
   modifiedDate?: string | null;
 }
 
-export interface InvoiceDetailReportRow {
+export interface InvoiceDetailReportDtos {
   receiptNo?: string | null;
   siteNo?: string | null;
   invoiceNumber?: string | null;
@@ -192,7 +192,7 @@ export interface InvoiceDetailReportRow {
   totalAmountWithTaxInWords?: string | null;
 }
 
-export interface PaymentReportRow {
+export interface PaymentDtos {
   mongoId?: string | null;
   transactionId?: string | null;
   transactionCode?: string | null;
@@ -219,18 +219,18 @@ export function cleanReportPayload<T extends Record<string, unknown>>(payload: T
   return cleanPayload(payload) as T;
 }
 
-export function parseReceiptReport(json: any): ReceiptReportRow[] {
+export function parseReceiptReport(json: any): ReceiptReportDtos[] {
   return pickArray(json);
 }
 
-export function parseInvoiceReceiptReport(json: any): InvoiceReceiptReportRow[] {
+export function parseInvoiceReceiptReport(json: any): InvoiceReceiptReportDtos[] {
   return pickArray(json);
 }
 
-export function parseInvoiceDetailReport(json: any): InvoiceDetailReportRow[] {
+export function parseInvoiceDetailReport(json: any): InvoiceDetailReportDtos[] {
   return pickArray(json);
 }
 
-export function parsePaymentReport(json: any): PaymentReportRow[] {
+export function parsePaymentReport(json: any): PaymentDtos[] {
   return pickArray(json);
 }
