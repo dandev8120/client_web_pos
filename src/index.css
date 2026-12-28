@@ -5,6 +5,40 @@
 
 @custom-variant dark (&:where(.dark-theme, .dark-theme *)); /* NOSONAR - Tailwind CSS v4 at-rule */
 
+.pos-brand-viewport {
+  display: block;
+  overflow: hidden;
+  text-align: start;
+}
+
+.pos-brand-track {
+  display: flex;
+  width: max-content;
+}
+
+.pos-brand-track[data-scrolling='true'] {
+  column-gap: 24px;
+  padding-inline-end: 24px;
+  animation: pos-brand-loop linear infinite;
+}
+
+@keyframes pos-brand-loop {
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pos-brand-track[data-scrolling='true'] {
+    animation: none;
+    padding: 0;
+  }
+  .pos-brand-track {
+    width: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .pos-brand-track > [aria-hidden] { display: none; }
+}
+
 @layer base {
   body {
     @apply bg-gray-50;

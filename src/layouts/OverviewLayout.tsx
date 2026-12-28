@@ -1,4 +1,5 @@
 import { ShellUtilities } from '@/layouts/ShellUtilities';
+import { WorkspaceContext, useWorkspaceSelection } from '@/layouts/WorkspaceContext';
 import { useMobileInputViewport } from '@/hooks/useMobileInputViewport';
 import {
   AppstoreOutlined,
@@ -23,8 +24,6 @@ import {
   LayoutOutlined,
   LogoutOutlined,
   MailOutlined,
-  MenuFoldOutlined,
-  MenuUnfoldOutlined,
   MessageOutlined,
   MoonOutlined,
   PieChartOutlined,
@@ -57,11 +56,15 @@ import {
   Menu,
   Modal,
   Radio,
+  Select,
   Space,
   Tag,
   Typography,
   theme,
 } from 'antd';
+import { Command, PanelLeftClose, PanelLeftOpen, Store } from 'lucide-react';
+import { siteService, TENANT_BRANCHES_STORAGE_KEY, TENANT_BRANCHES_UPDATED_EVENT } from '@/services/siteService';
+import { SESSION_CACHE_RESET_EVENT } from '@/utils/authStorage';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -272,6 +275,38 @@ function buildBreadcrumbPathMap(t: (key: string) => string, language: string): R
   };
 }
 
+function SidebarBrandName({ name }: { name: string }) {
+  const viewportRef = React.useRef<HTMLSpanElement>(null);
+  const textRef = React.useRef<HTMLSpanElement>(null);
+  const [duration, setDuration] = useState(0);
+
+  React.useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const text = textRef.current;
+    if (!viewport || !text) return;
+    const measure = () => {
+      const width = text.getBoundingClientRect().width;
+      // Each copy includes its trailing gap. Scroll at 16 CSS pixels per second.
+      const stride = text.offsetWidth + 24;
+      setDuration(width > viewport.getBoundingClientRect().width ? stride / 16 : 0);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, [name]);
+
+  return (
+    <span ref={viewportRef} className="pos-brand-viewport">
+      <span className="pos-brand-track" data-scrolling={duration > 0} style={{ animationDuration: `${duration}s` }}>
+        <span ref={textRef}>{name}</span>
+        {duration > 0 && <span aria-hidden="true">{name}</span>}
+      </span>
+    </span>
+  );
+}
+
 const OverviewLayout: React.FC<OverviewLayoutProps> = ({
   user,
   onLogout,
@@ -296,25 +331,44 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
     return () => media.removeEventListener('change', update);
   }, []);
   const [searchValue, setSearchValue] = useState('');
-  const searchInputRef = React.useRef<any>(null);
+  const searchInputRef = React.useRef<React.ComponentRef<typeof AutoComplete>>(null);
+  const drawerSearchRef = React.useRef<React.ComponentRef<typeof AutoComplete>>(null);
+  const focusOnOpen = React.useRef(false);
+  const isMobile = windowWidth < 768;
+  const isTablet = windowWidth < 992;
+
+  const openQuickSearch = React.useCallback(() => {
+    if (isTablet || layout === 'top') {
+      if (mobileMenuVisible) drawerSearchRef.current?.focus();
+      else {
+        focusOnOpen.current = true;
+        setMobileMenuVisible(true);
+      }
+    } else {
+      if (collapsed) {
+        focusOnOpen.current = true;
+        setCollapsed(false);
+      } else searchInputRef.current?.focus();
+    }
+  }, [collapsed, isTablet, layout, mobileMenuVisible]);
+
+  React.useLayoutEffect(() => {
+    if (!collapsed && !isTablet && layout === 'sidebar' && focusOnOpen.current) {
+      searchInputRef.current?.focus();
+      focusOnOpen.current = false;
+    }
+  }, [collapsed, isTablet, layout]);
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (collapsed) {
-          setCollapsed(false);
-        }
-        setTimeout(() => {
-          if (searchInputRef.current) {
-            searchInputRef.current.focus();
-          }
-        }, 100);
+        openQuickSearch();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [collapsed]);
+  }, [openQuickSearch]);
 
   React.useEffect(() => {
     const handleResize = () => setWindowWidth(window.innerWidth);
@@ -322,13 +376,39 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const isMobile = windowWidth < 768;
-  const isTablet = windowWidth < 992;
   const navigate = useNavigate();
   const location = useLocation();
   useMobileInputViewport(location.pathname);
   const { token } = theme.useToken();
   const { t, i18n } = useTranslation();
+  const [tenantBranches, setTenantBranches] = useState(siteService.getTenantBranches);
+  const workspace = useWorkspaceSelection(user, tenantBranches);
+  const siteOptions = useMemo(() => tenantBranches.map(branch => ({
+    value: branch.maSite,
+    label: branch.tenSite ? `${branch.maSite} · ${branch.tenSite}` : branch.maSite,
+  })), [tenantBranches]);
+  const workspaceVisible = mobileMenuVisible || (layout === 'sidebar' && !isTablet && !collapsed);
+  React.useEffect(() => {
+    const sync = () => {
+      const branches = siteService.getTenantBranches();
+      setTenantBranches(branches);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === TENANT_BRANCHES_STORAGE_KEY) sync();
+    };
+    window.addEventListener(TENANT_BRANCHES_UPDATED_EVENT, sync);
+    window.addEventListener(SESSION_CACHE_RESET_EVENT, sync);
+    window.addEventListener('storage', onStorage);
+    sync();
+    if (workspaceVisible && !siteService.getTenantBranches().length) {
+      void siteService.refreshTenantBranches().catch(() => {});
+    }
+    return () => {
+      window.removeEventListener(TENANT_BRANCHES_UPDATED_EVENT, sync);
+      window.removeEventListener(SESSION_CACHE_RESET_EVENT, sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [workspaceVisible]);
 
   const [notifications, setNotifications] = useState<InboxNotificationDto[]>([]);
   const [messages, setMessages] = useState<InboxMessageDto[]>([]);
@@ -801,18 +881,21 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
       <button
         type="button"
         className="native-action"
+        aria-label={projectName}
+        title={projectName}
         onClick={() => void navigate('/')}
         style={{
-          height: 64,
-          width: isSidebar ? 'calc(100% - 24px)' : 'auto',
+          minHeight: isSidebar ? 40 : 64,
+          width: isSidebar ? '100%' : 'auto',
           minWidth: 0,
-          margin: isSidebar ? '16px 12px' : '0 24px 0 0',
+          margin: isSidebar ? 0 : '0 24px 0 0',
           display: 'flex',
+          gap: 8,
           alignItems: 'center',
           justifyContent: isCollapsed && isSidebar ? 'center' : 'flex-start',
           background: isSidebar ? sidebarBackground : 'transparent',
           borderRadius: 12,
-          padding: isCollapsed && isSidebar ? 0 : '0 16px',
+          padding: isSidebar ? 0 : '0 16px',
           flexShrink: isSidebar ? 1 : 0,
           cursor: 'pointer',
         }}
@@ -826,36 +909,34 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            marginRight: isCollapsed && isSidebar ? 0 : 12,
-            overflow: 'hidden',
             flexShrink: 0,
           }}
         >
           {logoUrl ? (
             <img
               src={logoUrl}
-              alt={projectName}
+              alt=""
               referrerPolicy="no-referrer"
-              style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 8 }}
+              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
             />
           ) : (
             <AppstoreOutlined style={{ color: '#fff', fontSize: 18 }} />
           )}
         </div>
-        {!(isCollapsed && isSidebar) && (
+        {!isCollapsed && (
           <Title
             level={4}
             style={{
               margin: 0,
               color: token.colorText,
               fontSize: 18,
+              width: isSidebar ? '100%' : undefined,
               minWidth: 0,
               overflow: 'hidden',
-              textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
             }}
           >
-            {projectName}
+            {isSidebar ? <SidebarBrandName name={projectName} /> : projectName}
           </Title>
         )}
       </button>
@@ -947,54 +1028,84 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
-            paddingRight: isDrawer ? 8 : 0,
+            flexDirection: isCollapsed ? 'column' : 'row',
+            padding: isCollapsed ? '14px 6px 0' : '12px',
+            gap: isCollapsed ? 4 : 6,
           }}
         >
-          <div style={{ flex: 1, minWidth: 0 }}>{logoSection(isCollapsed, true)}</div>
-          {isDrawer && (
-            <Button
-              type="text"
-              icon={<CloseOutlined />}
-              onClick={() => setMobileMenuVisible(false)}
-              aria-label={t('close')}
-              style={{ fontSize: 16, flexShrink: 0 }}
-            />
-          )}
+          {isCollapsed && logoSection(true, true)}
+          <Button type="text"
+            icon={isCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            aria-expanded={!isCollapsed}
+            aria-label={t(isCollapsed ? 'sidebar_open' : 'sidebar_close')}
+            title={t(isCollapsed ? 'sidebar_open' : 'sidebar_close')}
+            onClick={() => isDrawer ? setMobileMenuVisible(false) : setCollapsed(value => !value)}
+            style={isCollapsed ? { width: 40, height: 40, padding: 0 } : { flexShrink: 0 }}
+          />
+          {!isCollapsed && <div style={{ flex: 1, minWidth: 0 }}>{logoSection(false, true)}</div>}
         </div>
-        <div style={{ padding: isCollapsed ? '4px 8px' : '4px 12px', marginBottom: 8 }}>
-          <AutoComplete
-            ref={searchInputRef}
-            options={searchableModules}
-            value={searchValue}
-            onChange={setSearchValue}
-            style={{ width: '100%' }}
-            onSelect={(_value, option) => {
-              void navigate(option.path);
-              setSearchValue('');
-              if (isDrawer) setMobileMenuVisible(false);
-            }}
-            filterOption={(inputValue, option) =>
-              Boolean(option?.label.toLocaleLowerCase().includes(inputValue.toLocaleLowerCase()))
-            }
-          >
-            <Input
-              placeholder={isCollapsed ? '...' : t('quick_search_placeholder')}
-              prefix={<SearchOutlined style={{ color: '#8c8c8c' }} />}
-              suffix={
-                !isCollapsed && (
-                  <Tag className="text-[10px] bg-slate-100 text-slate-500 font-mono border-slate-200 m-0">Ctrl K</Tag>
-                )
-              }
-              variant="borderless"
-              style={{
-                borderRadius: 8,
-                background: token.colorFillQuaternary,
-                fontSize: 12,
+        {!isCollapsed && (
+          <div style={{ padding: '0 12px 8px' }}>
+            <Select
+              prefix={<Store size={15} aria-hidden />}
+              aria-label={t('sidebar_workspace')}
+              placeholder={t('sidebar_workspace')}
+              value={workspace.branch?.maSite}
+              options={siteOptions}
+              onChange={workspace.select}
+              showSearch={{ optionFilterProp: 'label' }}
+              style={{ width: '100%' }}
+            />
+          </div>
+        )}
+        {isCollapsed ? (
+          <Button
+            type="text"
+            icon={<SearchOutlined style={{ fontSize: 18 }} />}
+            aria-label={t('quick_search_placeholder')}
+            aria-keyshortcuts="Control+k Meta+k"
+            title={t('quick_search_placeholder')}
+            onClick={openQuickSearch}
+            style={{ alignSelf: 'center', width: 40, height: 40, padding: 0, marginTop: 4 }}
+          />
+        ) : (
+          <div style={{ padding: '4px 12px', marginBottom: 8 }}>
+            <AutoComplete
+              ref={isDrawer ? drawerSearchRef : searchInputRef}
+              options={searchableModules}
+              value={searchValue}
+              onChange={setSearchValue}
+              style={{ width: '100%' }}
+              onSelect={(_value, option) => {
+                void navigate(option.path);
+                setSearchValue('');
+                if (isDrawer) setMobileMenuVisible(false);
               }}
-            />
-          </AutoComplete>
-        </div>
+              filterOption={(inputValue, option) =>
+                Boolean(option?.label.toLocaleLowerCase().includes(inputValue.toLocaleLowerCase()))
+              }
+            >
+              <Input
+                placeholder={t('quick_search_placeholder')}
+                aria-label={t('quick_search_placeholder')}
+                aria-keyshortcuts="Control+k Meta+k"
+                prefix={<SearchOutlined style={{ color: token.colorTextSecondary }} />}
+                suffix={
+                  <kbd style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: token.colorTextSecondary, whiteSpace: 'nowrap' }}>
+                    <Command size={13} aria-hidden />
+                    {/Mac|iPhone|iPad/i.test(navigator.platform) ? 'K' : 'Ctrl+K'}
+                  </kbd>
+                }
+                variant="borderless"
+                style={{
+                  borderRadius: 8,
+                  background: token.colorFillQuaternary,
+                  fontSize: 12,
+                }}
+              />
+            </AutoComplete>
+          </div>
+        )}
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingBottom: 16 }} className="custom-scrollbar">
           {mainMenu('inline')}
         </div>
@@ -1045,40 +1156,14 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
     );
   };
 
-  const renderMenuToggleIcon = () => {
-    if (isTablet) {
-      if (mobileMenuVisible) {
-        return <MenuFoldOutlined />;
-      }
-      return <MenuUnfoldOutlined />;
-    }
-    if (collapsed) {
-      return <MenuUnfoldOutlined />;
-    }
-    return <MenuFoldOutlined />;
-  };
-
   const renderHeaderNavigation = () => {
-    if (layout === 'sidebar') {
-      return (
-        <Button
-          type="text"
-          icon={renderMenuToggleIcon()}
-          onClick={() => (isTablet ? setMobileMenuVisible((prev) => !prev) : setCollapsed((prev) => !prev))}
-          style={{
-            fontSize: '18px',
-            width: 40,
-            height: 40,
-            flexShrink: 0,
-          }}
-        />
-      );
-    }
     if (isTablet) {
       return (
         <Button
           type="text"
-          icon={mobileMenuVisible ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
+          icon={<PanelLeftOpen size={18} />}
+          aria-label={t('sidebar_open')}
+          aria-expanded={mobileMenuVisible}
           onClick={() => setMobileMenuVisible((prev) => !prev)}
           style={{
             fontSize: '18px',
@@ -1089,6 +1174,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         />
       );
     }
+    if (layout === 'sidebar') return null;
     return (
       <div
         style={{
@@ -1162,10 +1248,12 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
   );
 
   return (
+    <WorkspaceContext.Provider value={workspace}>
     <Layout style={{ minHeight: '100vh' }}>
       {layout === 'sidebar' && !isTablet && (
         <Sider
           collapsible
+          trigger={null}
           collapsed={collapsed}
           onCollapse={(value) => setCollapsed(value)}
           theme={isDark ? 'dark' : 'light'}
@@ -1193,6 +1281,10 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
 
       <Drawer
         placement="left"
+        afterOpenChange={open => {
+          if (open && focusOnOpen.current) drawerSearchRef.current?.focus();
+          focusOnOpen.current = false;
+        }}
         onClose={() => setMobileMenuVisible(false)}
         open={mobileMenuVisible}
         size="min(88vw, 360px)"
@@ -1453,6 +1545,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         </div>
       </Modal>
     </Layout>
+    </WorkspaceContext.Provider>
   );
 };
 
