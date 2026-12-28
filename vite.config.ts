@@ -139,6 +139,8 @@ export default defineConfig(({ mode }) => {
           vat: path.resolve(import.meta.dirname, 'vat.html'),
         },
         output: {
+          // Giữ thứ tự khởi tạo khi các module Ant Design nằm trong chunk import vòng.
+          strictExecutionOrder: true,
           entryFileNames: 'assets/[hash].js',
           chunkFileNames: 'assets/[hash].js',
           assetFileNames: 'assets/[hash][extname]',

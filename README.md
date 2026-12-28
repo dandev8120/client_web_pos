@@ -181,6 +181,20 @@ Dùng chế độ Express với thư mục gốc chứa `package.json` và đi�
 
 Dự án không duy trì `vercel.json`, `scripts/build.mjs` hay tệp cấu hình môi trường được sinh tự động. Cùng một ứng dụng Node xử lý định tuyến ở các môi trường; tên miền, TLS và cổng được cấu hình tại nơi triển khai.
 
+Trong Build & Development Settings, dùng Install Command `pnpm install --frozen-lockfile` và Build Command `pnpm run build` theo phiên bản pnpm trong `package.json`.
+
+Nếu runner cấp biến `npm_config_cache_dir` hoặc `NPM_CONFIG_CACHE_DIR` khiến npm báo `Unknown env config "cache-dir"`, bỏ riêng biến không được npm hỗ trợ khỏi môi trường của hai lệnh triển khai:
+
+```sh
+# Install Command
+env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR pnpm install --frozen-lockfile
+
+# Build Command
+env -u npm_config_cache_dir -u NPM_CONFIG_CACHE_DIR pnpm run build
+```
+
+Đây là các lệnh cho môi trường Linux của Vercel. Biến cache hợp lệ của npm là `npm_config_cache`; không cần sửa cấu hình cache trên máy phát triển.
+
 ## Quy ước phát triển
 
 - Trang mới đặt tại `features/<chức năng>/pages`; thành phần riêng và hook đặt cạnh trang trong chức năng đó.
