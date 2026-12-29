@@ -70,7 +70,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
   loading = false,
   grantsCountMap = {},
   currentPage = 1,
-  pageSize = 50,
+  pageSize = 6,
   onPaginationChange,
   onSelect,
   onAdd,
@@ -304,7 +304,7 @@ export const UserSubjectPanel: React.FC<UserSubjectPanelProps> = ({
             total: total,
             size: 'small',
             showSizeChanger: true,
-            pageSizeOptions: ['5', '6', '10', '20', '50'],
+            pageSizeOptions: ['5', '6', '10', '20'],
             onChange: (page, pSize) => onPaginationChange?.(page, pSize),
             showTotal: (total) => t('access_control_user_pagination_total', { total }),
           }}

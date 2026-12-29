@@ -8,7 +8,7 @@ import { CollapsibleSection } from '@/components/common/CollapsibleSection';
 import type { InboxReading, InboxValidity } from '@/types/inboxContracts';
 
 export const NOTIFICATION_PAGE_SIZES = [10, 20, 50, 100];
-const DEFAULT_SIZE = 50;
+const DEFAULT_SIZE = 10;
 const VALIDITY: InboxValidity[] = ['All', 'Upcoming', 'Active', 'Expired', 'ActiveOrUpcoming'];
 const READING: InboxReading[] = ['All', 'Unread', 'Read', 'Starred'];
 const DATE_FORMAT = 'YYYY-MM-DD';

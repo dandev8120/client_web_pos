@@ -74,7 +74,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
   onImportRoles,
   isLoading = false,
   currentPage = 1,
-  pageSize = 50,
+  pageSize = 6,
   onPaginationChange,
 }) => {
   const { t, i18n } = useTranslation();
@@ -424,7 +424,7 @@ export const RoleTablePanel: React.FC<RoleTablePanelProps> = ({
             total: total,
             size: 'small',
             showSizeChanger: true,
-            pageSizeOptions: ['5', '6', '10', '20', '50'],
+            pageSizeOptions: ['5', '6', '10', '20'],
             onChange: (page, pSize) => {
               if (onPaginationChange) {
                 onPaginationChange(page, pSize);

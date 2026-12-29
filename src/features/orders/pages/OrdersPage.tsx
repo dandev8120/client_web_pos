@@ -181,7 +181,7 @@ export const OrdersPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [quickSearchDraft, quickSearch, setSearchParams]);
   const page = Number.parseInt(searchParams.get('page') || '1', 10);
-  const pageSize = Number.parseInt(searchParams.get('pageSize') || '50', 10);
+  const pageSize = Number.parseInt(searchParams.get('pageSize') || '10', 10);
 
   const { siteParam, receiptParam } = resolveOrderDetailRoute(
     detailRoute?.params ?? detailWildcardRoute?.params ?? {},
@@ -313,7 +313,7 @@ export const OrdersPage: React.FC = () => {
 
     // 2. Has query parameters in URL: Sync URL -> Form -> Execute POST API
     const curPage = Number.parseInt(searchParams.get('page') || '1', 10);
-    const curPageSize = Number.parseInt(searchParams.get('pageSize') || '50', 10);
+    const curPageSize = Number.parseInt(searchParams.get('pageSize') || '10', 10);
 
     const maSites = readQueryList(searchParams, 'maSites', 'storeId');
     const soCTus = readQueryList(searchParams, 'soCTus', 'orderId');
@@ -595,7 +595,7 @@ export const OrdersPage: React.FC = () => {
     setIsSearchOpen(true);
     const rawForm = values || form.getFieldsValue();
 
-    const params = buildOrderSearchParams(rawForm, searchParams.get('pageSize') || '50');
+    const params = buildOrderSearchParams(rawForm, searchParams.get('pageSize') || '10');
 
     setSearchParams(params);
   };
@@ -606,7 +606,7 @@ export const OrdersPage: React.FC = () => {
 
       if (![...params].length) {
         params.set('page', '1');
-        params.set('pageSize', '50');
+        params.set('pageSize', '10');
       }
 
       params.set('forceRefresh', 'true');
@@ -731,24 +731,10 @@ export const OrdersPage: React.FC = () => {
     [ordersUiAccess],
   );
 
-  const isLargeResultSet = postSearchResults.length > 50;
-  const useVirtualTable = isLargeResultSet;
   const tableScrollX = useMemo(
     () => columns.reduce((width, column) => width + (typeof column.width === 'number' ? column.width : 150), 48),
     [columns],
   );
-  const tableTargetRows = Math.min(Math.max(pageSize, 10), 12);
-  // Virtual table bắt buộc scroll.y là number (chuỗi clamp() sẽ warning và tắt virtual).
-  // Giữ co giãn theo viewport bằng state thay vì CSS clamp.
-  const [viewportH, setViewportH] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight));
-  useEffect(() => {
-    const syncViewportH = () => setViewportH(window.innerHeight);
-    window.addEventListener('resize', syncViewportH);
-    return () => window.removeEventListener('resize', syncViewportH);
-  }, []);
-  const tableScrollY = isLargeResultSet
-    ? Math.min(1180, Math.max(720, viewportH - 220))
-    : `clamp(720px, calc(100vh - 220px), ${tableTargetRows * 112}px)`;
   const tableDataSource = postSearchSignatureUsed === dataSearchSignature ? postSearchResults : EMPTY_ORDERS;
 
   const tableRowSelection = useMemo<TableProps<OrderSummaryRow>['rowSelection']>(
@@ -760,7 +746,7 @@ export const OrdersPage: React.FC = () => {
     }),
     [selectedRowKeys],
   );
-  const tableScroll = useMemo(() => ({ x: tableScrollX, y: tableScrollY }), [tableScrollX, tableScrollY]);
+  const tableScroll = useMemo(() => ({ x: tableScrollX }), [tableScrollX]);
   const tablePagination = useMemo<NonNullable<Exclude<TableProps<OrderSummaryRow>['pagination'], false>>>(
     () => ({
       placement: isMobile ? ['bottomCenter'] : ['bottomEnd'],
@@ -846,7 +832,6 @@ export const OrdersPage: React.FC = () => {
             scroll={tableScroll}
             sticky
             tableLayout="fixed"
-            virtual={useVirtualTable}
             responsiveExpanded={isMobile}
             pagination={tablePagination}
           />

@@ -1,0 +1,208 @@
+.smart-table {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.smart-table .ant-table {
+  max-width: 100%;
+}
+
+.smart-table .ant-table-container {
+  max-width: 100%;
+}
+
+.smart-table .ant-pagination .ant-pagination-total-text {
+  display: flex;
+  align-items: center;
+  height: auto;
+  line-height: normal;
+}
+
+.smart-table .ant-table-tbody > tr > td {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.smart-table .ant-table-tbody > tr > td * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.smart-table .ant-table-header:not(.ant-table-sticky-holder) {
+  position: relative;
+  z-index: 1;
+}
+
+.smart-table .ant-table-body,
+.smart-table .ant-table-tbody-virtual {
+  isolation: isolate;
+}
+
+.smart-table .ant-table-selection-column {
+  width: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  text-align: center;
+}
+
+.smart-table .ant-table-row-expand-icon-cell {
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  text-align: center;
+}
+
+.smart-table-expanded-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #ffffff;
+  border-top: 1px solid #dbe3ef;
+  border-left: 1px solid #dbe3ef;
+}
+
+.smart-table-expanded-item {
+  min-width: 0;
+  padding: 10px 12px;
+  background: #ffffff;
+  border-right: 1px solid #dbe3ef;
+  border-bottom: 1px solid #dbe3ef;
+}
+
+.smart-table-expanded-label {
+  margin-bottom: 4px;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.smart-table-expanded-value {
+  min-width: 0;
+  color: #0f172a;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.smart-table-expanded-value > * {
+  max-width: 100%;
+}
+
+.smart-table .ant-table-expanded-row > .ant-table-cell {
+  padding: 0;
+  overflow: visible;
+  background: #ffffff;
+}
+
+.smart-table-expanded-value .ant-dropdown-trigger {
+  position: relative;
+  z-index: 2;
+}
+
+@media (max-width: 430px) {
+  .smart-table-expanded-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .smart-table-expanded-item {
+    padding: 9px 10px;
+  }
+}
+
+.smart-table-action-dropdown {
+  max-height: min(280px, calc(100vh - 24px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.smart-table-resize-handle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 30;
+  width: 10px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+.smart-table-resize-handle::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 15%;
+  height: 70%;
+  width: 2px;
+  background: rgba(0, 0, 0, 0.15);
+  transition: background 0.2s;
+}
+
+.smart-table .ant-table-thead th:hover .smart-table-resize-handle::after,
+.smart-table-resize-handle:focus-visible::after {
+  background: var(--ant-color-primary, #1677ff);
+}
+
+.smart-table .ant-table-thead th {
+  position: relative;
+  -webkit-user-select: text;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.smart-table-resize-guide {
+  position: fixed;
+  width: 2px;
+  background: var(--ant-color-primary, #1677ff);
+  pointer-events: none;
+  z-index: 2100;
+}
+
+/* Custom scrollbar for table */
+.smart-table .ant-table-body::-webkit-scrollbar,
+.smart-table .ant-table-content::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.smart-table .ant-table-body::-webkit-scrollbar-thumb,
+.smart-table .ant-table-content::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 4px;
+}
+
+.smart-table .ant-table-body::-webkit-scrollbar-thumb:hover,
+.smart-table .ant-table-content::-webkit-scrollbar-thumb:hover {
+  background: #999;
+}
+
+.smart-table .ant-table-content {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.smart-table .ant-table-body {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* CSS hover keeps mouse movement out of React's table hover context. */
+.smart-table-css-hover .ant-table-row:not(.ant-table-row-selected):hover > .ant-table-cell {
+  background: #fafafa;
+}
+
+.dark-theme .smart-table-css-hover .ant-table-row:not(.ant-table-row-selected):hover > .ant-table-cell {
+  background: #203550;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smart-table-resize-handle::after {
+    transition: none;
+  }
+}

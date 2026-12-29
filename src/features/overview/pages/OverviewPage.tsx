@@ -2274,7 +2274,7 @@ const OverviewPage: React.FC = () => {
                     rowKey="key"
                     columns={dailyStoreColumns}
                     dataSource={dailyStoreRows}
-                    pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'] }}
+                    pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'] }}
                   />
                 </div>
               </SectionCard>

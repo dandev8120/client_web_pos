@@ -27,7 +27,7 @@ import { NotificationSearch, NOTIFICATION_PAGE_SIZES, useNotificationQuery } fro
 type NotificationRow = InboxNotificationDto | ManagedInboxNotification;
 type ViewerRow = InboxViewer & { key: string };
 type DraftFields = Omit<SaveInboxNotification, 'startsAt' | 'endsAt'> & { startsAt: Dayjs; endsAt?: Dayjs };
-const VIEWER_PAGE_SIZE = 50;
+const VIEWER_PAGE_SIZE = 20;
 const dateText = (date: string | null) => date ? dayjs(date).format('DD/MM/YYYY HH:mm:ss') : '—';
 const isManaged = (item: NotificationRow): item is ManagedInboxNotification => 'content' in item;
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);

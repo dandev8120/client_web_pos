@@ -45,7 +45,7 @@ export function EmailLogPanel({ access }: Readonly<Props>) {
   const fromDate = searchParams.get('fromDate') || undefined;
   const toDate = searchParams.get('toDate') || undefined;
   const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
-  const pageSize = Math.min(200, Math.max(1, Number.parseInt(searchParams.get('pageSize') || '50', 10) || 50));
+  const pageSize = Math.min(200, Math.max(1, Number.parseInt(searchParams.get('pageSize') || '20', 10) || 20));
   const updateQuery = useCallback(
     (values: Record<string, string | undefined>) =>
       setSearchParams((previous) => {
