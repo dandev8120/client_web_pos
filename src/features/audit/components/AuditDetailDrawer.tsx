@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Empty, Button, Drawer, Flex, Grid, Space, Spin, Typography, theme } from 'antd';
+import { Empty, Button, Drawer, Flex, Space, Spin, Typography, theme } from 'antd';
 import { CopyOutlined, MinusOutlined, PlusOutlined } from '@ant-design/icons';
 import type { AuditLog } from '@/types/auditLogContracts';
 import { message } from '@/components/feedback/toastMessage';
@@ -87,11 +87,10 @@ interface AuditDetailDrawerProps {
 }
 
 export function AuditDetailDrawer({ open, log, loading, error, onClose }: Readonly<AuditDetailDrawerProps>) {
-  const screens = Grid.useBreakpoint();
   useEffect(() => { if (open && error) message.error(error); }, [open, error]);
   return (
     <Drawer placement="right" title="Chi tiết nhật ký" open={open} onClose={onClose}
-      size={screens.md ? 'min(92vw, 1600px)' : '100%'}
+      size="80vw"
       styles={{ body: { display: 'flex', flexDirection: 'column', overflow: 'hidden' },
         header: { flexWrap: 'wrap', gap: 8 } }}
       extra={<Button icon={<CopyOutlined />} disabled={!log || loading}

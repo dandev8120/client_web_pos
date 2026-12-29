@@ -2998,7 +2998,7 @@ export default function PromotionsPage() {
         dataSource={filteredPromos}
         rowKey="id"
         size="small"
-        pagination={{ pageSize: 8, showSizeChanger: true, showTotal: (total) => `Tổng cộng ${total} chương trình` }}
+        pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'], showTotal: (total) => `Tổng cộng ${total} chương trình` }}
         selectedRowKeys={selectedRowKeys}
         rowSelection={{
           selectedRowKeys,

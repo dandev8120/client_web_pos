@@ -640,6 +640,15 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
     }),
     [isVirtual, rowDraggable, restProps.components],
   );
+  const effectivePagination = useMemo(() => {
+    const pagination = restProps.pagination;
+    if (pagination === false) return false;
+    return {
+      ...pagination,
+      defaultPageSize: pagination?.defaultPageSize ?? 50,
+      pageSizeOptions: pagination?.pageSizeOptions ?? ['10', '20', '50', '100'],
+    };
+  }, [restProps.pagination]);
 
   const columnSelector = (
     <Popover
@@ -701,6 +710,7 @@ function SmartTableView<T extends { key?: React.Key; id?: React.Key }>(props: Re
         >
           <Table
             {...restProps}
+            pagination={effectivePagination}
             tableLayout={restProps.tableLayout ?? 'fixed'}
             scroll={effectiveScroll}
             rowSelection={

@@ -2274,17 +2274,17 @@ const OverviewPage: React.FC = () => {
                     rowKey="key"
                     columns={dailyStoreColumns}
                     dataSource={dailyStoreRows}
-                    pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'] }}
+                    pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'] }}
                   />
                 </div>
               </SectionCard>
             </div>
           )}
 
-          {/* Drawer xem chi tiết hóa đơn (80vw trên md+ giống ProductStockDrawer + dùng SmartTable) */}
+          {/* Drawer xem chi tiết hóa đơn rộng 80% màn hình */}
           <Drawer
             placement="right"
-            size={screens.md ? '80vw' : '100%'}
+            size="80vw"
             styles={{ header: { flexWrap: 'wrap', gap: 8 } }}
             open={drawerReceipt !== null}
             onClose={() => setDrawerReceipt(null)}

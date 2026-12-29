@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Drawer, Empty, Grid } from 'antd';
+import { Button, Drawer, Empty } from 'antd';
 import { BoxPlotOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { StockRow } from '@/types/productContracts';
@@ -68,14 +68,13 @@ export function useProductStockDetail() {
 
 export function ProductStockDrawer({ detail }: Readonly<{ detail: ReturnType<typeof useProductStockDetail> }>) {
   const { t } = useTranslation();
-  const screens = Grid.useBreakpoint();
   return (
     <Drawer
       placement="right"
       open={detail.target !== null}
       onClose={detail.closeDetail}
       styles={{ header: { flexWrap: 'wrap', gap: 8 } }}
-      size={screens.md ? '60vw' : '100%'}
+      size="80vw"
       title={
         <span style={{ display: 'block', overflowWrap: 'anywhere' }}>
           <BoxPlotOutlined /> {t('sp_detail_title', { id: detail.target?.maHH || '' })}

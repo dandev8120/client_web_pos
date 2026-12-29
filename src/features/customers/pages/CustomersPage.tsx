@@ -45,7 +45,7 @@ const CustomersPage: React.FC = () => {
   const canCreate = useFunctionAccess('SALES_CUSTOMERS_CREATE');
 
   const [page, setPage] = useState(Number(searchParams.get('page')) || 1);
-  const [pageSize, setPageSize] = useState(Number(searchParams.get('pageSize')) || 10);
+  const [pageSize, setPageSize] = useState(Number(searchParams.get('pageSize')) || 50);
   const [data, setData] = useState<CustomerRecord[]>(() => customerService.getCustomers());
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
@@ -229,7 +229,7 @@ const CustomersPage: React.FC = () => {
               <Button type="primary" htmlType="submit" icon={<FilterOutlined />}>
                 {t('filter')}
               </Button>
-              <Button icon={<ReloadOutlined />} onClick={() => setSearchParams({ page: '1', pageSize: '10' })}>
+              <Button icon={<ReloadOutlined />} onClick={() => setSearchParams({ page: '1', pageSize: '50' })}>
                 {t('reset')}
               </Button>
             </Space>
@@ -303,7 +303,7 @@ const CustomersPage: React.FC = () => {
         selectedRowKeys={selectedRowKeys}
         extraActions={
           <Space size={12}>
-            <Button icon={<ReloadOutlined />} onClick={() => setSearchParams({ page: '1', pageSize: '10' })} />
+            <Button icon={<ReloadOutlined />} onClick={() => setSearchParams({ page: '1', pageSize: '50' })} />
             <Tooltip
               title={!canCreate ? 'Lỗi 403 Forbidden: Tài khoản của bạn KHÔNG có quyền thêm khách hàng mới' : ''}
             >

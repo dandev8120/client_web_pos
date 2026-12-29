@@ -182,6 +182,16 @@
   background: #999;
 }
 
+.smart-table .ant-table-content {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.smart-table .ant-table-body {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* CSS hover keeps mouse movement out of React's table hover context. */
 .smart-table-css-hover .ant-table-row:not(.ant-table-row-selected):hover > .ant-table-cell {
   background: #fafafa;

@@ -24,6 +24,7 @@ import {
   LayoutOutlined,
   LogoutOutlined,
   MailOutlined,
+  MoreOutlined,
   MessageOutlined,
   MoonOutlined,
   PieChartOutlined,
@@ -55,6 +56,7 @@ import {
   Layout,
   Menu,
   Modal,
+  Popover,
   Radio,
   Select,
   Space,
@@ -62,7 +64,7 @@ import {
   Typography,
   theme,
 } from 'antd';
-import { Command, PanelLeftClose, PanelLeftOpen, Store } from 'lucide-react';
+import { Command, PanelLeftClose, PanelLeftOpen, PanelRight, Store } from 'lucide-react';
 import { siteService, TENANT_BRANCHES_STORAGE_KEY, TENANT_BRANCHES_UPDATED_EVENT } from '@/services/siteService';
 import { SESSION_CACHE_RESET_EVENT } from '@/utils/authStorage';
 import React, { useMemo, useState } from 'react';
@@ -318,6 +320,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
 }) => {
   const [collapsed, setCollapsed] = useState(true);
   const [mobileMenuVisible, setMobileMenuVisible] = useState(false);
+  const [documentationOpen, setDocumentationOpen] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [userInfoVisible, setUserInfoVisible] = useState(false);
   const [printerModalOpen, setPrinterModalOpen] = useState(false);
@@ -585,11 +588,6 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
   const filteredMenuItems = useMemo(() => {
     const navTree = accessControlService.getVisibleNavTree(userRoles).filter((node) => node.url !== '/library');
     const items = buildMenuItemsFromNavTree(navTree, i18n.language || 'vi');
-    items.push({
-      key: '/docs',
-      label: <a href="/docs">{t('documentation', 'Tài liệu hướng dẫn')}</a>,
-      icon: <BookOutlined />,
-    });
     if (import.meta.env.DEV)
       items.push({
         key: '/library',
@@ -996,9 +994,10 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
     />
   );
 
-  const renderUtilities = (inSidebar = false) => (
+  const renderUtilities = (inSidebar = false, sidebarCollapsed = false) => (
     <ShellUtilities
       inSidebar={inSidebar}
+      collapsed={sidebarCollapsed}
       themeMode={themeMode}
       currentLang={currentLang}
       themeMenuItems={themeMenuItems}
@@ -1110,48 +1109,62 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
           {mainMenu('inline')}
         </div>
 
-        {isDrawer && (
-          <div
-            style={{
-              borderTop: `1px solid ${token.colorBorderSecondary}`,
-              padding: '16px 14px',
-              paddingBottom: 'max(16px, env(safe-area-inset-bottom))',
-              flexShrink: 0,
-              background: token.colorBgContainer,
-            }}
-          >
-            <div style={{ maxHeight: 'min(48dvh, 360px)', overflowY: 'auto', overscrollBehavior: 'contain' }}>
-              {renderUtilities(true)}
-            </div>
+        <div style={{
+          borderTop: `1px solid ${token.colorBorderSecondary}`,
+          padding: isCollapsed ? '8px 4px max(8px, env(safe-area-inset-bottom))' : '8px 14px max(8px, env(safe-area-inset-bottom))',
+          flexShrink: 0,
+          background: token.colorBgContainer,
+          display: 'flex',
+          flexDirection: isCollapsed ? 'column-reverse' : 'row',
+          alignItems: 'center',
+          justifyContent: isCollapsed ? 'flex-start' : 'space-between',
+          gap: 8,
+        }}>
+          {accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles) && (
             <Dropdown
               menu={{ items: userMenuItems, onClick: handleUserMenuClick }}
               trigger={['click']}
-              placement="topLeft"
-              disabled={!accessControlService.hasGrantedFunctionCode(LAYOUT_USER, userRoles)}
+              placement={isCollapsed ? 'rightTop' : 'topLeft'}
             >
               <Button
                 type="text"
+                aria-label={displayUser.name}
+                title={isCollapsed ? displayUser.name : undefined}
                 style={{
-                  width: '100%',
+                  width: isCollapsed ? 40 : '100%',
+                  flex: isCollapsed ? 'none' : '1 1 0',
+                  minWidth: 0,
                   height: 'auto',
-                  padding: '12px 0 0',
-                  justifyContent: 'flex-start',
+                  marginTop: 0,
+                  padding: isCollapsed ? 4 : '4px 0',
+                  justifyContent: isCollapsed ? 'center' : 'flex-start',
                   textAlign: 'left',
                 }}
               >
                 <Avatar src={user.picture || user.avatarUrl} icon={<UserOutlined />} style={{ flexShrink: 0 }} />
-                <span style={{ display: 'block', minWidth: 0 }}>
-                  <Typography.Text strong ellipsis style={{ display: 'block' }}>
-                    {displayUser.name}
-                  </Typography.Text>
-                  <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 11 }}>
-                    {displayUserMeta}
-                  </Typography.Text>
-                </span>
+                {!isCollapsed && (
+                  <span style={{ display: 'block', minWidth: 0 }}>
+                    <Typography.Text strong ellipsis style={{ display: 'block' }}>{displayUser.name}</Typography.Text>
+                    <Typography.Text type="secondary" ellipsis style={{ display: 'block', fontSize: 11 }}>{displayUserMeta}</Typography.Text>
+                  </span>
+                )}
               </Button>
             </Dropdown>
-          </div>
-        )}
+          )}
+          <Popover
+            trigger="click"
+            placement={isCollapsed ? 'rightTop' : 'topRight'}
+            content={<div style={{ width: 220, maxWidth: 'calc(80vw - 32px)' }}>{renderUtilities(true)}</div>}
+          >
+            <Button
+              type="text"
+              icon={<MoreOutlined />}
+              aria-label={t('sidebar_more_options')}
+              title={t('sidebar_more_options')}
+              style={{ width: 40, height: 40, flexShrink: 0, justifyContent: 'center' }}
+            />
+          </Popover>
+        </div>
       </div>
     );
   };
@@ -1243,7 +1256,15 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
           />
         </div>
       </div>
-      {!isTablet && renderUtilities()}
+      <Button
+        type="text"
+        icon={<PanelRight size={18} />}
+        aria-label={t('documentation')}
+        title={t('documentation')}
+        onClick={() => setDocumentationOpen(true)}
+        style={{ flexShrink: 0, marginInlineStart: 8 }}
+      />
+      {layout === 'top' && !isTablet && renderUtilities()}
     </Header>
   );
 
@@ -1297,6 +1318,58 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
       >
         <div style={{ height: '100%', minHeight: 0, background: token.colorBgContainer }}>
           {getSidebarContent(true)}
+        </div>
+      </Drawer>
+      <Drawer
+        placement="right"
+        open={documentationOpen}
+        onClose={() => setDocumentationOpen(false)}
+        size="80vw"
+        styles={{ body: { padding: 16, display: 'flex', alignItems: 'center', justifyContent: 'center' } }}
+      >
+        <div style={{ width: 320, maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('docs_drawer_heading')}
+          </Typography.Text>
+          <a
+            href="/docs"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t('docs_drawer_item')}
+            title={t('docs_drawer_item')}
+            style={{
+              display: 'flex',
+              width: '100%',
+              alignItems: 'center',
+              gap: 14,
+              padding: 16,
+              color: token.colorText,
+              background: token.colorFillAlter,
+              border: `1px solid ${token.colorBorderSecondary}`,
+              borderRadius: token.borderRadiusLG,
+              textDecoration: 'none',
+            }}
+          >
+            <span
+              style={{
+                display: 'inline-flex',
+                width: 56,
+                height: 56,
+                flexShrink: 0,
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: token.colorPrimary,
+                background: token.colorPrimaryBg,
+                borderRadius: token.borderRadiusLG,
+              }}
+            >
+              <FileTextOutlined style={{ fontSize: 24 }} />
+            </span>
+            <span style={{ fontSize: 18, fontWeight: 600 }}>{t('docs_drawer_item')}</span>
+          </a>
+          <Typography.Text type="secondary" style={{ marginTop: 4, fontSize: 12, lineHeight: 1.5 }}>
+            {t('docs_drawer_hint')}
+          </Typography.Text>
         </div>
       </Drawer>
       <Layout>

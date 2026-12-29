@@ -1,0 +1,2358 @@
+import { createOverview3dDonutOverlay, compactChartValue, createEmployeeScatter, createOverviewDonut, createOverviewMetricCombo } from '../components/createOverviewCharts';
+import { renderBranchOption } from '@/features/catalogs/components/CatalogOptionContent';
+import { message } from '@/components/feedback/toastMessage';
+import { SmartTable, type SmartTableColumn } from '@/components/tables/SmartTable';
+import { errorPath } from '@/utils/errorRoutes';
+import { useFunctionAccessSet } from '@/features/access-control/components/FunctionGate';
+import { OVERVIEW_FILTER, OVERVIEW_VIEW } from '@/constants/functionCodes';
+import {
+  TENANT_BRANCHES_STORAGE_KEY,
+  TENANT_BRANCHES_UPDATED_EVENT,
+  siteService,
+  type TenantBranch,
+} from '@/services/siteService';
+import { fetchOverviewData } from '@/services/overviewService';
+import type {
+  DailyStoreOverviewResponse,
+  EmployeeRankingItemResponse,
+  HighestValueReceiptResponse,
+  OverviewResponse,
+  OverviewRequest,
+  ProductRankingItemResponse,
+  ReceiptDetailLineResponse,
+} from '@/types/overviewContracts';
+import { CalendarOutlined, ReloadOutlined, SearchOutlined, ShopOutlined } from '@ant-design/icons';
+import {
+  Award,
+  CheckCircle2,
+  Eye,
+  FileText,
+  Package,
+  Receipt,
+  ShoppingBag,
+  Store,
+  UserCheck,
+} from 'lucide-react';
+import type { Dayjs } from 'dayjs';
+import dayjs from 'dayjs';
+import Highcharts from 'highcharts/es-modules/masters/highcharts.src.js';
+import { HighchartsReact } from 'highcharts-react-official';
+import { animate, motion, useReducedMotion } from 'motion/react';
+import {
+  Avatar,
+  Button,
+  Card,
+  Col,
+  DatePicker,
+  Drawer,
+  Empty,
+  Form,
+  Grid,
+  Progress,
+  Row,
+  Segmented,
+  Select,
+  Spin,
+  Tag,
+  Typography,
+  theme,
+} from 'antd';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import PageContainer from '@/components/common/PageContainer';
+
+const { Text } = Typography;
+
+const PALETTE = {
+  indigo: '#5b4ce6',
+  violet: '#7c3aed',
+  blue: '#2563eb',
+  emerald: '#10b981',
+  amber: '#f59e0b',
+  rose: '#e11d48',
+  cyan: '#0891b2',
+  slate: '#64748b',
+} as const;
+
+const CHART_COLORS = [
+  '#5b4ce6',
+  '#10b981',
+  '#e11d48',
+  '#f59e0b',
+  '#2563eb',
+  '#7c3aed',
+  '#0891b2',
+  '#db2777',
+  '#65a30d',
+  '#ea580c',
+  '#0d9488',
+  '#9333ea',
+];
+
+const LOCALE = 'vi-VN';
+const CURRENCY_SYMBOL = '₫';
+const NUMBER_FORMATTER = new Intl.NumberFormat(LOCALE);
+const DATE_LABEL_FORMAT = 'DD/MM/YYYY';
+const DATE_KEY_FORMAT = 'YYYY-MM-DD';
+const IS_COARSE_POINTER =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
+const ARTWORK = {
+  hero: '/images/overview-hero-bg.jpg',
+  emerald: '/images/overview-card-emerald.jpg',
+  amber: '/images/overview-card-amber.jpg',
+  filter: '/images/overview-filter-bg.jpg',
+  plain: '/images/overview-card-bg.jpg',
+} as const;
+
+const CHART_HEIGHT = { hero: 360, ranking: 265, daily: 420, receipt: 300, spark: 68 } as const;
+
+const MOTION = {
+  enterDuration: 0.35,
+  enterOffset: 14,
+  stagger: 0.08,
+  hoverLift: -2,
+  countUpSeconds: 0.9,
+  chartAnimationMs: 420,
+} as const;
+
+/** Numbers start counting only after the chart has drawn. */
+const countDelay = (order = 0) => MOTION.chartAnimationMs / 1000 + order * MOTION.stagger;
+const CHART_READY_FALLBACK_MS = 1500;
+const LAZY_ROOT_MARGIN = '240px';
+const TOP_STORES_COUNT = 3;
+const DONUT_TOP_N = 4;
+
+const BODY_BASE: React.CSSProperties = { position: 'relative', zIndex: 1 };
+const BODY_COLUMN: React.CSSProperties = { height: '100%', display: 'flex', flexDirection: 'column' };
+const BODY_METRIC: React.CSSProperties = { ...BODY_COLUMN, justifyContent: 'space-between' };
+
+const HERO_REVENUE_STYLE: React.CSSProperties = {
+  fontSize: 'clamp(2.25rem, 4vw, 3.75rem)',
+  lineHeight: 1.1,
+  fontWeight: 800,
+  letterSpacing: '-0.02em',
+};
+const HERO_DISCOUNT_STYLE: React.CSSProperties = {
+  color: PALETTE.amber,
+  fontSize: 'clamp(1.5rem, 2.4vw, 2.25rem)',
+  lineHeight: 1.15,
+  fontWeight: 700,
+};
+const METRIC_VALUE_STYLE: React.CSSProperties = {
+  fontSize: 'clamp(1.75rem, 2.2vw, 2.5rem)',
+  lineHeight: 1.15,
+  fontWeight: 800,
+  letterSpacing: '-0.01em',
+};
+
+interface OverviewFilters {
+  maSites?: string[];
+  dateRange?: [Dayjs | null, Dayjs | null] | null;
+}
+
+type ProductMetric = 'quantity' | 'amount' | 'receipts' | 'discount';
+type EmployeeTab = 'revenue' | 'invoices' | 'highest';
+
+interface LineSeriesItem {
+  name: string;
+  color: string;
+  data: Array<number | null>;
+}
+
+interface DonutSliceItem {
+  name: string;
+  value: number;
+  color: string;
+}
+
+type ProductTableRow = ProductRankingItemResponse & { key: string; rank: number };
+type EmployeeTableRow = EmployeeRankingItemResponse & { key: string; rank: number };
+type DailyStoreTableRow = DailyStoreOverviewResponse & { key: string };
+type ReceiptLineTableRow = ReceiptDetailLineResponse & { key: string; rowIndex: number };
+
+const formatNumber = (value: number) => NUMBER_FORMATTER.format(value);
+const formatCurrency = (value: number) => `${formatNumber(value)} ${CURRENCY_SYMBOL}`;
+const getStoreCode = (row: DailyStoreOverviewResponse) => row.storeCode ?? row.siteNo ?? null;
+
+function formatStoreReceiptPair(siteNo?: string | null, receiptNo?: string | null): string {
+  const parts = [siteNo ? `[${siteNo}]` : '', receiptNo ? `[${receiptNo}]` : ''].filter(Boolean);
+  return parts.length > 0 ? parts.join('') : '—';
+}
+
+function formatProductCodePair(productCode?: string | null, barcode?: string | null): string {
+  const parts = [productCode ? `[${productCode}]` : '', barcode ? `[${barcode}]` : ''].filter(Boolean);
+  return parts.length > 0 ? parts.join('') : '—';
+}
+
+function formatEmployeePair(employeeCode?: string | null, employeeName?: string | null): string {
+  return `${employeeCode ? `[${employeeCode}] ` : ''}${employeeName || '—'}`;
+}
+
+interface Metrics {
+  revenue: number;
+  quantity: number;
+  discount: number;
+  receipts: number;
+  retail: number;
+  wholesale: number;
+  exchange: number;
+}
+interface DayAggregate extends Metrics {
+  dateKey: string;
+  label: string;
+  storeCount: number;
+}
+interface StoreAggregate extends Metrics {
+  label: string;
+}
+interface Aggregates {
+  dailySeries: DayAggregate[];
+  storeSeries: StoreAggregate[];
+}
+
+const createMetrics = (): Metrics => ({
+  revenue: 0,
+  quantity: 0,
+  discount: 0,
+  receipts: 0,
+  retail: 0,
+  wholesale: 0,
+  exchange: 0,
+});
+
+function addRow(target: Metrics, row: DailyStoreOverviewResponse) {
+  const breakdown = row.receiptBreakdown;
+  target.revenue += row.totalRevenue;
+  target.quantity += row.totalQuantitySold;
+  target.discount += row.totalDiscount;
+  target.receipts += breakdown.totalCount;
+  target.retail += breakdown.retailExportCount;
+  target.wholesale += breakdown.wholesaleExportCount;
+  target.exchange += breakdown.exchangeImportCount;
+}
+
+const EMPTY_AGGREGATES: Aggregates = { dailySeries: [], storeSeries: [] };
+const dateInfoCache = new Map<string, { key: string; label: string }>();
+
+function getDateInfo(statDate: string) {
+  let info = dateInfoCache.get(statDate);
+  if (!info) {
+    const parsed = dayjs(statDate);
+    info = { key: parsed.format(DATE_KEY_FORMAT), label: parsed.format(DATE_LABEL_FORMAT) };
+    dateInfoCache.set(statDate, info);
+  }
+  return info;
+}
+
+/** One pass over the rows builds the daily series, the per-store series for the charts. */
+function aggregateStats(rows: DailyStoreOverviewResponse[]): Aggregates {
+  if (rows.length === 0) return EMPTY_AGGREGATES;
+  const dayMap = new Map<string, Metrics & { dateKey: string; label: string; stores: Set<string> }>();
+  const storeMap = new Map<string, StoreAggregate>();
+
+  for (const row of rows) {
+    const { key: dateKey, label: dateLabel } = getDateInfo(row.statDate);
+    const code = getStoreCode(row);
+
+    let day = dayMap.get(dateKey);
+    if (!day) {
+      day = { ...createMetrics(), dateKey, label: dateLabel, stores: new Set<string>() };
+      dayMap.set(dateKey, day);
+    }
+    addRow(day, row);
+    day.stores.add(code ?? row.storeDisplayName);
+
+    const storeKey = `${code ?? ''}::${row.storeDisplayName}`;
+    let store = storeMap.get(storeKey);
+    if (!store) {
+      store = { ...createMetrics(), label: code ? `${row.storeDisplayName} [${code}]` : row.storeDisplayName };
+      storeMap.set(storeKey, store);
+    }
+    addRow(store, row);
+  }
+
+  const dailySeries = [...dayMap.values()]
+    .sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+    .map(({ stores, ...rest }) => ({ ...rest, storeCount: stores.size }));
+  const storeSeries = [...storeMap.values()].sort((a, b) => b.revenue - a.revenue);
+  return { dailySeries, storeSeries };
+}
+
+const dayRange = (from: () => Dayjs, to: () => Dayjs) => (): [Dayjs, Dayjs] => [from(), to()];
+
+/**
+ * Counts up by writing straight into the DOM node (no React re-render per frame).
+ * Stays at 0 until `start` flips true, so numbers can wait for the chart.
+ */
+function CountUpNumber({
+  value,
+  isCurrency = false,
+  reduceMotion = false,
+  start = true,
+  delay = 0,
+}: Readonly<{ value: number; isCurrency?: boolean; reduceMotion?: boolean; start?: boolean; delay?: number }>) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const shownRef = useRef(reduceMotion ? value : 0);
+  const format = isCurrency ? formatCurrency : formatNumber;
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (reduceMotion) {
+      shownRef.current = value;
+      el.textContent = format(value);
+      return;
+    }
+    if (!start) {
+      el.textContent = format(Math.round(shownRef.current));
+      return;
+    }
+    const controls = animate(shownRef.current, value, {
+      duration: MOTION.countUpSeconds,
+      delay,
+      ease: 'easeOut',
+      onUpdate: (latest) => {
+        shownRef.current = latest;
+        el.textContent = format(Math.round(latest));
+      },
+    });
+    return () => controls.stop();
+  }, [delay, format, reduceMotion, start, value]);
+
+  return <span ref={ref} />;
+}
+
+function BracketCodes({ codes }: Readonly<{ codes: Array<string | null | undefined> }>) {
+  const valid = codes.filter((c): c is string => Boolean(c && c.trim()));
+  if (valid.length === 0) return <Text type="secondary">—</Text>;
+  return (
+    <span className="select-text font-mono text-[15px] font-medium text-indigo-600 dark:text-indigo-400">
+      {valid.map((code, idx) => (
+        <span key={`${code}-${idx}`}>
+          <span className="select-none opacity-65">[</span>
+          <span className="select-text">{code}</span>
+          <span className="select-none opacity-65">]</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function escapeHtml(value: string): string {
+  const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return value.replace(/[&<>"']/g, (ch) => entities[ch]);
+}
+
+function getInitials(label: string): string {
+  const words = label.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase();
+}
+
+function createOverviewQuery(
+  fromDate: string | null,
+  toDate: string | null,
+  storeIds: string[],
+  submitted: boolean,
+): OverviewRequest | null {
+  if (!submitted) return null;
+  const query: OverviewRequest = {};
+  if (storeIds.length > 0) query.maSite = storeIds;
+  if (fromDate) {
+    const from = dayjs(fromDate);
+    if (!from.isValid()) return null;
+    query.fromDate = from.startOf('day').format('YYYY-MM-DDTHH:mm:ss.SSS');
+  }
+  if (toDate) {
+    const to = dayjs(toDate);
+    if (!to.isValid()) return null;
+    query.toDate = to.endOf('day').format('YYYY-MM-DDTHH:mm:ss.SSS');
+  }
+  if (fromDate && toDate && dayjs(toDate).isBefore(dayjs(fromDate), 'day')) return null;
+  return query;
+}
+
+const TopStoresMini = memo(function TopStoresMini({
+  items,
+  color,
+  token,
+}: Readonly<{
+  items: Array<{ label: string; revenue: number }>;
+  color: string;
+  token: ReturnType<typeof theme.useToken>['token'];
+}>) {
+  const max = Math.max(...items.map((i) => i.revenue), 1);
+  return (
+    <div className="flex h-[68px] flex-col justify-end gap-1 pb-1">
+      {items.map((item, idx) => (
+        <div key={`${item.label}-${idx}`} className="flex items-center gap-2 text-[11px]">
+          <span className="w-3 shrink-0 text-center font-semibold tabular-nums" style={{ color }}>
+            {idx + 1}
+          </span>
+          <div
+            className="relative h-4 min-w-0 flex-1 overflow-hidden rounded"
+            style={{ backgroundColor: token.colorFillQuaternary }}
+            title={`${item.label}: ${formatCurrency(item.revenue)}`}
+          >
+            <div
+              className="absolute inset-y-0 left-0 rounded"
+              style={{ width: `${Math.max(6, (item.revenue / max) * 100)}%`, backgroundColor: `${color}30` }}
+            />
+            <span className="relative z-10 block truncate px-1.5 leading-4">{item.label}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+});
+
+/** Artwork zooms + brightens on card hover (pure CSS, compositor only). */
+const CardArtwork = memo(function CardArtwork({ src }: Readonly<{ src: string }>) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 bg-cover bg-right-bottom bg-no-repeat opacity-80 transition-[transform,opacity] duration-700 group-hover:scale-[1.06] group-hover:opacity-100 motion-reduce:transition-none motion-reduce:group-hover:scale-100 dark:opacity-15 dark:group-hover:opacity-25"
+      style={{
+        backgroundImage: `url('${src}')`,
+        WebkitMaskImage: 'linear-gradient(125deg, rgba(0,0,0,0.08) 25%, rgba(0,0,0,1) 82%)',
+        maskImage: 'linear-gradient(125deg, rgba(0,0,0,0.08) 25%, rgba(0,0,0,1) 82%)',
+      }}
+    />
+  );
+});
+
+interface SectionCardProps {
+  artwork: string;
+  index?: number;
+  padding?: number;
+  fullHeight?: boolean;
+  lift?: boolean;
+  bodyStyle?: React.CSSProperties;
+  children: React.ReactNode;
+}
+
+/**
+ * One card for the whole page: staggered entrance, optional hover lift, artwork zoom and a
+ * cursor spotlight. The spotlight only writes two CSS variables inside requestAnimationFrame,
+ * so moving the mouse never triggers a React render.
+ */
+const SectionCard = memo(function SectionCard({
+  artwork,
+  index = 0,
+  padding = 20,
+  fullHeight = false,
+  lift = false,
+  bodyStyle,
+  children,
+}: Readonly<SectionCardProps>) {
+  const { token } = theme.useToken();
+  const reduceMotion = Boolean(useReducedMotion());
+  const rafRef = useRef(0);
+
+  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+
+  const handlePointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (reduceMotion || event.pointerType !== 'mouse') return;
+      const el = event.currentTarget;
+      const { clientX, clientY } = event;
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty('--mx', `${((clientX - rect.left) / rect.width) * 100}%`);
+        el.style.setProperty('--my', `${((clientY - rect.top) / rect.height) * 100}%`);
+      });
+    },
+    [reduceMotion],
+  );
+
+  const cardStyle = useMemo<React.CSSProperties>(
+    () => ({ borderColor: token.colorBorderSecondary, backgroundColor: token.colorBgContainer }),
+    [token.colorBgContainer, token.colorBorderSecondary],
+  );
+  const styles = useMemo(
+    () => ({ body: { ...BODY_BASE, padding, ...bodyStyle } }),
+    [bodyStyle, padding],
+  );
+  const spotlightStyle = useMemo<React.CSSProperties>(
+    () => ({
+      background: `radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, ${token.colorPrimary} 12%, transparent), transparent 62%)`,
+    }),
+    [token.colorPrimary],
+  );
+
+  return (
+    <motion.div
+      className={fullHeight ? 'h-full' : undefined}
+      initial={reduceMotion ? false : { opacity: 0, y: MOTION.enterOffset }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: MOTION.enterDuration, delay: reduceMotion ? 0 : index * MOTION.stagger }}
+      whileHover={lift && !reduceMotion ? { y: MOTION.hoverLift, transition: { duration: 0.2, delay: 0 } } : undefined}
+    >
+      <Card
+        className={`group relative overflow-hidden rounded-2xl transition-shadow hover:shadow-md${fullHeight ? ' h-full' : ''}`}
+        style={cardStyle}
+        styles={styles}
+        onPointerMove={handlePointerMove}
+      >
+        <CardArtwork src={artwork} />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100 motion-reduce:hidden"
+          style={spotlightStyle}
+        />
+        {children}
+      </Card>
+    </motion.div>
+  );
+});
+
+/** Fires once, the first time the element gets within `rootMargin` of the viewport. */
+function useInViewOnce<T extends Element>(rootMargin = LAZY_ROOT_MARGIN) {
+  const ref = useRef<T>(null);
+  const [inView, setInView] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || inView) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [inView, rootMargin]);
+
+  return [ref, inView] as const;
+}
+
+const LazyChart = memo(function LazyChart({
+  options,
+  eager = false,
+}: Readonly<{ options: Highcharts.Options; eager?: boolean }>) {
+  const { token } = theme.useToken();
+  const [ref, inView] = useInViewOnce<HTMLDivElement>();
+  const height = Number(options.chart?.height ?? CHART_HEIGHT.hero);
+  return (
+    <div ref={ref} style={{ minHeight: height }}>
+      {eager || inView ? (
+        <HighchartsReact highcharts={Highcharts} options={options} />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="animate-pulse rounded-xl motion-reduce:animate-none"
+          style={{ height, backgroundColor: token.colorFillQuaternary }}
+        />
+      )}
+    </div>
+  );
+});
+
+function buildLineChartOptions(params: {
+  categories: string[];
+  series: LineSeriesItem[];
+  isCurrency: boolean;
+  height?: number;
+  compact?: boolean;
+  rotateLabels?: boolean;
+  showLegend?: boolean;
+  scrollableLegend?: boolean;
+  progressive?: boolean;
+  reduceMotion: boolean;
+  token: ReturnType<typeof theme.useToken>['token'];
+  onLoad?: () => void;
+}): Highcharts.Options {
+  const {
+    categories,
+    series,
+    isCurrency,
+    height = 240,
+    compact = false,
+    rotateLabels = false,
+    showLegend = series.length > 1,
+    scrollableLegend = false,
+    progressive = false,
+    reduceMotion,
+    token,
+    onLoad,
+  } = params;
+
+  const singleSeries = series.length === 1;
+
+  return {
+    chart: {
+      type: singleSeries ? 'areaspline' : 'spline',
+      height,
+      backgroundColor: 'transparent',
+      animation: !reduceMotion,
+      events: onLoad ? { load: onLoad } : undefined,
+      spacing: compact ? [4, 2, 2, 2] : [10, 8, 4, 2],
+      style: { fontFamily: token.fontFamily },
+    },
+    title: { text: undefined },
+    xAxis: {
+      categories,
+      lineColor: compact ? 'transparent' : token.colorBorderSecondary,
+      tickLength: 0,
+      crosshair: { width: 1, color: token.colorBorder, dashStyle: 'Dot' },
+      labels: {
+        enabled: !compact,
+        rotation: rotateLabels ? -35 : 0,
+        style: { color: token.colorTextSecondary, fontSize: '11px' },
+        formatter: function () {
+          const label = String(this.value ?? '');
+          return label.length > 34 ? `${label.slice(0, 32)}…` : label;
+        },
+      },
+    },
+    yAxis: {
+      min: 0,
+      title: { text: undefined },
+      gridLineColor: token.colorBorderSecondary,
+      gridLineDashStyle: 'Dot',
+      labels: {
+        enabled: !compact,
+        style: { color: token.colorTextSecondary, fontSize: '11px' },
+        formatter: function () {
+          return formatNumber(Number(this.value || 0));
+        },
+      },
+    },
+    tooltip: {
+      shared: series.length <= 8,
+      useHTML: true,
+      backgroundColor: token.colorBgSpotlight,
+      borderColor: token.colorBgSpotlight,
+      borderRadius: 10,
+      shadow: true,
+      style: { color: token.colorTextLightSolid, fontSize: '12px' },
+      formatter: function () {
+        const rawIdx = typeof this.x === 'number' ? this.x : (this.points?.[0]?.index ?? 0);
+        const rawLabel = categories[rawIdx] ?? String(this.x ?? '');
+        const isDateOrRanked = /^\d{2}\/\d{2}\/\d{4}$/.test(rawLabel) || rawLabel.startsWith('#');
+        const headerText = isDateOrRanked ? rawLabel : `#${rawIdx + 1} · ${rawLabel}`;
+        const headerHtml = `<div style="max-width:360px;white-space:normal;line-height:1.35;font-weight:600;opacity:.85;">${escapeHtml(headerText)}</div>`;
+
+        if (this.points && this.points.length > 0) {
+          const rows = this.points.map((p) => {
+            const val = Number(p.y || 0);
+            const formatted = isCurrency ? formatCurrency(val) : formatNumber(val);
+            return `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px;">
+              <span><span style="color:${p.color}">●</span> ${escapeHtml(p.series.name)}</span>
+              <b>${formatted}</b>
+            </div>`;
+          });
+          return `<div style="padding:2px 4px;">${headerHtml}${rows.join('')}</div>`;
+        }
+        const val = Number(this.y || 0);
+        const formatted = isCurrency ? formatCurrency(val) : formatNumber(val);
+        return `<div style="padding:2px 4px;">
+          ${headerHtml}
+          <div style="margin-top:4px;"><span style="color:${this.color}">●</span> ${escapeHtml(this.series.name)}: <b>${formatted}</b></div>
+        </div>`;
+      },
+    },
+    plotOptions: {
+      areaspline: {
+        lineWidth: compact ? 2 : 2.4,
+        marker: {
+          enabled: !compact && categories.length <= 18,
+          radius: 3.5,
+          symbol: 'circle',
+          lineWidth: 1.5,
+          lineColor: token.colorBgContainer,
+        },
+        fillColor: {
+          linearGradient: { x1: 0, y1: 0, x2: 0, y2: 1 },
+          stops: [
+            [0, `${series[0]?.color ?? PALETTE.indigo}24`],
+            [1, `${series[0]?.color ?? PALETTE.indigo}00`],
+          ],
+        },
+      },
+      spline: {
+        lineWidth: 2.2,
+        marker: {
+          enabled: series.length <= 10 && categories.length <= 20,
+          radius: 3.5,
+          symbol: 'circle',
+          lineWidth: 1.5,
+          lineColor: token.colorBgContainer,
+        },
+      },
+      series: { animation: reduceMotion ? false : { duration: progressive ? 2300 : MOTION.chartAnimationMs } },
+    },
+    series: series.map((s, seriesIndex) => ({
+      type: progressive ? 'line' : singleSeries ? 'areaspline' : 'spline',
+      name: s.name,
+      color: s.color,
+      data: s.data,
+      dataLabels: compact ? { enabled: false } : {
+        enabled: true,
+        allowOverlap: false,
+        crop: false,
+        overflow: 'allow',
+        rotation: 0,
+        y: categories.length > 28 ? 0 : seriesIndex % 2 === 0 ? -9 : 12,
+        padding: 1,
+        style: { color: s.color, fontSize: '10px', fontWeight: '600', textOutline: '2px ' + token.colorBgContainer },
+        formatter: function (this: Highcharts.Point) {
+          const value = this.y;
+          return typeof value === 'number' ? compactChartValue(value) + (isCurrency ? ' ₫' : '') : undefined;
+        },
+      },
+    })),
+    legend: showLegend
+      ? {
+          enabled: true,
+          align: 'center',
+          verticalAlign: 'bottom',
+          ...(scrollableLegend ? { maxHeight: 82, navigation: { enabled: true } } : {}),
+          itemStyle: { color: token.colorTextSecondary, fontSize: '11px', fontWeight: '500' },
+        }
+      : { enabled: false },
+    credits: { enabled: false },
+    accessibility: { enabled: false },
+  };
+}
+
+const OverviewDonut = memo(function OverviewDonut({
+  items, isCurrency, unitLabel, reduceMotion, token, directLabels = false,
+}: Readonly<{
+  items: DonutSliceItem[]; isCurrency: boolean; unitLabel: string;
+  reduceMotion: boolean; token: ReturnType<typeof theme.useToken>['token']; directLabels?: boolean;
+}>) {
+  const options = useMemo(() => createOverviewDonut(items, isCurrency ? ' ₫' : ' ' + unitLabel, token, reduceMotion, directLabels),
+    [items, isCurrency, unitLabel, token, reduceMotion, directLabels]);
+  return <LazyChart options={options} />;
+});
+
+const OverviewPage: React.FC = () => {
+  const { t } = useTranslation();
+  const { token } = theme.useToken();
+  const screens = Grid.useBreakpoint();
+  const reduceMotion = Boolean(useReducedMotion());
+  const [form] = Form.useForm<OverviewFilters>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [query, setQuery] = useState<OverviewRequest | null>(null);
+  const [data, setData] = useState<OverviewResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const [tenantBranches, setTenantBranches] = useState<TenantBranch[]>(() => siteService.getTenantBranches());
+  const [siteLoading, setSiteLoading] = useState(false);
+
+  const [productMetric, setProductMetric] = useState<ProductMetric>('quantity');
+  const [empTab, setEmpTab] = useState<EmployeeTab>('revenue');
+  const [drawerReceipt, setDrawerReceipt] = useState<HighestValueReceiptResponse | null>(null);
+  const [chartReady, setChartReady] = useState(false);
+
+  const acAccess = useFunctionAccessSet([OVERVIEW_VIEW, OVERVIEW_FILTER]);
+
+  // Numbers wait for the hero chart's `load` event; the timer is only a safety net.
+  useEffect(() => {
+    if (!data) return;
+    const timer = window.setTimeout(() => setChartReady(true), CHART_READY_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [data]);
+
+  useEffect(() => {
+    let active = true;
+    const syncTenantBranches = () => {
+      if (active) setTenantBranches(siteService.getTenantBranches());
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === TENANT_BRANCHES_STORAGE_KEY) syncTenantBranches();
+    };
+    window.addEventListener(TENANT_BRANCHES_UPDATED_EVENT, syncTenantBranches);
+    window.addEventListener('storage', handleStorage);
+    syncTenantBranches();
+    if (siteService.getTenantBranches().length === 0) {
+      setSiteLoading(true);
+      void siteService
+        .refreshTenantBranches()
+        .then((branches) => {
+          if (active) setTenantBranches(branches);
+        })
+        .catch((requestError: unknown) => {
+          console.warn('OverviewPage: Không tải được danh sách cửa hàng.', requestError);
+        })
+        .finally(() => {
+          if (active) setSiteLoading(false);
+        });
+    }
+    return () => {
+      active = false;
+      window.removeEventListener(TENANT_BRANCHES_UPDATED_EVENT, syncTenantBranches);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  const siteOptions = useMemo(
+    () =>
+      tenantBranches.map((branch) => {
+        const groupCode = branch.maNhomSite || branch.nhomSite?.maNhomSite || '';
+        const siteName = branch.tenSite || t('ofb_no_store_name');
+        return {
+          value: branch.maSite,
+          label: `${branch.maSite}(${siteName})`,
+          searchText: `${groupCode} ${branch.maSite} ${siteName} ${branch.nhomSite?.tenNhomSite || ''}`,
+          branch: { ...branch, maNhomSite: groupCode, tenSite: siteName },
+        };
+      }),
+    [t, tenantBranches],
+  );
+
+  useEffect(() => {
+    const storeIds = (searchParams.get('storeId') || '')
+      .split(',')
+      .map((site) => site.trim())
+      .filter(Boolean);
+    const fromDate = searchParams.get('fromDate');
+    const toDate = searchParams.get('toDate');
+    const submitted = searchParams.get('searched') === '1' || Boolean(storeIds.length || fromDate || toDate);
+
+    form.setFieldsValue({
+      maSites: storeIds,
+      dateRange: fromDate && toDate ? [dayjs(fromDate), dayjs(toDate)] : undefined,
+    });
+    setQuery(createOverviewQuery(fromDate, toDate, storeIds, submitted));
+  }, [form, searchParams]);
+
+  useEffect(() => {
+    if (!query) {
+      setData(null);
+      setError('');
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setError('');
+    setData(null);
+    setChartReady(false);
+
+    void fetchOverviewData(query)
+      .then((result) => {
+        if (active) setData(result);
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          const errorMessage =
+            requestError instanceof Error ? requestError.message : t('ov_load_failed_desc');
+          setError(errorMessage);
+          message.error({ title: t('ov_load_failed_title'), description: errorMessage });
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [query, reloadKey, t]);
+
+  const handleSearch = (values: OverviewFilters) => {
+    const sites = values.maSites?.map((site) => site.trim()).filter(Boolean) || [];
+    const from = values.dateRange?.[0];
+    const to = values.dateRange?.[1];
+
+    const params = new URLSearchParams();
+    params.set('searched', '1');
+    if (sites.length > 0) params.set('storeId', sites.join(','));
+    if (from?.isValid()) params.set('fromDate', from.format(DATE_KEY_FORMAT));
+    if (to?.isValid()) params.set('toDate', to.format(DATE_KEY_FORMAT));
+    if (searchParams.toString() === params.toString()) {
+      setReloadKey((key) => key + 1);
+      return;
+    }
+    setSearchParams(params, { replace: true });
+  };
+
+  const handleReset = () => {
+    form.resetFields();
+    setSearchParams({}, { replace: true });
+  };
+
+  const handleHeroChartLoad = useCallback(() => setChartReady(true), []);
+
+  const productMetricOptions = useMemo(
+    () => [
+      { label: t('ov_qty_sold'), value: 'quantity' },
+      { label: t('ov_line_amount'), value: 'amount' },
+      { label: t('ov_receipt_count_col'), value: 'receipts' },
+      { label: t('ov_discount'), value: 'discount' },
+    ],
+    [t],
+  );
+  const employeeTabOptions = useMemo(
+    () => [
+      { label: t('ov_emp_tab_revenue'), value: 'revenue' },
+      { label: t('ov_emp_tab_invoices'), value: 'invoices' },
+      { label: t('ov_emp_tab_highest'), value: 'highest' },
+    ],
+    [t],
+  );
+  // Preset ranges are functions, so "today" is evaluated when picked, not on every render.
+  const datePresets = useMemo(
+    () => [
+      { label: t('ofb_today'), value: dayRange(() => dayjs().startOf('day'), () => dayjs().endOf('day')) },
+      {
+        label: t('ofb_yesterday'),
+        value: dayRange(() => dayjs().subtract(1, 'day').startOf('day'), () => dayjs().subtract(1, 'day').endOf('day')),
+      },
+      { label: t('ofb_days_3'), value: dayRange(() => dayjs().subtract(2, 'day').startOf('day'), () => dayjs().endOf('day')) },
+      { label: t('ofb_days_7'), value: dayRange(() => dayjs().subtract(6, 'day').startOf('day'), () => dayjs().endOf('day')) },
+      { label: t('ofb_this_week'), value: dayRange(() => dayjs().startOf('week'), () => dayjs().endOf('week')) },
+      { label: t('ofb_this_month'), value: dayRange(() => dayjs().startOf('month'), () => dayjs().endOf('month')) },
+      {
+        label: t('ofb_last_month'),
+        value: dayRange(
+          () => dayjs().subtract(1, 'month').startOf('month'),
+          () => dayjs().subtract(1, 'month').endOf('month'),
+        ),
+      },
+    ],
+    [t],
+  );
+
+  const { dailySeries, storeSeries } = useMemo(
+    () => aggregateStats(data?.dailyStoreStats ?? []),
+    [data?.dailyStoreStats],
+  );
+
+  // Summary-only revenue combo chart with receipt breakdown.
+  const resolvedStatsAxis = dailySeries.length > 1 ? 'daily' : 'stores';
+  const statsAxisSource = resolvedStatsAxis === 'daily' ? dailySeries : storeSeries;
+
+  const summaryDonutItems = useMemo<DonutSliceItem[]>(() => {
+    if (!data) return [];
+    const rb = data.summary.receiptBreakdown;
+    return [
+      { name: t('ov_retail_export'), value: rb.retailExportCount, color: PALETTE.indigo },
+      { name: t('ov_wholesale_export'), value: rb.wholesaleExportCount, color: PALETTE.amber },
+      { name: t('ov_exchange_import'), value: rb.exchangeImportCount, color: PALETTE.rose },
+    ];
+  }, [data, t]);
+
+  // Summary-only combo chart (column + line, dual Y-axis) + 3D donut from `data.summary` only.
+  const heroComboOptions = useMemo(() => {
+    if (!data) return null;
+    const s = data.summary;
+    const rb = s.receiptBreakdown;
+    const summaryPoints: Array<{
+      name: string;
+      value: number;
+      unit: 'currency' | 'count';
+      color: string;
+    }> = [
+      { name: t('ov_total_revenue'), value: s.totalRevenue, unit: 'currency', color: PALETTE.indigo },
+      { name: t('ov_discount'), value: s.totalDiscount, unit: 'currency', color: PALETTE.amber },
+      { name: t('ov_total_qty_sold'), value: s.totalQuantitySold, unit: 'count', color: PALETTE.emerald },
+      { name: t('ov_total_receipts'), value: rb.totalCount, unit: 'count', color: PALETTE.cyan },
+      { name: t('ov_col_invoice_count'), value: s.totalInvoices, unit: 'count', color: PALETTE.violet },
+      { name: t('ov_qr_payment_success'), value: s.totalPaymentSuccess, unit: 'count', color: PALETTE.rose },
+      { name: t('ov_active_stores'), value: s.totalSellingStores, unit: 'count', color: PALETTE.blue },
+    ];
+
+    const categories = summaryPoints.map((p) => p.name);
+    const currencyData = summaryPoints.map((p) => (p.unit === 'currency' ? { y: p.value, color: p.color } : null));
+    const countData = summaryPoints.map((p) => (p.unit === 'count' ? { y: p.value, color: p.color } : null));
+
+    const yAxisBase: Highcharts.YAxisOptions = {
+      min: 0,
+      title: { text: undefined },
+      gridLineColor: token.colorBorderSecondary,
+      gridLineDashStyle: 'Dot',
+      labels: {
+        style: { color: token.colorTextSecondary, fontSize: '11px' },
+        formatter: function () {
+          return compactChartValue(Number(this.value ?? 0));
+        },
+      },
+    };
+
+    const comboOptions: Highcharts.Options = {
+      chart: {
+        height: CHART_HEIGHT.hero,
+        backgroundColor: 'transparent',
+        animation: false,
+        options3d: { enabled: false },
+        margin: [24, 68, 102, 96],
+        spacing: [8, 8, 8, 8],
+        style: { fontFamily: token.fontFamily },
+        events: { load: handleHeroChartLoad },
+      },
+      title: { text: undefined },
+      xAxis: {
+        categories,
+        lineColor: token.colorBorderSecondary,
+        tickLength: 0,
+        crosshair: { width: 1, color: token.colorBorderSecondary, dashStyle: 'Dot' },
+        labels: {
+          rotation: -18,
+          align: 'right',
+          style: { color: token.colorTextSecondary, fontSize: '11px', fontWeight: '500' },
+        },
+      },
+      yAxis: [
+        {
+          ...yAxisBase,
+          title: { text: CURRENCY_SYMBOL, style: { color: PALETTE.indigo, fontSize: '11px' } },
+          labels: {
+            ...yAxisBase.labels,
+            style: { color: PALETTE.indigo, fontSize: '11px' },
+            formatter: function () {
+              return `${compactChartValue(Number(this.value ?? 0))} ${CURRENCY_SYMBOL}`;
+            },
+          },
+        },
+        {
+          ...yAxisBase,
+          opposite: true,
+          gridLineWidth: 0,
+          labels: {
+            ...yAxisBase.labels,
+            style: { color: PALETTE.emerald, fontSize: '11px' },
+          },
+        },
+      ],
+      legend: {
+        enabled: true,
+        align: 'center',
+        verticalAlign: 'bottom',
+        layout: 'horizontal',
+        itemDistance: 20,
+        y: 6,
+        itemStyle: { color: token.colorTextSecondary, fontSize: '11px', fontWeight: '500' },
+      },
+      tooltip: {
+        shared: true,
+        useHTML: true,
+        backgroundColor: token.colorBgSpotlight,
+        borderColor: token.colorBgSpotlight,
+        borderRadius: 10,
+        shadow: true,
+        style: { color: token.colorTextLightSolid, fontSize: '12px' },
+        formatter: function () {
+          const idx = typeof this.x === 'number' ? this.x : (this.points?.[0]?.index ?? 0);
+          const item = summaryPoints[idx];
+          if (!item) return '';
+          const formatted = item.unit === 'currency' ? formatCurrency(item.value) : formatNumber(item.value);
+          return `<div style="padding:2px 4px;">
+            <span style="color:${item.color}">●</span> ${escapeHtml(item.name)}: <b>${formatted}</b>
+          </div>`;
+        },
+      },
+      plotOptions: {
+        series: { animation: false },
+        column: {
+          borderWidth: 0,
+          borderRadius: 6,
+          pointWidth: 46,
+        },
+        spline: {
+          lineWidth: 2.5,
+          marker: {
+            enabled: true,
+            radius: 5,
+            lineWidth: 2,
+            lineColor: token.colorBgContainer,
+          },
+        },
+      },
+      series: [
+        {
+          type: 'column',
+          name: `${t('ov_total_revenue')} & ${t('ov_discount')} (${CURRENCY_SYMBOL})`,
+          color: PALETTE.indigo,
+          yAxis: 0,
+          data: currencyData,
+          dataLabels: {
+            enabled: true,
+            crop: false,
+            overflow: 'allow',
+            style: {
+              color: token.colorText,
+              fontSize: '11px',
+              fontWeight: '600',
+              textOutline: `2px ${token.colorBgContainer}`,
+            },
+            formatter: function () {
+              return typeof this.y === 'number' ? formatCurrency(this.y) : '';
+            },
+          },
+        },
+        {
+          type: 'spline',
+          name: `${t('ov_total_qty_sold')} / ${t('ov_total_receipts')} / ${t('ov_active_stores')}`,
+          color: PALETTE.emerald,
+          yAxis: 1,
+          data: countData,
+          dataLabels: {
+            enabled: true,
+            crop: false,
+            overflow: 'allow',
+            y: -10,
+            style: {
+              color: token.colorText,
+              fontSize: '11px',
+              fontWeight: '600',
+              textOutline: `2px ${token.colorBgContainer}`,
+            },
+            formatter: function () {
+              return typeof this.y === 'number' ? formatNumber(this.y) : '';
+            },
+          },
+        },
+      ],
+      responsive: {
+        rules: [
+          {
+            condition: { maxWidth: 768 },
+            chartOptions: {
+              chart: { margin: [24, 48, 108, 74] },
+            },
+          },
+        ],
+      },
+      credits: { enabled: false },
+      accessibility: { enabled: false },
+    };
+
+    const donutOptions = createOverview3dDonutOverlay(
+      summaryDonutItems,
+      t('ov_donut_title'),
+      ' ' + t('ov_receipt_unit'),
+      token,
+      reduceMotion,
+    );
+    donutOptions.chart = {
+      ...donutOptions.chart,
+      height: 235,
+      margin: [6, 12, 6, 12],
+      backgroundColor: 'transparent',
+    };
+    const donutSeries = donutOptions.series?.[0] as Highcharts.SeriesPieOptions | undefined;
+    if (donutSeries) {
+      donutSeries.size = 168;
+      donutSeries.dataLabels = {
+        ...(donutSeries.dataLabels as Highcharts.SeriesPieDataLabelsOptionsObject),
+        distance: 22,
+      };
+    }
+
+    return { combo: comboOptions, donut: donutOptions };
+  }, [data, handleHeroChartLoad, reduceMotion, summaryDonutItems, t, token]);
+  useEffect(() => {
+    if (data && !heroComboOptions) setChartReady(true);
+  }, [data, heroComboOptions]);
+
+
+  // 4 Summary Cards — strictly real data only (no invented lines for QR payments or single-day store count)
+  const summaryMetricCards = useMemo(() => {
+    if (!data) return [];
+    const s = data.summary;
+    const axisSource = dailySeries.length > 1 ? dailySeries : storeSeries;
+    const categories = axisSource.map((d) => d.label);
+    const payRateNum = s.totalInvoices > 0 ? Number(((s.totalPaymentSuccess / s.totalInvoices) * 100).toFixed(1)) : 0;
+
+    return [
+      {
+        key: 'inv',
+        title: t('ov_invoices_and_receipts'),
+        numericValue: s.totalInvoices,
+        sub: t('ov_invoices_and_receipts_sub', {
+          total: formatNumber(s.receiptBreakdown.totalCount),
+          retail: formatNumber(s.receiptBreakdown.retailExportCount),
+          wholesale: formatNumber(s.receiptBreakdown.wholesaleExportCount),
+          exchange: formatNumber(s.receiptBreakdown.exchangeImportCount),
+        }),
+        color: PALETTE.indigo,
+        bg: ARTWORK.amber,
+        icon: <Receipt className="h-4 w-4" />,
+        progressPercent: null as number | null,
+        chartOptions: buildLineChartOptions({
+          categories,
+          series: [{ name: t('ov_total_receipts'), color: PALETTE.indigo, data: axisSource.map((d) => d.receipts) }],
+          isCurrency: false,
+          height: CHART_HEIGHT.spark,
+          compact: true,
+          showLegend: false,
+          reduceMotion,
+          token,
+        }),
+      },
+      {
+        key: 'qty',
+        title: t('ov_total_qty_sold'),
+        numericValue: s.totalQuantitySold,
+        sub: t('ov_total_qty_sold_sub'),
+        color: PALETTE.blue,
+        bg: ARTWORK.filter,
+        icon: <ShoppingBag className="h-4 w-4" />,
+        progressPercent: null as number | null,
+        chartOptions: buildLineChartOptions({
+          categories,
+          series: [{ name: t('ov_total_qty_sold'), color: PALETTE.blue, data: axisSource.map((d) => d.quantity) }],
+          isCurrency: false,
+          height: CHART_HEIGHT.spark,
+          compact: true,
+          showLegend: false,
+          reduceMotion,
+          token,
+        }),
+      },
+      {
+        key: 'pay',
+        title: t('ov_qr_payment_success'),
+        numericValue: s.totalPaymentSuccess,
+        sub: t('ov_qr_payment_sub', { rate: payRateNum, total: formatNumber(s.totalInvoices) }),
+        color: PALETTE.emerald,
+        bg: ARTWORK.emerald,
+        icon: <CheckCircle2 className="h-4 w-4" />,
+        progressPercent: payRateNum,
+        chartOptions: null as Highcharts.Options | null,
+      },
+      {
+        key: 'store',
+        title: t('ov_active_stores'),
+        numericValue: s.totalSellingStores,
+        sub: t('ov_stores_with_sales'),
+        color: PALETTE.rose,
+        bg: ARTWORK.plain,
+        icon: <Store className="h-4 w-4" />,
+        progressPercent: null as number | null,
+        chartOptions: null as Highcharts.Options | null,
+      },
+    ];
+  }, [dailySeries, data, reduceMotion, storeSeries, t, token]);
+
+  const highestReceiptComboOptions = useMemo<Highcharts.Options | null>(() => {
+    const details = data?.highestValueReceipt?.details ?? [];
+    if (details.length === 0) return null;
+    return createOverviewMetricCombo(
+      details.map((d, i) => `#${i + 1} ${d.productCode ? `[${d.productCode}] ` : ''}${d.productDisplayName}`),
+      [
+        { type: 'column', unit: 'currency', name: t('ov_net_amount'), color: PALETTE.indigo, data: details.map(d => d.netAmount) },
+        { type: 'column', unit: 'currency', name: t('ov_discount'), color: PALETTE.amber, data: details.map(d => d.discountAmount) },
+        { type: 'line', unit: 'currency', name: t('ov_unit_price'), color: PALETTE.rose, data: details.map(d => d.unitPrice) },
+      ],
+      token,
+      reduceMotion,
+      CHART_HEIGHT.receipt,
+    );
+  }, [data?.highestValueReceipt?.details, reduceMotion, t, token]);
+
+  // `products` (`top1BestSelling` + `top10NextSelling`)
+  const productRows = useMemo<ProductTableRow[]>(() => {
+    if (!data) return [];
+    const items = [
+      ...(data.products.top1BestSelling ? [data.products.top1BestSelling] : []),
+      ...data.products.top10NextSelling,
+    ];
+    const unique = new Map<string, ProductRankingItemResponse>();
+    for (const p of items) {
+      const k = p.productCode || p.barcode || p.productDisplayName;
+      if (!unique.has(k)) unique.set(k, p);
+    }
+    return [...unique.values()].map((p, idx) => ({
+      ...p,
+      key: `${p.productCode ?? p.barcode ?? p.productDisplayName}-${idx}`,
+      rank: idx + 1,
+    }));
+  }, [data]);
+
+  const productLineOptions = useMemo<Highcharts.Options | null>(() => {
+    if (productRows.length === 0) return null;
+    const cfg: Record<ProductMetric, { label: string; color: string; isCurrency: boolean; pick: (p: ProductTableRow) => number }> = {
+      quantity: { label: t('ov_qty_sold'), color: PALETTE.emerald, isCurrency: false, pick: (p) => p.totalQuantitySold },
+      amount: { label: t('ov_line_amount'), color: PALETTE.indigo, isCurrency: true, pick: (p) => p.totalLineAmount },
+      receipts: { label: t('ov_receipt_count_col'), color: PALETTE.blue, isCurrency: false, pick: (p) => p.totalReceipts },
+      discount: { label: t('ov_discount'), color: PALETTE.amber, isCurrency: true, pick: (p) => p.totalDiscount },
+    };
+    const active = cfg[productMetric];
+    return buildLineChartOptions({
+      categories: productRows.map((p) => `#${p.rank} ${p.productDisplayName}`),
+      series: [{ name: active.label, color: active.color, data: productRows.map(active.pick) }],
+      isCurrency: active.isCurrency,
+      height: CHART_HEIGHT.ranking,
+      rotateLabels: true,
+      showLegend: false,
+      reduceMotion,
+      token,
+    });
+  }, [productMetric, productRows, reduceMotion, t, token]);
+
+  const productDonutItems = useMemo<DonutSliceItem[]>(() => {
+    if (productRows.length === 0) return [];
+    const pick = (p: ProductTableRow) =>
+      productMetric === 'amount'
+        ? p.totalLineAmount
+        : productMetric === 'receipts'
+          ? p.totalReceipts
+          : productMetric === 'discount'
+            ? p.totalDiscount
+            : p.totalQuantitySold;
+
+    const top4 = productRows.slice(0, DONUT_TOP_N).map((p, i) => ({
+      name: `${p.productCode ? `[${p.productCode}] ` : ''}${p.productDisplayName}`,
+      value: pick(p),
+      color: CHART_COLORS[i],
+    }));
+    const rest = productRows.slice(DONUT_TOP_N).reduce((sum, p) => sum + pick(p), 0);
+    if (rest > 0) top4.push({ name: t('ov_other_products'), value: rest, color: PALETTE.slate });
+    return top4;
+  }, [productMetric, productRows, t]);
+
+  // `employees`
+  const employeeRows = useMemo<EmployeeTableRow[]>(() => {
+    if (!data) return [];
+    const e = data.employees;
+    const list =
+      empTab === 'revenue'
+        ? [...(e.top1HighestRevenue ? [e.top1HighestRevenue] : []), ...e.top10NextHighestRevenue]
+        : empTab === 'invoices'
+          ? [...(e.top1MostInvoices ? [e.top1MostInvoices] : []), ...e.top10NextMostInvoices]
+          : [...(e.top1HighestInvoiceValue ? [e.top1HighestInvoiceValue] : []), ...e.top10NextHighestInvoiceValue];
+
+    return list.map((emp, idx) => ({
+      ...emp,
+      key: `${empTab}-${emp.employeeCode ?? emp.employeeDisplayName}-${idx}`,
+      rank: idx + 1,
+    }));
+  }, [data, empTab]);
+
+  const employeeScatterOptions = useMemo(() => createEmployeeScatter(employeeRows,
+    [t('ov_col_invoice_count'), t('ov_total_revenue'), t('ov_emp_tab_highest')],
+    CHART_COLORS, token, reduceMotion), [employeeRows, t, token, reduceMotion]);
+
+  const employeeDonutItems = useMemo<DonutSliceItem[]>(() => {
+    if (employeeRows.length === 0) return [];
+    const pick = (e: EmployeeTableRow) =>
+      empTab === 'invoices' ? e.totalInvoices : empTab === 'highest' ? e.highestInvoiceValue : e.totalRevenue;
+    const top4 = employeeRows.slice(0, DONUT_TOP_N).map((e, i) => ({
+      name: `${e.employeeCode ? `[${e.employeeCode}] ` : ''}${e.employeeDisplayName}`,
+      value: pick(e),
+      color: CHART_COLORS[i],
+    }));
+    const rest = employeeRows.slice(DONUT_TOP_N).reduce((sum, e) => sum + pick(e), 0);
+    if (rest > 0) top4.push({ name: t('ov_other_employees'), value: rest, color: PALETTE.slate });
+    return top4;
+  }, [empTab, employeeRows, t]);
+
+  // All daily/store data is retained in the combo and table.
+  const storeStatsChart = useMemo(() => {
+    if (!data?.dailyStoreStats.length || dailySeries.length === 0) {
+      return { storeCount: 0, options: null as Highcharts.Options | null };
+    }
+
+    const source = statsAxisSource;
+    const metrics: Array<{ key: 'revenue' | 'quantity' | 'discount' | 'receipts'; name: string; color: string; unit: 'currency' | 'count'; type: 'column' | 'line' }> = [
+      { key: 'revenue', type: 'column', name: t('ov_revenue'), color: PALETTE.indigo, unit: 'currency' },
+      { key: 'quantity', type: 'line', name: t('ov_qty_sold'), color: PALETTE.blue, unit: 'count' },
+      { key: 'discount', type: 'column', name: t('ov_discount'), color: PALETTE.amber, unit: 'currency' },
+      { key: 'receipts', type: 'line', name: t('ov_total_receipts'), color: PALETTE.emerald, unit: 'count' },
+    ];
+
+    return {
+      storeCount: resolvedStatsAxis === 'stores' ? source.length : storeSeries.length,
+      options: createOverviewMetricCombo(
+        source.map((item) => item.label),
+        metrics.map((metric) => ({
+          type: metric.type,
+          name: metric.name,
+          color: metric.color,
+          unit: metric.unit,
+          data: source.map((item) => item[metric.key]),
+        })),
+        token,
+        reduceMotion,
+        CHART_HEIGHT.daily,
+      ),
+    };
+  }, [dailySeries, data?.dailyStoreStats, reduceMotion, resolvedStatsAxis, statsAxisSource, storeSeries.length, t, token]);
+
+  const dailyStoreRows = useMemo<DailyStoreTableRow[]>(() => {
+    if (!data?.dailyStoreStats.length) return [];
+    return data.dailyStoreStats.map((row, idx) => ({
+      ...row,
+      key: `${row.statDate}-${getStoreCode(row) ?? ''}-${row.storeDisplayName}-${idx}`,
+    }));
+  }, [data?.dailyStoreStats]);
+
+  const receiptDetailRows = useMemo<ReceiptLineTableRow[]>(() => {
+    if (!drawerReceipt?.details.length) return [];
+    return drawerReceipt.details.map((line, idx) => ({
+      ...line,
+      key: `${line.productCode ?? line.barcode ?? line.productDisplayName}-${idx}`,
+      rowIndex: idx + 1,
+    }));
+  }, [drawerReceipt]);
+
+  // SmartTable Column Definitions
+  const productColumns = useMemo<SmartTableColumn<ProductTableRow>[]>(
+    () => [
+      {
+        key: 'rank',
+        title: t('ov_col_rank'),
+        dataIndex: 'rank',
+        width: 75,
+        align: 'center',
+        sorter: (a, b) => a.rank - b.rank,
+        render: (rank: number) => (
+          <Tag className="m-0 rounded-full border-0 font-semibold" color={rank === 1 ? 'gold' : 'default'}>
+            #{rank}
+          </Tag>
+        ),
+      },
+      {
+        key: 'productCodeAndBarcode',
+        title: t('ov_col_product_codes'),
+        dataIndex: 'productCode',
+        width: 280,
+        searchable: true,
+        searchText: (r) => formatProductCodePair(r.productCode, r.barcode),
+        exportValue: (r) => formatProductCodePair(r.productCode, r.barcode),
+        render: (_, r) => <BracketCodes codes={[r.productCode, r.barcode]} />,
+      },
+      {
+        key: 'productDisplayName',
+        title: t('ov_col_product_name'),
+        dataIndex: 'productDisplayName',
+        width: 250,
+        searchable: true,
+        ellipsis: true,
+        render: (val: string) => <Text strong className="text-xs">{val}</Text>,
+      },
+      {
+        key: 'unit',
+        title: t('ov_col_unit'),
+        dataIndex: 'unit',
+        width: 80,
+        align: 'center',
+        render: (val?: string | null) => val || '—',
+      },
+      {
+        key: 'sellingPrice',
+        title: t('ov_unit_price'),
+        dataIndex: 'sellingPrice',
+        width: 120,
+        align: 'right',
+        sorter: (a, b) => a.sellingPrice - b.sellingPrice,
+        render: (val: number) => formatCurrency(val),
+      },
+      {
+        key: 'totalQuantitySold',
+        title: t('ov_qty_sold'),
+        dataIndex: 'totalQuantitySold',
+        width: 105,
+        align: 'right',
+        sorter: (a, b) => a.totalQuantitySold - b.totalQuantitySold,
+        render: (val: number) => (
+          <Tag className="m-0 rounded-md border-0 font-semibold" color="green">
+            {formatNumber(val)}
+          </Tag>
+        ),
+      },
+      {
+        key: 'totalReceipts',
+        title: t('ov_receipt_count_col'),
+        dataIndex: 'totalReceipts',
+        width: 105,
+        align: 'right',
+        sorter: (a, b) => a.totalReceipts - b.totalReceipts,
+        render: (val: number) => formatNumber(val),
+      },
+      {
+        key: 'totalDiscount',
+        title: t('ov_discount'),
+        dataIndex: 'totalDiscount',
+        width: 120,
+        align: 'right',
+        sorter: (a, b) => a.totalDiscount - b.totalDiscount,
+        render: (val: number) => formatCurrency(val),
+      },
+      {
+        key: 'totalLineAmount',
+        title: t('ov_line_amount'),
+        dataIndex: 'totalLineAmount',
+        width: 140,
+        align: 'right',
+        sorter: (a, b) => a.totalLineAmount - b.totalLineAmount,
+        render: (val: number) => <Text strong>{formatCurrency(val)}</Text>,
+      },
+    ],
+    [t],
+  );
+
+  const employeeColumns = useMemo<SmartTableColumn<EmployeeTableRow>[]>(
+    () => [
+      {
+        key: 'rank',
+        title: t('ov_col_rank'),
+        dataIndex: 'rank',
+        width: 80,
+        align: 'center',
+        sorter: (a, b) => a.rank - b.rank,
+        render: (rank: number) => (
+          <Tag className="m-0 rounded-full border-0 font-semibold" color={rank === 1 ? 'gold' : 'default'}>
+            {rank === 1 && <Award className="mr-1 inline h-3 w-3" />}#{rank}
+          </Tag>
+        ),
+      },
+      {
+        key: 'employeeDisplayName',
+        title: t('ov_col_employee'),
+        dataIndex: 'employeeDisplayName',
+        width: 265,
+        searchable: true,
+        searchText: (r) => formatEmployeePair(r.employeeCode, r.employeeDisplayName),
+        exportValue: (r) => formatEmployeePair(r.employeeCode, r.employeeDisplayName),
+        render: (name: string, row) => (
+          <div className="flex items-center gap-2">
+            <Avatar
+              size={26}
+              className="shrink-0 font-semibold"
+              style={{
+                backgroundColor: row.rank === 1 ? `${PALETTE.indigo}20` : `${PALETTE.emerald}18`,
+                color: row.rank === 1 ? PALETTE.indigo : PALETTE.emerald,
+                fontSize: 10,
+              }}
+            >
+              {getInitials(name)}
+            </Avatar>
+            <span className="select-text text-[13px] font-semibold">
+              {row.employeeCode && (
+                <>
+                  <BracketCodes codes={[row.employeeCode]} />{' '}
+                </>
+              )}
+              {name}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: 'totalRevenue',
+        title: t('ov_total_revenue'),
+        dataIndex: 'totalRevenue',
+        width: 150,
+        align: 'right',
+        sorter: (a, b) => a.totalRevenue - b.totalRevenue,
+        render: (val: number) => <Text strong>{formatCurrency(val)}</Text>,
+      },
+      {
+        key: 'totalInvoices',
+        title: t('ov_col_invoice_count'),
+        dataIndex: 'totalInvoices',
+        width: 110,
+        align: 'right',
+        sorter: (a, b) => a.totalInvoices - b.totalInvoices,
+        render: (val: number) => formatNumber(val),
+      },
+      {
+        key: 'highestInvoiceValue',
+        title: t('ov_emp_tab_highest'),
+        dataIndex: 'highestInvoiceValue',
+        width: 155,
+        align: 'right',
+        sorter: (a, b) => a.highestInvoiceValue - b.highestInvoiceValue,
+        render: (val: number) => (
+          <Text strong className="text-rose-600 dark:text-rose-400">
+            {formatCurrency(val)}
+          </Text>
+        ),
+      },
+      {
+        key: 'storeAndReceipt',
+        title: t('ov_col_store_receipt'),
+        width: 330,
+        searchable: true,
+        searchText: (r) =>
+          r.highestValueReceipt
+            ? `${r.highestValueReceipt.storeDisplayName} ${formatStoreReceiptPair(r.highestValueReceipt.siteNo, r.highestValueReceipt.receiptNo)}`
+            : '',
+        exportValue: (r) =>
+          r.highestValueReceipt
+            ? `${r.highestValueReceipt.storeDisplayName} ${formatStoreReceiptPair(r.highestValueReceipt.siteNo, r.highestValueReceipt.receiptNo)}`
+            : '',
+        render: (_, row) =>
+          row.highestValueReceipt ? (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <Text strong className="select-text text-[13px]">{row.highestValueReceipt.storeDisplayName}</Text>
+              <BracketCodes codes={[row.highestValueReceipt.siteNo, row.highestValueReceipt.receiptNo]} />
+            </div>
+          ) : (
+            '—'
+          ),
+      },
+      {
+        key: 'actions',
+        title: t('ov_col_actions'),
+        width: 110,
+        align: 'center',
+        exportable: false,
+        render: (_, row) =>
+          row.highestValueReceipt ? (
+            <Button
+              type="link"
+              size="small"
+              className="h-auto p-0 text-xs"
+              icon={<Eye className="h-3.5 w-3.5" />}
+              onClick={() => setDrawerReceipt(row.highestValueReceipt)}
+            >
+              {t('ov_view_receipt')}
+            </Button>
+          ) : null,
+      },
+    ],
+    [t],
+  );
+
+  const dailyStoreColumns = useMemo<SmartTableColumn<DailyStoreTableRow>[]>(
+    () => [
+      {
+        key: 'statDate',
+        title: t('ov_col_date'),
+        dataIndex: 'statDate',
+        width: 115,
+        searchable: true,
+        searchText: (r) => dayjs(r.statDate).format(DATE_LABEL_FORMAT),
+        exportValue: (r) => dayjs(r.statDate).format(DATE_LABEL_FORMAT),
+        sorter: (a, b) => a.statDate.localeCompare(b.statDate),
+        render: (val: string) => dayjs(val).format(DATE_LABEL_FORMAT),
+      },
+      {
+        key: 'storeDisplayName',
+        title: t('ov_col_store_name'),
+        dataIndex: 'storeDisplayName',
+        width: 240,
+        searchable: true,
+        ellipsis: true,
+        sorter: (a, b) => a.storeDisplayName.localeCompare(b.storeDisplayName),
+      },
+      {
+        key: 'storeCode',
+        title: t('ov_col_store_code'),
+        dataIndex: 'storeCode',
+        width: 115,
+        searchable: true,
+        searchText: (r) => {
+          const code = getStoreCode(r);
+          return code ? `[${code}]` : '—';
+        },
+        exportValue: (r) => {
+          const code = getStoreCode(r);
+          return code ? `[${code}]` : '—';
+        },
+        sorter: (a, b) => (getStoreCode(a) ?? '').localeCompare(getStoreCode(b) ?? ''),
+        render: (_, row) => <BracketCodes codes={[getStoreCode(row)]} />,
+      },
+      {
+        key: 'totalRevenue',
+        title: t('ov_revenue'),
+        dataIndex: 'totalRevenue',
+        width: 150,
+        align: 'right',
+        sorter: (a, b) => a.totalRevenue - b.totalRevenue,
+        render: (val: number) => <Text strong>{formatCurrency(val)}</Text>,
+      },
+      {
+        key: 'totalQuantitySold',
+        title: t('ov_qty_sold'),
+        dataIndex: 'totalQuantitySold',
+        width: 105,
+        align: 'right',
+        sorter: (a, b) => a.totalQuantitySold - b.totalQuantitySold,
+        render: (val: number) => formatNumber(val),
+      },
+      {
+        key: 'totalDiscount',
+        title: t('ov_discount'),
+        dataIndex: 'totalDiscount',
+        width: 135,
+        align: 'right',
+        sorter: (a, b) => a.totalDiscount - b.totalDiscount,
+        render: (val: number) => formatCurrency(val),
+      },
+      {
+        key: 'totalCount',
+        title: t('ov_total_receipts'),
+        width: 110,
+        align: 'right',
+        exportValue: (r) => r.receiptBreakdown.totalCount,
+        sorter: (a, b) => a.receiptBreakdown.totalCount - b.receiptBreakdown.totalCount,
+        render: (_, row) => formatNumber(row.receiptBreakdown.totalCount),
+      },
+      {
+        key: 'breakdown',
+        title: t('ov_col_breakdown'),
+        width: 195,
+        align: 'right',
+        exportValue: (r) =>
+          `${r.receiptBreakdown.retailExportCount} / ${r.receiptBreakdown.wholesaleExportCount} / ${r.receiptBreakdown.exchangeImportCount}`,
+        render: (_, row) => (
+          <Text type="secondary" className="text-xs tabular-nums">
+            {formatNumber(row.receiptBreakdown.retailExportCount)} / {formatNumber(row.receiptBreakdown.wholesaleExportCount)} / {formatNumber(row.receiptBreakdown.exchangeImportCount)}
+          </Text>
+        ),
+      },
+    ],
+    [t],
+  );
+
+  const receiptDetailColumns = useMemo<SmartTableColumn<ReceiptLineTableRow>[]>(
+    () => [
+      {
+        key: 'rowIndex',
+        title: '#',
+        dataIndex: 'rowIndex',
+        width: 55,
+        align: 'center',
+      },
+      {
+        key: 'productCodeAndBarcode',
+        title: t('ov_col_product_codes'),
+        dataIndex: 'productCode',
+        width: 280,
+        searchable: true,
+        searchText: (r) => formatProductCodePair(r.productCode, r.barcode),
+        exportValue: (r) => formatProductCodePair(r.productCode, r.barcode),
+        render: (_, r) => <BracketCodes codes={[r.productCode, r.barcode]} />,
+      },
+      {
+        key: 'productDisplayName',
+        title: t('ov_col_product_name'),
+        dataIndex: 'productDisplayName',
+        width: 230,
+        searchable: true,
+        ellipsis: true,
+        render: (val: string) => <Text strong className="text-xs">{val}</Text>,
+      },
+      {
+        key: 'unit',
+        title: t('ov_col_unit'),
+        dataIndex: 'unit',
+        width: 75,
+        align: 'center',
+        render: (val?: string | null) => val || '—',
+      },
+      {
+        key: 'quantity',
+        title: t('ov_qty'),
+        dataIndex: 'quantity',
+        width: 80,
+        align: 'right',
+        sorter: (a, b) => a.quantity - b.quantity,
+        render: (val: number) => formatNumber(val),
+      },
+      {
+        key: 'unitPrice',
+        title: t('ov_unit_price'),
+        dataIndex: 'unitPrice',
+        width: 120,
+        align: 'right',
+        sorter: (a, b) => a.unitPrice - b.unitPrice,
+        render: (val: number) => formatCurrency(val),
+      },
+      {
+        key: 'lineTotal',
+        title: t('ov_line_amount'),
+        dataIndex: 'lineTotal',
+        width: 125,
+        align: 'right',
+        sorter: (a, b) => a.lineTotal - b.lineTotal,
+        render: (val: number) => formatCurrency(val),
+      },
+      {
+        key: 'discountAmount',
+        title: t('ov_discount'),
+        dataIndex: 'discountAmount',
+        width: 115,
+        align: 'right',
+        sorter: (a, b) => a.discountAmount - b.discountAmount,
+        render: (val: number) => formatCurrency(val),
+      },
+      {
+        key: 'netAmount',
+        title: t('ov_net_amount'),
+        dataIndex: 'netAmount',
+        width: 130,
+        align: 'right',
+        sorter: (a, b) => a.netAmount - b.netAmount,
+        render: (val: number) => <Text strong>{formatCurrency(val)}</Text>,
+      },
+    ],
+    [t],
+  );
+
+  return (
+    <PageContainer noCard>
+      {!acAccess[OVERVIEW_VIEW] ? (
+        <Navigate to={errorPath(403)} replace />
+      ) : (
+        <div className="flex flex-col gap-5 sm:gap-6">
+          {acAccess[OVERVIEW_FILTER] && (
+            <Card
+              className="rounded-2xl shadow-xs"
+              style={{ borderColor: token.colorBorderSecondary, backgroundColor: token.colorBgContainer, marginBottom: 4 }}
+              styles={{ body: { padding: '18px 20px' } }}
+            >
+              <Form form={form} layout="vertical" initialValues={{ maSites: [] }} onFinish={handleSearch}>
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
+                  <Form.Item
+                    name="maSites"
+                    label={
+                      <span
+                        className="px-1 text-[11px] font-semibold uppercase tracking-wider"
+                        style={{ backgroundColor: token.colorBgContainer, color: token.colorText }}
+                      >
+                        <ShopOutlined className="mr-1" />
+                        {t('ofb_store')}
+                      </span>
+                    }
+                    className="floating-label-wrap mb-0 min-w-0 flex-1"
+                  >
+                    <Select
+                      mode="tags"
+                      loading={siteLoading}
+                      placeholder={t('ofb_store_ph')}
+                      notFoundContent={siteLoading ? t('ov_loading_stores') : t('ov_no_stores')}
+                      allowClear
+                      tokenSeparators={[',', ' ']}
+                      maxTagCount="responsive"
+                      popupMatchSelectWidth={420}
+                      options={siteOptions}
+                      showSearch={{
+                        filterOption: (input, option) =>
+                          String(option?.searchText ?? option?.label ?? '')
+                            .toLowerCase()
+                            .includes(input.toLowerCase()),
+                      }}
+                      optionLabelProp="label"
+                      optionRender={renderBranchOption}
+                    />
+                  </Form.Item>
+
+                  <Form.Item
+                    name="dateRange"
+                    label={
+                      <span
+                        className="px-1 text-[11px] font-semibold uppercase tracking-wider"
+                        style={{ backgroundColor: token.colorBgContainer, color: token.colorText }}
+                      >
+                        <CalendarOutlined className="mr-1" />
+                        {t('ofb_period')}
+                      </span>
+                    }
+                    className="floating-label-wrap mb-0 min-w-0 flex-1"
+                  >
+                    <DatePicker.RangePicker
+                      previewValue={false}
+                      inputReadOnly={IS_COARSE_POINTER}
+                      className="w-full"
+                      format={DATE_LABEL_FORMAT}
+                      placeholder={[t('ofb_from'), t('ofb_to')]}
+                      placement="bottomLeft"
+                      classNames={{ popup: { root: 'mobile-responsive-picker' } }}
+                      presets={datePresets}
+                    />
+                  </Form.Item>
+
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                    <Button icon={<ReloadOutlined />} onClick={handleReset}>
+                      {t('ofb_reset')}
+                    </Button>
+                    <Button
+                      icon={<ReloadOutlined />}
+                      loading={loading}
+                      onClick={() => (query ? setReloadKey((key) => key + 1) : form.submit())}
+                    >
+                      {t('refresh')}
+                    </Button>
+                    <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
+                      {t('ofb_submit')}
+                    </Button>
+                  </div>
+                </div>
+              </Form>
+            </Card>
+          )}
+
+          {loading && (
+            <div className="flex min-h-[240px] items-center justify-center rounded-2xl border" style={{ borderColor: token.colorBorderSecondary, backgroundColor: token.colorBgContainer }}>
+              <Spin />
+            </div>
+          )}
+
+          {!loading && error && (
+            <Card className="rounded-2xl shadow-xs" style={{ borderColor: token.colorBorderSecondary }}>
+              <Empty description={error}>
+                <Button size="small" icon={<ReloadOutlined />} onClick={() => setReloadKey((key) => key + 1)}>
+                  {t('ov_retry')}
+                </Button>
+              </Empty>
+            </Card>
+          )}
+
+          {!loading && !error && !data && (
+            <Card className="rounded-2xl shadow-xs" style={{ borderColor: token.colorBorderSecondary }}>
+              <Empty description={t('no_data')} />
+            </Card>
+          )}
+
+          {!loading && data && (
+            <div className="flex flex-col gap-5 sm:gap-6">
+              {/* Row 1: 4 summary metric cards (strictly real data) */}
+              <Row gutter={[16, 16]}>
+                {summaryMetricCards.map((card, idx) => (
+                  <Col key={card.key} xs={24} sm={12} xl={6}>
+                    <SectionCard artwork={card.bg} index={idx} padding={16} fullHeight lift bodyStyle={BODY_METRIC}>
+                      <div>
+                        <div className="relative z-10 flex items-center justify-between gap-2">
+                          <Text type="secondary" className="text-[13px] font-medium">
+                            {card.title}
+                          </Text>
+                          <span
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                            style={{ backgroundColor: `${card.color}16`, color: card.color }}
+                          >
+                            {card.icon}
+                          </span>
+                        </div>
+                        <div className="relative z-10 mt-1.5">
+                          <Text strong className="block tabular-nums" style={METRIC_VALUE_STYLE}>
+                            <CountUpNumber
+                              value={card.numericValue}
+                              reduceMotion={reduceMotion}
+                              start={chartReady}
+                              delay={countDelay(idx + 2)}
+                            />
+                          </Text>
+                          <Text type="secondary" className="mt-0.5 block truncate text-[11px]" title={card.sub}>
+                            {card.sub}
+                          </Text>
+                        </div>
+                      </div>
+
+                      <div className="relative z-10 mt-3">
+                        {card.chartOptions ? (
+                          <LazyChart options={card.chartOptions} />
+                        ) : card.progressPercent !== null ? (
+                          <div className="flex h-[68px] flex-col justify-end pb-1">
+                            <Progress
+                              percent={card.progressPercent}
+                              strokeColor={card.color}
+                              size={['100%', 8]}
+                              showInfo={false}
+                            />
+                            <div
+                              className="mt-1.5 flex items-center justify-between text-[11px]"
+                              style={{ color: token.colorTextSecondary }}
+                            >
+                              <span>{t('ov_qr_payment_success')}</span>
+                              <span className="font-semibold tabular-nums" style={{ color: card.color }}>
+                                {card.progressPercent}%
+                              </span>
+                            </div>
+                          </div>
+                        ) : card.key === 'store' && storeSeries.length > 0 ? (
+                          <TopStoresMini items={storeSeries.slice(0, TOP_STORES_COUNT)} color={card.color} token={token} />
+                        ) : (
+                          <div className="h-[68px]" />
+                        )}
+                      </div>
+                    </SectionCard>
+                  </Col>
+                ))}
+              </Row>
+
+              {/* Row 2: full-width revenue overview */}
+              <Row gutter={[16, 16]} align="stretch">
+                <Col xs={24} xl={24}>
+                  <SectionCard artwork={ARTWORK.hero} index={4} fullHeight>
+                    <div className="relative z-10 flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
+                        <div>
+                          <Text type="secondary" className="block text-sm font-medium">
+                            {t('ov_total_revenue')}
+                          </Text>
+                          <Text strong className="block tabular-nums" style={HERO_REVENUE_STYLE}>
+                            <CountUpNumber
+                              value={data.summary.totalRevenue}
+                              isCurrency
+                              reduceMotion={reduceMotion}
+                              start={chartReady}
+                              delay={countDelay(0)}
+                            />
+                          </Text>
+                        </div>
+                        <div>
+                          <Text type="secondary" className="block text-sm font-medium">
+                            {t('ov_total_discount')}
+                          </Text>
+                          <Text strong className="block tabular-nums" style={HERO_DISCOUNT_STYLE}>
+                            <CountUpNumber
+                              value={data.summary.totalDiscount}
+                              isCurrency
+                              reduceMotion={reduceMotion}
+                              start={chartReady}
+                              delay={countDelay(1)}
+                            />
+                          </Text>
+                        </div>
+                      </div>
+
+                    </div>
+
+                    <div className="relative z-10 mt-3">
+                      {heroComboOptions ? (
+                        <div className="relative w-full">
+                          <HighchartsReact highcharts={Highcharts} options={heroComboOptions.combo} />
+                          <div className="mt-2 flex justify-center md:pointer-events-auto md:absolute md:right-[58px] md:-top-[68px] md:z-20 md:mt-0 md:h-[235px] md:w-[340px]">
+                            <HighchartsReact
+                              highcharts={Highcharts}
+                              options={heroComboOptions.donut}
+                              containerProps={{ style: { width: '100%', height: '100%' } }}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('ov_no_chart_data')} />
+                      )}
+                    </div>
+                  </SectionCard>
+                </Col>
+              </Row>
+
+              {/* Row 3: highest value receipt */}
+              <Row gutter={[16, 16]} align="stretch">
+                <Col xs={24} xl={24}>
+                  <SectionCard artwork={ARTWORK.amber} index={6} fullHeight bodyStyle={BODY_COLUMN}>
+                    <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="flex h-7 w-7 items-center justify-center rounded-lg"
+                          style={{ backgroundColor: `${PALETTE.rose}16`, color: PALETTE.rose }}
+                        >
+                          <FileText className="h-4 w-4" />
+                        </span>
+                        <Text strong className="text-base font-semibold">
+                          {t('ov_highest_receipt_title')}
+                        </Text>
+                      </div>
+                      {data.highestValueReceipt && (
+                        <Button
+                          type="primary"
+                          ghost
+                          size="small"
+                          icon={<Eye className="h-3.5 w-3.5" />}
+                          onClick={() => setDrawerReceipt(data.highestValueReceipt)}
+                        >
+                          {t('ov_view_receipt_lines_count', { count: data.highestValueReceipt.details.length })}
+                        </Button>
+                      )}
+                    </div>
+
+                    {data.highestValueReceipt ? (
+                      <div className="relative z-10 mt-3 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Text strong className="select-text text-sm sm:text-base">
+                                {data.highestValueReceipt.storeDisplayName}
+                              </Text>
+                              <Tag className="m-0 rounded-full border-0 px-2.5 py-0.5 text-[11px]" color="purple">
+                                <BracketCodes codes={[data.highestValueReceipt.siteNo, data.highestValueReceipt.receiptNo]} />
+                              </Tag>
+                              <Tag className="m-0 rounded-full border-0 px-2 py-0.5 text-[11px]" color="blue">
+                                {data.highestValueReceipt.businessTypeDisplayName}
+                              </Tag>
+                            </div>
+                            <Text type="secondary" className="select-text block text-xs">
+                              {t('ov_staff_short')}:{' '}
+                              {data.highestValueReceipt.employeeCode && (
+                                <>
+                                  <BracketCodes codes={[data.highestValueReceipt.employeeCode]} />{' '}
+                                </>
+                              )}
+                              {data.highestValueReceipt.employeeDisplayName} · {data.highestValueReceipt.businessCaseDisplayName}
+                            </Text>
+                          </div>
+
+                          <div className="flex flex-wrap gap-6 tabular-nums">
+                            <div>
+                              <Text type="secondary" className="block text-[11px]">{t('ov_receipt_value')}</Text>
+                              <Text strong className="text-lg font-bold text-rose-600 dark:text-rose-400">
+                                {formatCurrency(data.highestValueReceipt.receiptValue)}
+                              </Text>
+                            </div>
+                            <div>
+                              <Text type="secondary" className="block text-[11px]">{t('ov_total_qty')}</Text>
+                              <Text strong className="text-lg font-bold">
+                                {formatNumber(data.highestValueReceipt.totalQuantity)}
+                              </Text>
+                            </div>
+                            <div>
+                              <Text type="secondary" className="block text-[11px]">{t('ov_total_discount')}</Text>
+                              <Text strong className="text-lg font-bold">
+                                {formatCurrency(data.highestValueReceipt.totalDiscount)}
+                              </Text>
+                            </div>
+                          </div>
+                        </div>
+
+                        {highestReceiptComboOptions && <LazyChart options={highestReceiptComboOptions} />}
+                      </div>
+                    ) : (
+                      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('ov_no_receipt_data')} />
+                    )}
+                  </SectionCard>
+                </Col>
+              </Row>
+
+              {/* Row 4: products */}
+              <SectionCard artwork={ARTWORK.emerald} index={7}>
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="flex h-7 w-7 items-center justify-center rounded-lg"
+                      style={{ backgroundColor: `${PALETTE.emerald}16`, color: PALETTE.emerald }}
+                    >
+                      <Package className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <Text strong className="text-base font-semibold">
+                        {t('ov_top_products_title', { count: productRows.length })}
+                      </Text>
+                      {data.products.top1BestSelling && (
+                        <Text type="secondary" className="select-text block text-xs">
+                          {t('ov_top_1_label')}: <b>{data.products.top1BestSelling.productDisplayName}</b>{' '}
+                          <BracketCodes
+                            codes={[data.products.top1BestSelling.productCode, data.products.top1BestSelling.barcode]}
+                          />{' '}
+                          ({formatNumber(data.products.top1BestSelling.totalQuantitySold)} {data.products.top1BestSelling.unit || t('ov_product_unit_short')})
+                        </Text>
+                      )}
+                    </div>
+                  </div>
+                  <Segmented
+                    size="small"
+                    value={productMetric}
+                    onChange={(val) => setProductMetric(val as ProductMetric)}
+                    options={productMetricOptions}
+                  />
+                </div>
+
+                {productRows.length === 0 ? (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('ov_no_product_data')} className="relative z-10 my-6" />
+                ) : (
+                  <div className="relative z-10 mt-4 space-y-4">
+                    <Row gutter={[16, 16]} align="middle">
+                      <Col xs={24} xl={14}>
+                        {productLineOptions && <LazyChart options={productLineOptions} />}
+                      </Col>
+                      <Col xs={24} xl={10}>
+                        <OverviewDonut
+                          items={productDonutItems}
+                          isCurrency={productMetric === 'amount' || productMetric === 'discount'}
+                          unitLabel={productMetric === 'receipts' ? t('ov_receipt_unit') : productMetric === 'quantity' ? t('ov_product_unit_short') : ''}
+                          directLabels
+                          reduceMotion={reduceMotion}
+                          token={token}
+                        />
+                      </Col>
+                    </Row>
+
+                    <SmartTable
+                      size="small"
+                      immutableRows
+                      responsiveExpanded={!screens.md}
+                      rowDraggable={false}
+                      rowKey="key"
+                      columns={productColumns}
+                      dataSource={productRows}
+                      pagination={false}
+                    />
+                  </div>
+                )}
+              </SectionCard>
+
+              {/* Row 5: employees */}
+              <SectionCard artwork={ARTWORK.plain} index={8}>
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="flex h-7 w-7 items-center justify-center rounded-lg"
+                      style={{ backgroundColor: `${PALETTE.indigo}16`, color: PALETTE.indigo }}
+                    >
+                      <UserCheck className="h-4 w-4" />
+                    </span>
+                    <Text strong className="text-base font-semibold">
+                      {t('ov_top_employees_title', { count: employeeRows.length })}
+                    </Text>
+                  </div>
+                  <Segmented
+                    size="small"
+                    value={empTab}
+                    onChange={(val) => setEmpTab(val as EmployeeTab)}
+                    options={employeeTabOptions}
+                  />
+                </div>
+
+                {employeeRows.length === 0 ? (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('ov_no_employee_data')} className="relative z-10 my-6" />
+                ) : (
+                  <div className="relative z-10 mt-4 space-y-4">
+                    <Row gutter={[16, 16]} align="middle">
+                      <Col xs={24} xl={16}>
+                        <LazyChart options={employeeScatterOptions} />
+                      </Col>
+                      <Col xs={24} xl={8}>
+                        <OverviewDonut
+                          items={employeeDonutItems}
+                          isCurrency={empTab !== 'invoices'}
+                          unitLabel={empTab === 'invoices' ? t('ov_invoice_unit') : ''}
+                          directLabels
+                          reduceMotion={reduceMotion}
+                          token={token}
+                        />
+                      </Col>
+                    </Row>
+
+                    <SmartTable
+                      size="small"
+                      immutableRows
+                      responsiveExpanded={!screens.md}
+                      rowDraggable={false}
+                      rowKey="key"
+                      columns={employeeColumns}
+                      dataSource={employeeRows}
+                      pagination={false}
+                    />
+                  </div>
+                )}
+              </SectionCard>
+
+              {/* Row 6: daily store stats */}
+              <SectionCard artwork={ARTWORK.filter} index={9}>
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+                  <Text strong className="text-base font-semibold">
+                    {t('ov_daily_store_stats_title', { count: storeStatsChart.storeCount })}
+                  </Text>
+                </div>
+
+                <div className="relative z-10 mt-3">
+                  {storeStatsChart.options ? (
+                    <LazyChart options={storeStatsChart.options} />
+                  ) : (
+                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('ov_no_store_daily_data')} />
+                  )}
+                </div>
+
+                <div className="relative z-10 mt-5 border-t pt-4" style={{ borderColor: token.colorBorderSecondary }}>
+                  <SmartTable
+                    size="small"
+                    immutableRows
+                    responsiveExpanded={!screens.md}
+                    rowDraggable={false}
+                    rowKey="key"
+                    columns={dailyStoreColumns}
+                    dataSource={dailyStoreRows}
+                    pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50', '100'] }}
+                  />
+                </div>
+              </SectionCard>
+            </div>
+          )}
+
+          {/* Drawer xem chi tiết hóa đơn rộng 80% màn hình */}
+          <Drawer
+            placement="right"
+            size="80vw"
+            styles={{ header: { flexWrap: 'wrap', gap: 8 } }}
+            open={drawerReceipt !== null}
+            onClose={() => setDrawerReceipt(null)}
+            title={
+              <span style={{ display: 'block', overflowWrap: 'anywhere' }}>
+                {drawerReceipt ? t('ov_drawer_title_with_no', { no: drawerReceipt.receiptNo }) : t('ov_drawer_title')}
+              </span>
+            }
+          >
+            {drawerReceipt && (
+              <div className="space-y-4">
+                <div
+                  className="grid grid-cols-1 gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-3"
+                  style={{ borderColor: token.colorBorderSecondary }}
+                >
+                  <div>
+                    <Text type="secondary" className="block text-[11px]">{t('ov_drawer_store_label')}</Text>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm">
+                      <Text strong className="select-text text-xs sm:text-sm">{drawerReceipt.storeDisplayName}</Text>
+                      <BracketCodes codes={[drawerReceipt.siteNo, drawerReceipt.receiptNo]} />
+                    </div>
+                  </div>
+                  <div>
+                    <Text type="secondary" className="block text-[11px]">{t('ov_drawer_employee_label')}</Text>
+                    <div className="flex flex-wrap items-center gap-1 text-xs sm:text-sm">
+                      {drawerReceipt.employeeCode && <BracketCodes codes={[drawerReceipt.employeeCode]} />}
+                      <Text strong className="select-text text-xs sm:text-sm">{drawerReceipt.employeeDisplayName}</Text>
+                    </div>
+                  </div>
+                  <div>
+                    <Text type="secondary" className="block text-[11px]">{t('ov_drawer_business_label')}</Text>
+                    <Text strong className="text-xs sm:text-sm">
+                      {drawerReceipt.businessCaseDisplayName} · {drawerReceipt.businessTypeDisplayName}
+                    </Text>
+                  </div>
+                  <div>
+                    <Text type="secondary" className="block text-[11px]">{t('ov_receipt_value')}</Text>
+                    <Text strong className="text-sm font-bold text-rose-600 dark:text-rose-400">
+                      {formatCurrency(drawerReceipt.receiptValue)}
+                    </Text>
+                  </div>
+                  <div>
+                    <Text type="secondary" className="block text-[11px]">{t('ov_total_qty')}</Text>
+                    <Text strong className="text-xs sm:text-sm">{t('ov_products_unit_suffix', { count: formatNumber(drawerReceipt.totalQuantity) })}</Text>
+                  </div>
+                  <div>
+                    <Text type="secondary" className="block text-[11px]">{t('ov_total_discount')}</Text>
+                    <Text strong className="text-xs sm:text-sm">{formatCurrency(drawerReceipt.totalDiscount)}</Text>
+                  </div>
+                </div>
+
+                <SmartTable
+                  size="small"
+                  immutableRows
+                  responsiveExpanded={!screens.md}
+                  rowDraggable={false}
+                  rowKey="key"
+                  columns={receiptDetailColumns}
+                  dataSource={receiptDetailRows}
+                  pagination={false}
+                />
+              </div>
+            )}
+          </Drawer>
+        </div>
+      )}
+    </PageContainer>
+  );
+};
+
+export default OverviewPage;

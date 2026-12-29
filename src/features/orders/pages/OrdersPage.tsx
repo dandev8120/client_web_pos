@@ -181,7 +181,7 @@ export const OrdersPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [quickSearchDraft, quickSearch, setSearchParams]);
   const page = Number.parseInt(searchParams.get('page') || '1', 10);
-  const pageSize = Number.parseInt(searchParams.get('pageSize') || '10', 10);
+  const pageSize = Number.parseInt(searchParams.get('pageSize') || '50', 10);
 
   const { siteParam, receiptParam } = resolveOrderDetailRoute(
     detailRoute?.params ?? detailWildcardRoute?.params ?? {},
@@ -313,7 +313,7 @@ export const OrdersPage: React.FC = () => {
 
     // 2. Has query parameters in URL: Sync URL -> Form -> Execute POST API
     const curPage = Number.parseInt(searchParams.get('page') || '1', 10);
-    const curPageSize = Number.parseInt(searchParams.get('pageSize') || '10', 10);
+    const curPageSize = Number.parseInt(searchParams.get('pageSize') || '50', 10);
 
     const maSites = readQueryList(searchParams, 'maSites', 'storeId');
     const soCTus = readQueryList(searchParams, 'soCTus', 'orderId');
@@ -595,7 +595,7 @@ export const OrdersPage: React.FC = () => {
     setIsSearchOpen(true);
     const rawForm = values || form.getFieldsValue();
 
-    const params = buildOrderSearchParams(rawForm, searchParams.get('pageSize') || '10');
+    const params = buildOrderSearchParams(rawForm, searchParams.get('pageSize') || '50');
 
     setSearchParams(params);
   };
@@ -606,7 +606,7 @@ export const OrdersPage: React.FC = () => {
 
       if (![...params].length) {
         params.set('page', '1');
-        params.set('pageSize', '10');
+        params.set('pageSize', '50');
       }
 
       params.set('forceRefresh', 'true');

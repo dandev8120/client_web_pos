@@ -9,6 +9,7 @@ import {
   MoonOutlined,
   SettingOutlined,
   SunOutlined,
+  CustomerServiceOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import {
@@ -22,6 +23,7 @@ import { getFunctionTitleByCode } from '@/utils/accessControlSelectors';
 
 interface ShellUtilitiesProps {
   inSidebar?: boolean;
+  collapsed?: boolean;
   themeMode: 'light' | 'dark' | 'system';
   currentLang: 'vi' | 'en';
   themeMenuItems: MenuProps['items'];
@@ -61,6 +63,7 @@ const flagImages: Record<string, string> = {
 
 export function ShellUtilities({
   inSidebar = false,
+  collapsed = false,
   themeMode,
   currentLang,
   themeMenuItems,
@@ -83,7 +86,9 @@ export function ShellUtilities({
   const { t } = useTranslation();
 
   const rowStyle: React.CSSProperties = inSidebar
-    ? { width: '100%', height: 36, justifyContent: 'flex-start', gap: 10 }
+    ? collapsed
+      ? { width: 40, height: 36, justifyContent: 'center', padding: 0 }
+      : { width: '100%', height: 36, justifyContent: 'flex-start', gap: 10 }
     : { height: 32 };
   const label = (code: string, fallback: string) => getFunctionTitleByCode(code, fallback, currentLang);
   return (
@@ -92,12 +97,12 @@ export function ShellUtilities({
       size={inSidebar ? 4 : 'middle'}
       className={inSidebar ? 'mobile-sidebar-utilities' : undefined}
       style={{ marginLeft: inSidebar ? 0 : 12, width: inSidebar ? '100%' : undefined }}
-      align={inSidebar ? 'start' : 'center'}
+      align={inSidebar && !collapsed ? 'start' : 'center'}
     >
       {hasPermission(LAYOUT_THEME) && (
         <Dropdown
           menu={{ items: themeMenuItems }}
-          placement={inSidebar ? 'topLeft' : 'bottomRight'}
+          placement={inSidebar ? (collapsed ? 'rightTop' : 'topLeft') : 'bottomRight'}
           trigger={['click']}
         >
           <Button
@@ -105,8 +110,9 @@ export function ShellUtilities({
             style={rowStyle}
             icon={<AppearanceIcon mode={themeMode} />}
             aria-label={t(appearanceLabelKey(themeMode))}
+            title={collapsed ? t(appearanceLabelKey(themeMode)) : undefined}
           >
-            {inSidebar && t(appearanceLabelKey(themeMode))}
+            {inSidebar && !collapsed && t(appearanceLabelKey(themeMode))}
           </Button>
         </Dropdown>
       )}
@@ -116,21 +122,24 @@ export function ShellUtilities({
           style={rowStyle}
           icon={<SettingOutlined />}
           aria-label={label(LAYOUT_SETTING, 'Cài đặt cá nhân')}
+          title={collapsed ? label(LAYOUT_SETTING, 'Cài đặt cá nhân') : undefined}
           onClick={() => {
             setSettingsVisible(true);
             if (inSidebar) setMobileMenuVisible(false);
           }}
         >
-          {inSidebar && label(LAYOUT_SETTING, 'Cài đặt cá nhân')}
+          {inSidebar && !collapsed && label(LAYOUT_SETTING, 'Cài đặt cá nhân')}
         </Button>
       )}
-      <Dropdown menu={{ items: langMenuItems }} placement={inSidebar ? 'topLeft' : 'bottomRight'} trigger={['click']}>
+      <Dropdown menu={{ items: langMenuItems }} placement={inSidebar ? (collapsed ? 'rightTop' : 'topLeft') : 'bottomRight'} trigger={['click']}>
         <Button
           type="text"
           style={rowStyle}
           icon={<img src={flagImages[currentLang]} alt={currentLang} style={{ width: 18 }} />}
+          aria-label={currentLang === 'vi' ? 'Tiếng Việt' : 'English'}
+          title={collapsed ? (currentLang === 'vi' ? 'Tiếng Việt' : 'English') : undefined}
         >
-          {currentLang === 'vi' ? 'Tiếng Việt' : 'English'}
+          {inSidebar && !collapsed && (currentLang === 'vi' ? 'Tiếng Việt' : 'English')}
         </Button>
       </Dropdown>
       {hasPermission(COMMUNICATION_MESSAGE) && (
@@ -140,7 +149,7 @@ export function ShellUtilities({
           trigger="click"
           destroyOnHidden
           styles={{ root: { maxWidth: 'calc(100vw - 16px)' } }}
-          placement={inSidebar ? 'topLeft' : 'bottomRight'}
+          placement={inSidebar ? (collapsed ? 'rightTop' : 'topLeft') : 'bottomRight'}
         >
           <Badge count={messageCount} size="small" className={messageCount > 0 ? 'badge-count-blink' : undefined}>
             <Button
@@ -148,8 +157,9 @@ export function ShellUtilities({
               style={rowStyle}
               icon={<MessageOutlined />}
               aria-label={label(COMMUNICATION_MESSAGE, 'Tin nhắn')}
+              title={collapsed ? label(COMMUNICATION_MESSAGE, 'Tin nhắn') : undefined}
             >
-              {inSidebar && label(COMMUNICATION_MESSAGE, 'Tin nhắn')}
+              {inSidebar && !collapsed && label(COMMUNICATION_MESSAGE, 'Tin nhắn')}
             </Button>
           </Badge>
         </Popover>
@@ -161,22 +171,36 @@ export function ShellUtilities({
           trigger="click"
           destroyOnHidden
           styles={{ root: { maxWidth: 'calc(100vw - 16px)' } }}
-          placement={inSidebar ? 'topLeft' : 'bottomRight'}
+          placement={inSidebar ? (collapsed ? 'rightTop' : 'topLeft') : 'bottomRight'}
         >
-          <Badge count={inSidebar ? 0 : unreadCount} size="small" overflowCount={99}
-            className={!inSidebar && unreadCount > 0 ? 'badge-count-blink' : undefined}
+          <Badge count={inSidebar && !collapsed ? 0 : unreadCount} size="small" overflowCount={99}
+              className={(!inSidebar || collapsed) && unreadCount > 0 ? 'badge-count-blink' : undefined}
             offset={[-3, 5]} styles={{ indicator: { fontSize: 10, minWidth: 15, height: 15, lineHeight: '15px' } }}>
             <Button
               type="text"
               style={rowStyle}
               icon={<BellOutlined />}
               aria-label={label(COMMUNICATION_NOTIFICATION_INBOX, 'Thông báo')}
+              title={collapsed ? label(COMMUNICATION_NOTIFICATION_INBOX, 'Thông báo') : undefined}
             >
-              {inSidebar && <Space size="small">{label(COMMUNICATION_NOTIFICATION_INBOX, 'Thông báo')}<Badge count={unreadCount} size="small" overflowCount={99} className={unreadCount > 0 ? 'badge-count-blink' : undefined} /></Space>}
+              {inSidebar && !collapsed && <Space size="small">{label(COMMUNICATION_NOTIFICATION_INBOX, 'Thông báo')}<Badge count={unreadCount} size="small" overflowCount={99} className={unreadCount > 0 ? 'badge-count-blink' : undefined} /></Space>}
             </Button>
           </Badge>
         </Popover>
       )}
+      <Button
+        type="text"
+        style={rowStyle}
+        icon={<CustomerServiceOutlined />}
+        aria-label={t('sidebar_support')}
+        title={t('sidebar_support')}
+        href="https://hotro.bitisgroup.vn/open.php?topicId=39"
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={() => { if (inSidebar) setMobileMenuVisible(false); }}
+      >
+        {inSidebar && !collapsed && t('sidebar_support')}
+      </Button>
       {!inSidebar && hasPermission(LAYOUT_USER) && (
         <Dropdown
           menu={{

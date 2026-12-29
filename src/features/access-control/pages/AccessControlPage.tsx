@@ -107,9 +107,9 @@ export const AccessControlPage: React.FC = () => {
     [searchParams],
   );
   const urlRolePage = Number.parseInt(searchParams.get('page') || '1', 10);
-  const urlRolePageSize = Number.parseInt(searchParams.get('pageSize') || '6', 10);
+  const urlRolePageSize = Number.parseInt(searchParams.get('pageSize') || '50', 10);
   const urlUserPage = Number.parseInt(searchParams.get('upage') || '1', 10);
-  const urlUserPageSize = Number.parseInt(searchParams.get('upageSize') || '6', 10);
+  const urlUserPageSize = Number.parseInt(searchParams.get('upageSize') || '50', 10);
 
   // Data State (roles/users theo trang search BE gọn — count, KHÔNG kèm codes).
   const [roles, setRoles] = useState<StoredRole[]>([]);

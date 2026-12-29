@@ -18,7 +18,7 @@ export default function UserAppearancePanel({
   const [rows, setRows] = useState<UserAppearanceResponse[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(50);
   const [keyword, setKeyword] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -115,6 +115,7 @@ export default function UserAppearancePanel({
           pageSize,
           total,
           showSizeChanger: true,
+          pageSizeOptions: ['10', '20', '50', '100'],
           onChange: (next, size) => {
             setPage(next);
             setPageSize(size);

@@ -126,7 +126,7 @@ export const ProductsPage: React.FC = () => {
 
   // Derived search params
   const page = Number.parseInt(searchParams.get('page') || '1', 10);
-  const pageSize = Number.parseInt(searchParams.get('pageSize') || '10', 10);
+  const pageSize = Number.parseInt(searchParams.get('pageSize') || '50', 10);
   const quickSearch = searchParams.get('q') || '';
   const [quickSearchDraft, setQuickSearchDraft] = useState(quickSearch);
   useEffect(() => setQuickSearchDraft(quickSearch), [quickSearch]);
@@ -190,7 +190,7 @@ export const ProductsPage: React.FC = () => {
     }
     const payload: SearchStockRequest = {
       pageIndex: Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10)),
-      pageSize: Number.parseInt(searchParams.get('pageSize') || '10', 10),
+      pageSize: Number.parseInt(searchParams.get('pageSize') || '50', 10),
       keyword: searchParams.get('q') || searchParams.get('keyword') || undefined,
       maKho: splitList('maKho'),
       maSites: splitList('maSites'),
@@ -265,7 +265,7 @@ export const ProductsPage: React.FC = () => {
       const arr = (Array.isArray(v) ? v : [v]).map((x: any) => String(x).trim()).filter(Boolean);
       return arr.length ? arr.join(',') : undefined;
     };
-    const params: Record<string, string> = { page: '1', pageSize: searchParams.get('pageSize') || '10' };
+    const params: Record<string, string> = { page: '1', pageSize: searchParams.get('pageSize') || '50' };
     if (raw.q && String(raw.q).trim() !== '') params.q = String(raw.q).trim();
     const maKho = strList(raw.maKho);
     if (maKho) params.maKho = maKho;
@@ -287,7 +287,7 @@ export const ProductsPage: React.FC = () => {
   const handleRefresh = () => {
     const params = new URLSearchParams(searchParams);
     if (!params.has('page')) params.set('page', '1');
-    if (!params.has('pageSize')) params.set('pageSize', '10');
+    if (!params.has('pageSize')) params.set('pageSize', '50');
     params.delete('forceRefresh');
     params.set('forceRefresh', 'true');
     notifyResultRef.current = true;
@@ -297,7 +297,7 @@ export const ProductsPage: React.FC = () => {
 
   const handleReset = () => {
     form.resetFields();
-    setSearchParams({ page: '1', pageSize: '10' });
+    setSearchParams({ page: '1', pageSize: '50' });
   };
 
   const handleApplyCustomPageSize = useCallback(
