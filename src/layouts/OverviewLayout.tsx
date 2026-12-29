@@ -1324,7 +1324,7 @@ const OverviewLayout: React.FC<OverviewLayoutProps> = ({
         placement="right"
         open={documentationOpen}
         onClose={() => setDocumentationOpen(false)}
-        size="80vw"
+        size={isMobile ? '100%' : '80vw'}
         styles={{ body: { padding: 16, display: 'flex', alignItems: 'center', justifyContent: 'center' } }}
       >
         <div style={{ width: 320, maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
