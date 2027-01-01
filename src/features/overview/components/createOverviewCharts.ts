@@ -1,301 +1,281 @@
 import Highcharts from 'highcharts/es-modules/masters/highcharts.src.js';
 import 'highcharts/es-modules/masters/highcharts-3d.src.js';
-import type { EmployeeRankingItemResponse } from '@/types/overviewContracts';
 
-interface Slice { name: string; value: number; color: string }
-interface ChartTheme { colorText: string; colorTextSecondary: string; colorBorderSecondary: string; colorBgContainer: string }
-
-
-const COLUMN_COLORS = ['#4f46e5', '#0891b2', '#059669', '#7c3aed', '#0284c7', '#db2777', '#0d9488', '#c026d3'];
-
-function categoryLabels(categories: string[], theme: ChartTheme): Highcharts.XAxisLabelsOptions {
-  return {
-    rotation: categories.length > 4 ? -45 : 0,
-    align: categories.length > 4 ? 'right' : 'center',
-    y: 24,
-    step: 1,
-    reserveSpace: true,
-    overflow: 'allow',
-    style: {
-      color: theme.colorTextSecondary,
-      fontSize: categories.length > 60 ? '9px' : '11px',
-      whiteSpace: 'nowrap',
-      textOverflow: 'none',
-    },
-    formatter: function () { return String(this.value ?? ''); },
-  };
+interface Metric {
+  name: string;
+  value: number;
+  color: string;
 }
 
-function chartBase(theme: ChartTheme, reducedMotion: boolean): Highcharts.Options {
-  return {
-    chart: { backgroundColor: 'transparent', height: 300, animation: !reducedMotion },
-    title: { text: undefined }, credits: { enabled: false },
-    legend: { itemStyle: { color: theme.colorTextSecondary, fontSize: '11px' } },
-    plotOptions: { series: { animation: reducedMotion ? false : { duration: 650 } } },
-  };
+export interface ComboCategory {
+  name: string;
+  revenue: number;
+  count: number;
+  color: string;
 }
 
-export function compactChartValue(value: number): string {
-  const absoluteValue = Math.abs(value);
-  if (absoluteValue >= 1_000_000) return Highcharts.numberFormat(value / 1_000_000, 1) + 'M';
-  if (absoluteValue >= 10_000) return Highcharts.numberFormat(value / 1_000, 0) + 'k';
-  if (absoluteValue >= 1_000) return Highcharts.numberFormat(value / 1_000, 1) + 'k';
+export interface OverviewChartTheme {
+  colorText: string;
+  colorTextSecondary: string;
+  colorBorderSecondary: string;
+  colorBgContainer: string;
+  number: Intl.NumberFormat;
+  reducedMotion: boolean;
+  fontFamily: string;
+}
+
+function compactAxisValue(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000_000) return `${Highcharts.numberFormat(value / 1_000_000_000, 1)}B`;
+  if (abs >= 1_000_000) return `${Highcharts.numberFormat(value / 1_000_000, 1)}M`;
+  if (abs >= 10_000) return `${Highcharts.numberFormat(value / 1_000, 0)}k`;
+  if (abs >= 1_000) return `${Highcharts.numberFormat(value / 1_000, 1)}k`;
   return Highcharts.numberFormat(value, 0);
 }
 
-export function createOverview3dDonutOverlay(
-  slices: Slice[],
-  sliceLabel: string,
-  sliceSuffix: string,
-  theme: ChartTheme,
-  reducedMotion: boolean,
-): Highcharts.Options {
+function baseOptions(theme: OverviewChartTheme): Highcharts.Options {
   return {
     chart: {
       backgroundColor: 'transparent',
-      height: 250,
-      margin: [8, 18, 8, 18],
-      spacing: [4, 4, 4, 4],
-      animation: !reducedMotion,
-      options3d: { enabled: true, alpha: 43, beta: 0, depth: 30, viewDistance: 25 },
+      height: 280,
+      style: { fontFamily: theme.fontFamily },
+      animation: !theme.reducedMotion,
     },
     title: { text: undefined },
     credits: { enabled: false },
     accessibility: { enabled: false },
     legend: { enabled: false },
-    plotOptions: { pie: { depth: 30 } },
-    series: [{
-      type: 'pie',
-      name: sliceLabel,
-      center: ['50%', '50%'],
-      size: 160,
-      innerSize: '58%',
-      depth: 30,
-      showInLegend: false,
-      enableMouseTracking: true,
-      tooltip: { headerFormat: '', pointFormat: '{point.name}: <b>{point.y:,.0f}</b>' + sliceSuffix },
-      dataLabels: {
-        enabled: true,
-        distance: 24,
-        connectorWidth: 1.5,
-        connectorShape: 'crookedLine',
-        softConnector: false,
-        format: '<b>{point.name}</b><br/>{point.y:,.0f}' + sliceSuffix,
-        style: {
-          color: theme.colorText,
-          fontSize: '11px',
-          fontWeight: '600',
-          textOutline: '2px ' + theme.colorBgContainer,
-        },
+    tooltip: {
+      backgroundColor: theme.colorBgContainer,
+      borderColor: theme.colorBorderSecondary,
+      borderWidth: 1,
+      shadow: { color: 'rgba(15, 23, 42, 0.12)', offsetX: 0, offsetY: 6, opacity: 1, width: 16 },
+      style: { color: theme.colorText, fontSize: '12.5px' },
+      borderRadius: 10,
+      padding: 10,
+      headerFormat: '',
+      pointFormatter() {
+        return `<span style="color:${this.color}">●</span> <b>${this.name}</b>: ${theme.number.format(this.y ?? 0)}`;
       },
-      data: slices.filter(({ value }) => value > 0).map(({ name, value, color }) => ({ name, y: value, color })),
-    }],
+    },
+    plotOptions: {
+      series: {
+        animation: theme.reducedMotion ? false : { duration: 550 },
+        states: { inactive: { opacity: 0.72 } },
+      },
+    },
   };
 }
 
-export interface OverviewComboMetric {
-  name: string;
-  color: string;
-  unit: 'currency' | 'count';
-  type: 'column' | 'line';
-  data: number[];
-}
-
-/** Retain every category and caption; suppress colliding numeric labels only. */
-export function createOverviewMetricCombo(
-  categories: string[],
-  metrics: OverviewComboMetric[],
-  theme: ChartTheme,
-  reducedMotion: boolean,
-  height = 360,
+/** Dual-axis column (revenue ₫) + spline (count) combo chart for business types. */
+export function createSummaryCombo(
+  categories: ComboCategory[],
+  revenueSeriesName: string,
+  countSeriesName: string,
+  theme: OverviewChartTheme,
 ): Highcharts.Options {
-  const hasCurrency = metrics.some(metric => metric.unit === 'currency');
-  const hasCount = metrics.some(metric => metric.unit === 'count');
-  const mixedUnits = hasCurrency && hasCount;
-  const dense = categories.length > 24;
-  const axis: Highcharts.YAxisOptions = {
-    min: 0,
-    title: { text: undefined },
-    gridLineColor: theme.colorBorderSecondary,
-    gridLineDashStyle: 'Dot',
-    labels: {
-      style: { color: theme.colorTextSecondary, fontSize: '11px' },
-      formatter: function () { return compactChartValue(Number(this.value ?? 0)); },
+  const base = baseOptions(theme);
+  const revenueData = categories.map((item) => ({
+    name: item.name,
+    y: item.revenue,
+    color: {
+      linearGradient: { x1: 0, y1: 0, x2: 0, y2: 1 },
+      stops: [
+        [0, item.color],
+        [1, String(Highcharts.color(item.color).setOpacity(0.68).get('rgba'))],
+      ] as Highcharts.GradientColorStopObject[],
     },
-  };
+  }));
+  const countData = categories.map((item) => ({
+    name: item.name,
+    y: item.count,
+    color: item.color,
+  }));
+
   return {
+    ...base,
     chart: {
-      zooming: { type: 'x' },
-      panning: { enabled: true, type: 'x' },
-      panKey: 'shift',
-      height: categories.length > 40 ? Math.max(height, 500) : height,
-      marginBottom: categories.length > 40 ? 190 : undefined,
-      backgroundColor: 'transparent',
-      animation: !reducedMotion,
-      spacing: [12, 12, 12, 10],
+      ...base.chart,
+      height: 292,
+      marginTop: 28,
+      marginBottom: 62,
+      spacing: [8, 10, 6, 8],
     },
-    title: { text: undefined },
     xAxis: {
-      categories,
+      categories: categories.map((c) => c.name),
       lineColor: theme.colorBorderSecondary,
       tickLength: 0,
       crosshair: { width: 1, color: theme.colorBorderSecondary, dashStyle: 'Dot' },
-      tickInterval: 1,
-      labels: categoryLabels(categories, theme),
+      labels: {
+        style: { color: theme.colorTextSecondary, fontSize: '12px', fontWeight: '600' },
+      },
     },
     yAxis: [
-      { ...axis, title: { text: hasCurrency ? '₫' : undefined } },
-      ...(mixedUnits ? [{ ...axis, opposite: true, gridLineWidth: 0 }] : []),
+      {
+        title: { text: '₫', style: { color: '#5b52e8', fontSize: '11px', fontWeight: '600' } },
+        min: 0,
+        tickAmount: 5,
+        gridLineColor: theme.colorBorderSecondary,
+        gridLineDashStyle: 'Dot',
+        labels: {
+          style: { color: '#5b52e8', fontSize: '11px' },
+          formatter() { return compactAxisValue(Number(this.value)); },
+        },
+      },
+      {
+        opposite: true,
+        title: { text: undefined },
+        min: 0,
+        tickAmount: 5,
+        gridLineWidth: 0,
+        labels: {
+          style: { color: '#10b981', fontSize: '11px' },
+          formatter() { return compactAxisValue(Number(this.value)); },
+        },
+      },
     ],
-    tooltip: { shared: true, valueDecimals: 0 },
     legend: {
       enabled: true,
-      align: 'right',
-      verticalAlign: 'top',
+      align: 'center',
+      verticalAlign: 'bottom',
       layout: 'horizontal',
       itemDistance: 20,
-      itemMarginBottom: 6,
-      itemStyle: { color: theme.colorTextSecondary, fontSize: '11px', fontWeight: '500' },
+      y: 6,
+      itemStyle: { color: theme.colorTextSecondary, fontSize: '11.5px', fontWeight: '500' },
     },
-    plotOptions: {
-      series: { animation: reducedMotion ? false : { duration: 800 } },
-      column: {
+    tooltip: {
+      ...base.tooltip,
+      shared: true,
+      useHTML: true,
+      formatter() {
+        const idx = typeof this.x === 'number' ? this.x : (this.points?.[0]?.index ?? 0);
+        const item = categories[idx];
+        if (!item) return '';
+        return `<div style="line-height:1.6;">
+          <div style="font-weight:700;margin-bottom:2px;">
+            <span style="color:${item.color}">●</span> ${item.name}
+          </div>
+          <div>${revenueSeriesName}: <b>${theme.number.format(item.revenue)} ₫</b></div>
+          <div>${countSeriesName}: <b>${theme.number.format(item.count)}</b></div>
+        </div>`;
+      },
+    },
+    series: [
+      {
+        type: 'column',
+        name: revenueSeriesName,
+        color: '#5b52e8',
+        yAxis: 0,
+        maxPointWidth: 68,
         borderWidth: 0,
-        borderRadius: 2,
-        groupPadding: dense ? 0.08 : 0.16,
-        pointPadding: dense ? 0 : 0.06,
-        maxPointWidth: 38,
+        borderRadius: 10,
+        data: revenueData,
+        dataLabels: {
+          enabled: true,
+          crop: false,
+          overflow: 'allow',
+          y: -6,
+          formatter() { return compactAxisValue(Number(this.y ?? 0)); },
+          style: {
+            fontSize: '12px',
+            fontWeight: '700',
+            textOutline: `2px ${theme.colorBgContainer}`,
+            color: theme.colorText,
+          },
+        },
       },
-      line: {
-        lineWidth: 2,
-        stickyTracking: true,
+      {
+        type: 'spline',
+        name: countSeriesName,
+        color: '#10b981',
+        yAxis: 1,
+        lineWidth: 2.5,
         marker: {
-          enabled: !dense,
-          radius: 3,
-          lineWidth: 1,
+          enabled: true,
+          radius: 5,
+          lineWidth: 2,
           lineColor: theme.colorBgContainer,
-          states: { hover: { enabled: true, radius: 5 } },
+        },
+        data: countData,
+        dataLabels: {
+          enabled: true,
+          crop: false,
+          overflow: 'allow',
+          y: -12,
+          formatter() { return theme.number.format(Number(this.y ?? 0)); },
+          style: {
+            fontSize: '11.5px',
+            fontWeight: '700',
+            textOutline: `2px ${theme.colorBgContainer}`,
+            color: '#059669',
+          },
         },
       },
-    },
-    series: metrics.map((metric, index) => ({
-      id: metric.name,
-      type: metric.type,
-      name: metric.name,
-      color: metric.color,
-      yAxis: mixedUnits && metric.unit === 'count' ? 1 : 0,
-      data: metric.type === 'column' && index === 0
-        ? metric.data.map((y, pointIndex) => ({ y, color: COLUMN_COLORS[pointIndex % COLUMN_COLORS.length] }))
-        : metric.data,
-      tooltip: { valueSuffix: metric.unit === 'currency' ? ' ₫' : '' },
-      dataLabels: {
-        enabled: true,
-        allowOverlap: false,
-        rotation: 0,
-        y: metric.type === 'column' ? -4 : -10 - (index % 2) * 12,
-        padding: 2,
-        style: {
-          color: metric.type === 'column' ? theme.colorText : metric.color,
-          fontSize: '10px',
-          fontWeight: '600',
-          textOutline: '2px ' + theme.colorBgContainer,
-        },
-        formatter: function (this: Highcharts.Point) {
-          return typeof this.y === 'number' && this.y !== 0 ? compactChartValue(this.y) : undefined;
-        },
-      },
-    })),
+    ],
     responsive: {
       rules: [{
-        condition: { maxWidth: 640 },
+        condition: { maxWidth: 460 },
         chartOptions: {
-          legend: { align: 'center', itemDistance: 12 },
-          xAxis: { labels: { step: 1, rotation: -45, align: 'right', y: 24 } },
+          chart: { height: 248, marginBottom: 68 },
+          yAxis: [{ labels: { enabled: false } }, { labels: { enabled: false } }],
+          xAxis: { labels: { style: { fontSize: '11px' } } },
         },
       }],
     },
-    credits: { enabled: false },
-    accessibility: { enabled: false },
   };
 }
 
-export function createOverviewDonut(items: Slice[], suffix: string, theme: ChartTheme, reducedMotion: boolean, directLabels = false): Highcharts.Options {
-  const base = chartBase(theme, reducedMotion);
-  return {
-    ...base, legend: { ...base.legend, enabled: !directLabels, labelFormat: '{name} · {y:,.0f}' + suffix },
-    chart: { ...base.chart, options3d: { enabled: true, alpha: 43, beta: 0 } },
-    tooltip: { headerFormat: '', pointFormat: '{point.name}: <b>{point.y:,.0f}</b>' + suffix },
-    series: [{ type: 'pie', innerSize: '56%', depth: 30, showInLegend: !directLabels,
-      dataLabels: directLabels
-        ? {
-            enabled: true,
-            distance: 24,
-            connectorWidth: 1.5,
-            connectorShape: 'crookedLine',
-            softConnector: false,
-            format: '<b>{point.name}</b><br/>{point.y:,.0f}' + suffix,
-            style: {
-              color: theme.colorText,
-              fontSize: '11px',
-              fontWeight: '600',
-              textOutline: '2px ' + theme.colorBgContainer,
-            },
-          }
-        : { enabled: false },
-      data: items.map(({ name, value, color }) => ({ name, y: value, color })) }],
-  };
-}
-
-// Rotate only the view. The pointer never edits the underlying financial values.
-function enableRotation(this: Highcharts.Chart) {
-  const chart = this;
-  const target = chart.container;
-  const view = chart.options.chart?.options3d;
-  if (!view) return;
-  let drag: { x: number; y: number; alpha: number; beta: number; id: number } | undefined;
-  let frame = 0;
-  const rotate = (alpha: number, beta: number) => {
-    view.alpha = Math.max(-80, Math.min(80, alpha));
-    view.beta = beta % 360;
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; chart.redraw(false); });
-  };
-  const events = new AbortController();
-  const options = { signal: events.signal };
-  target.style.touchAction = 'none';
-  target.style.cursor = 'grab';
-  target.tabIndex = 0;
-  target.addEventListener('pointerdown', e => {
-    if (!e.isPrimary || e.button !== 0) return;
-    drag = { x: e.clientX, y: e.clientY, alpha: view.alpha ?? 0, beta: view.beta ?? 0, id: e.pointerId };
-    target.setPointerCapture(e.pointerId);
-  }, options);
-  target.addEventListener('pointermove', e => {
-    if (drag?.id === e.pointerId) rotate(drag.alpha + (drag.y - e.clientY) / 3, drag.beta + (e.clientX - drag.x) / 3);
-  }, options);
-  target.addEventListener('lostpointercapture', () => { drag = undefined; }, options);
-  target.addEventListener('keydown', e => {
-    const delta: Record<string, [number, number]> = { ArrowUp: [5, 0], ArrowDown: [-5, 0], ArrowLeft: [0, -5], ArrowRight: [0, 5] };
-    if (!delta[e.key]) return;
-    e.preventDefault();
-    rotate((view.alpha ?? 0) + delta[e.key][0], (view.beta ?? 0) + delta[e.key][1]);
-  }, options);
-  Highcharts.addEvent(chart, 'destroy', () => { events.abort(); cancelAnimationFrame(frame); });
-}
-
-export function createEmployeeScatter(rows: EmployeeRankingItemResponse[], labels: [string, string, string],
-  colors: readonly string[], theme: ChartTheme, reducedMotion: boolean): Highcharts.Options {
-  const base = chartBase(theme, reducedMotion);
-  const axis = (text: string) => ({ title: { text, style: { color: theme.colorTextSecondary, fontSize: '10px' } },
-    labels: { style: { color: theme.colorTextSecondary } }, gridLineColor: theme.colorBorderSecondary });
+export function createBusinessDonut(slices: Metric[], theme: OverviewChartTheme): Highcharts.Options {
+  const base = baseOptions(theme);
   return {
     ...base,
-    chart: { ...base.chart, height: 440, margin: [20, 42, 58, 58], events: { load: enableRotation },
-      options3d: { enabled: true, alpha: 14, beta: 20, depth: 145, viewDistance: 7 } },
-    xAxis: axis(labels[0]), yAxis: axis(labels[1]), zAxis: axis(labels[2]),
-    tooltip: { headerFormat: '', pointFormat: '<b>{point.name}</b><br/>' +
-      labels[0] + ': {point.x:,.0f}<br/>' + labels[1] + ': {point.y:,.0f} ₫<br/>' + labels[2] + ': {point.z:,.0f} ₫' },
-    series: [{ type: 'scatter3d', showInLegend: false, marker: { radius: 7 },
-      data: rows.map((row, i) => ({ name: row.employeeDisplayName, x: row.totalInvoices,
-        y: row.totalRevenue, z: row.highestInvoiceValue, color: colors[i % colors.length] })) }],
+    chart: {
+      ...base.chart,
+      height: 214,
+      spacing: [2, 4, 2, 4],
+      options3d: { enabled: true, alpha: 42, beta: 0, depth: 28, viewDistance: 25 },
+    },
+    plotOptions: { ...base.plotOptions, pie: { depth: 28 } },
+    series: [{
+      type: 'pie',
+      size: '84%',
+      innerSize: '58%',
+      borderWidth: 0,
+      startAngle: -32,
+      slicedOffset: 4,
+      tooltip: {
+        pointFormatter() {
+          return `<span style="color:${this.color}">●</span> <b>${this.name}</b>: ${theme.number.format(this.y ?? 0)} (${this.percentage?.toFixed(1)}%)`;
+        },
+      },
+      dataLabels: {
+        enabled: true,
+        distance: 14,
+        connectorWidth: 1.25,
+        connectorShape: 'crookedLine',
+        softConnector: false,
+        padding: 2,
+        formatter() {
+          if ((this.percentage ?? 0) < 3) return undefined;
+          return `${this.name}<br/><b>${this.percentage?.toFixed(1)}%</b>`;
+        },
+        style: {
+          color: theme.colorText,
+          fontSize: '11.5px',
+          fontWeight: '600',
+          textOutline: `2px ${theme.colorBgContainer}`,
+        },
+      },
+      data: slices.filter((slice) => slice.value > 0).map(({ name, value, color }) => ({ name, y: value, color })),
+    }],
+    responsive: {
+      rules: [{
+        condition: { maxWidth: 340 },
+        chartOptions: {
+          chart: { height: 196 },
+          plotOptions: { pie: { dataLabels: { enabled: false } } },
+        },
+      }],
+    },
   };
 }
