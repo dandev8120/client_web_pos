@@ -688,37 +688,27 @@ export const createOrderColumns = ({
 
         return (
           <OrderCell>
-            {keyedEntries(lines, String).map(({ item: line, key }) => (
-              <Flex
-                key={key}
-                justify="center"
-                align="center"
-                gap={4}
-                wrap={false}
-                style={{ minWidth: 0, width: '100%' }}
-              >
-                <Tag
-                  color="blue"
-                  variant="outlined"
-                  title={line}
-                  style={{
-                    minWidth: 0,
-                    maxWidth: 'calc(100% - 28px)',
-                    marginInlineEnd: 0,
-                    overflow: 'hidden',
-                    flex: '0 1 auto',
-                  }}
-                  styles={{
-                    content: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 },
-                  }}
-                >
-                  {line}
-                </Tag>
-                <span style={{ flex: '0 0 24px' }}>
-                  <QuickCopy value={line} />
-                </span>
+            <Flex align="start" gap={4} style={{ minWidth: 0, width: '100%' }}>
+              <Flex vertical align="center" gap={4} style={{ minWidth: 0, flex: 1 }}>
+                {keyedEntries(lines, String).map(({ item: line, key }) => (
+                  <Tag
+                    key={key}
+                    color="blue"
+                    variant="outlined"
+                    title={line}
+                    style={{ minWidth: 0, maxWidth: '100%', marginInlineEnd: 0, overflow: 'hidden' }}
+                    styles={{
+                      content: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 },
+                    }}
+                  >
+                    {line}
+                  </Tag>
+                ))}
               </Flex>
-            ))}
+              <span style={{ flex: '0 0 24px' }}>
+                <QuickCopy value={rawStr} />
+              </span>
+            </Flex>
           </OrderCell>
         );
       },
